@@ -15,4 +15,8 @@ jobs:
       - run: node --check public/app.mjs
       - run: bash -n scripts/setup-github-wif.sh
       - run: npm install --no-audit --no-fund
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
       - run: npm run test:rules
