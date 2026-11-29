@@ -1,0 +1,11 @@
+# 公開準備 v0.1.1（未デプロイ）
+対象は `tyr-ui/futari-kakeibo` / Firebase `futarikakeibo-f281b` のみ。他アプリの変更は不要。
+
+1. Privateリポジトリを作成し、ソースのみ登録する。実明細・CSV・Gmail本文・鍵は登録しない。CIの成功を確認し、依存関係のlockfileを生成してレビューする。
+2. Firebase管理画面で既存プロジェクトの所有権、Spark、Webアプリ、Google認証、既定Standard Firestore、既存データ・Rules・Hostingの有無を確認する。既存データやRulesがある場合は公開を停止して確認する。OAuthの承認済みURIは `https://futarikakeibo-f281b.web.app/__/auth/handler`、Firebase承認済みドメインは `futarikakeibo-f281b.web.app`。新規作成・削除・課金有効化は無断で行わない。
+3. GitHubの実リポジトリ数値IDを確認してから、管理者のCloud Shellで `bash scripts/setup-github-wif.sh <verified repository ID>` を実行する。専用サービスアカウントと限定OIDC信頼を設定する。秘密鍵を発行しない。課金有効/不明時は中止する。Rules管理権限は間接的にデータアクセスを変更し得るため、マージ権限を厳格に管理する。
+4. 出力されたFirebase project numberをGitHub Actionsの `FIREBASE_PROJECT_NUMBER` repository variableまたは手動起動入力へ設定。最初は deploy を未選択にし、テストと認証・設定確認を実施。既存本番Rules/Hostingとの差分を確認し、公開を明示的に了承した後のみ deploy を選択する。
+5. 公開後にGoogleログイン、2人のmembers登録（enabled=true）、第三者拒否、2端末間同期、ホーム画面起動をテストデータで確認する。
+6. Gmail取込は別工程。家計専用受信箱に対象カードの通知だけを届け、実メールの送信元・件名・カード識別条件を確認し、プレビュー→仮明細→重複防止→トリガーの順で検証。銀行認証情報や個人メールを渡さない。実メール・GAS認可は未検証。手入力版の公開を妨げない。
+
+既存単体テストと構文検査はローカル実施。追加したFirestoreエミュレーター試験、実環境のWIFと公開、iPhone実機は未検証。CI依存のlockfileは未生成。初回成功後に手動起動から安全な継続公開へ移行する。既存2アプリの設定は変更しない。

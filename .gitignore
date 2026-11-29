@@ -1,0 +1,10 @@
+node_modules/
+.env*
+!.env.example
+*.log
+gha-creds-*.json
+.firebase/
+.firebaserc
+*.csv
+*service-account*.json
+*backup*.json

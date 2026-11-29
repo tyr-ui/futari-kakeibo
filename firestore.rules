@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signed() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+  function member() { return signed() && exists(/databases/$(database)/documents/members/$(request.auth.uid)) && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.enabled == true; }
+  function part(x,a) {return x is int && (a > 0 ? (x >= 0 && x <= a) : (x <= 0 && x >= a));}
+  function parts(p,a) {
+   return p is map && p.keys().hasAll(['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']) && p.keys().hasOnly(['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']) &&
+   part(p.housing,a)&&part(p.food,a)&&part(p.daily,a)&&part(p.utilities,a)&&part(p.communication,a)&&part(p.dining,a)&&part(p.furniture,a)&&part(p.moving,a)&&part(p.transport,a)&&part(p.leisure,a)&&part(p.other,a)&&part(p.unknown,a)&&
+   p.housing+p.food+p.daily+p.utilities+p.communication+p.dining+p.furniture+p.moving+p.transport+p.leisure+p.other+p.unknown==a;
+  }
+  function valid(d) {
+   return d.keys().hasAll(['date','store','amount','parts','source','status','note','createdBy','updatedBy','createdAt','updatedAt']) && d.keys().hasOnly(['date','store','amount','parts','source','status','note','createdBy','updatedBy','createdAt','updatedAt']) &&
+    d.date is string && d.date.matches('20[0-9]{2}-[0-9]{2}-[0-9]{2}') && d.store is string && d.store.size()>0 && d.store.size()<=120 && d.amount is int && d.amount!=0 && d.amount>=-100000000 && d.amount<=100000000 && parts(d.parts,d.amount) && d.source in ['manual','mail'] && d.status in ['pending','confirmed','excluded'] && d.note is string && d.note.size()<=500 && d.createdBy is string && d.createdAt is timestamp && d.updatedBy==request.auth.uid && d.updatedAt==request.time;
+  }
+  match /members/{uid} { allow get: if signed() && request.auth.uid==uid; allow list, write: if false; }
+  match /transactions/{id} {
+    allow read: if member();
+    allow create: if member() && valid(request.resource.data) && request.resource.data.source=='manual' && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time;
+    allow update: if member() && valid(request.resource.data) && request.resource.data.createdBy==resource.data.createdBy && request.resource.data.createdAt==resource.data.createdAt && request.resource.data.source==resource.data.source;
+    allow delete: if false;
+  }
+  match /settings/{id} { allow read: if member() && id=='budget'; allow create,update: if member() && id=='budget' && request.resource.data.keys().hasOnly(['amount','housingSupport']) && request.resource.data.amount is int && request.resource.data.amount>=0 && request.resource.data.amount<=100000000 && request.resource.data.housingSupport is int && request.resource.data.housingSupport>=0 && request.resource.data.housingSupport<=100000000; }
+  match /merchantRules/{id} { allow read: if member(); allow create,update: if member() && request.resource.data.keys().hasOnly(['key','category']) && request.resource.data.key is string && request.resource.data.key.size()<=120 && request.resource.data.category in ['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']; }
+  match /sync/{id} { allow read: if member() && id=='status'; allow write: if false; }
+  match /{doc=**} { allow read,write: if false; }
+ }
+}

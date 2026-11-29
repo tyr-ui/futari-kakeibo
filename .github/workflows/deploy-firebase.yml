@@ -1,0 +1,52 @@
+name: Firebase production (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      project_number:
+        description: 'Firebase project number (or use repository variable FIREBASE_PROJECT_NUMBER)'
+        type: string
+        required: false
+      deploy:
+        description: 'Publish Hosting and replace reviewed Firestore rules; unchecked = read-only check'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: kakeibo-production
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'tyr-ui/futari-kakeibo' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      FIREBASE_PROJECT_NUMBER: ${{ inputs.project_number || vars.FIREBASE_PROJECT_NUMBER }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - run: '[[ "$FIREBASE_PROJECT_NUMBER" =~ ^[0-9]+$ ]]'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: node --check public/app.mjs
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm run test:rules
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: futarikakeibo-f281b
+          workload_identity_provider: projects/${{ env.FIREBASE_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-firebase-deploy/providers/github-main
+          service_account: github-firebase-deploy@futarikakeibo-f281b.iam.gserviceaccount.com
+      - run: node scripts/check-firebase.mjs
+      - if: inputs.deploy == true
+        run: npx --no-install firebase deploy --project futarikakeibo-f281b --only firestore:rules,hosting --non-interactive
