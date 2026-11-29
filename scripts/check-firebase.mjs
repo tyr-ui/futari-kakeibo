@@ -1,0 +1,18 @@
+import { spawnSync } from 'node:child_process';
+const project = 'futarikakeibo-f281b';
+function read(args) {
+  const r=spawnSync(process.execPath,['node_modules/firebase-tools/lib/bin/firebase.js',...args,'--project',project,'--non-interactive','--json'],{encoding:'utf8'});
+  if(r.status!==0||r.error) throw new Error('Firebase check failed: '+args[0]);
+  const response=JSON.parse(r.stdout);
+  if(response.status!=='success')throw new Error('Firebase check failed: '+args[0]);
+  return response.result;
+}
+const apps=read(['apps:list','WEB']);
+if(!Array.isArray(apps)||apps.length!==1||!apps[0].appId)throw new Error('Expected one registered Web app');
+const config=read(['apps:sdkconfig','WEB',apps[0].appId])?.sdkConfig;
+if(config?.projectId!==project||config.appId!==apps[0].appId||!config.apiKey)throw new Error('Firebase configuration mismatch');
+const db=read(['firestore:databases:list']).find(d=>d.name==='projects/'+project+'/databases/(default)');
+if(!db||db.type!=='FIRESTORE_NATIVE'||![undefined,'DATABASE_EDITION_UNSPECIFIED','STANDARD'].includes(db.databaseEdition))throw new Error('Expected default Standard Firestore');
+const sites=read(['hosting:sites:list'])?.sites;
+if(!Array.isArray(sites)||!sites.some(s=>s.name?.endsWith('/sites/'+project)||s.site===project||s.siteId===project))throw new Error('Expected default Hosting site');
+console.log('Dedicated Firebase project, Web app, Firestore and Hosting checked.');
