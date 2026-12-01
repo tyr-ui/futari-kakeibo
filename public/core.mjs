@@ -81,3 +81,22 @@ export function mealLifeParts(receipt,entry){
  if(receipt.foodSubtotal>room)throw Error('他の費目と重なります。内訳を手動で確認してください。');
  return {...parts,food:receipt.foodSubtotal,unknown:room-receipt.foodSubtotal};
 }
+
+export function parseNewLifePurchase(text){
+ const prefix='NewLife purchase v1 ';
+ if(typeof text!=='string'||text.length>2000)throw Error('連携データは2000文字以内です。');
+ const lines=text.replace(/\r\n/g,'\n').trim().split('\n');
+ if(lines.length!==3||!lines[2].startsWith(prefix))throw Error('新生活ノート連携形式を確認してください。');
+ let p;try{p=JSON.parse(lines[2].slice(prefix.length))}catch{throw Error('連携JSONの形式が不正です。')}
+ const keys=['version','currency','date','store','receiptTotal','category'];
+ if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).length!==keys.length||!keys.every(k=>Object.hasOwn(p,k))||p.version!==1||p.currency!=='JPY'||typeof p.date!=='string'||!validDate(p.date)||typeof p.store!=='string'||!p.store.trim()||p.store.trim().length>50||/[\x00-\x1f\x7f\u2028\u2029]/.test(p.store)||!Number.isSafeInteger(p.receiptTotal)||p.receiptTotal<1||p.receiptTotal>100000000||!['furniture','moving','daily','other'].includes(p.category))throw Error('新生活ノートの連携項目・費目・金額を確認してください。');
+ if(lines[0]!==p.date||lines[1]!=='合計 '+p.receiptTotal+'円')throw Error('日付または支払総額が一致しません。');
+ return {...p,store:p.store.trim()};
+}
+export function newLifeParts(receipt,entry){
+ if(transactionType(entry)!=='expense'||entry.status==='excluded'||entry.amount!==receipt.receiptTotal||!validDate(entry.date)||Math.abs(Date.parse(entry.date)-Date.parse(receipt.date))>2*86400000)throw Error('既存明細の日付・支出額・状態が連携データと一致しません。');
+ if(!['furniture','moving','daily','other'].includes(receipt.category))throw Error('費目が不正です。');
+ const parts=entry.parts;
+ if(!categories.every(([k])=>Number.isSafeInteger(parts[k])&&parts[k]>=0)||Object.values(parts).reduce((a,b)=>a+b,0)!==entry.amount||categories.some(([k])=>k!=='unknown'&&k!==receipt.category&&parts[k]!==0))throw Error('既存の費目と重なります。内訳を手動で確認してください。');
+ return singleParts(receipt.category,receipt.receiptTotal);
+}
