@@ -85,3 +85,6 @@ Cloud Shellの認証で一覧が出ない場合は `firebase login --no-localhos
 - OAuthや外部ライブラリは完全な安全を保証しない。Firebase SDKはGoogle配信のバージョン固定。依存更新は公式のセキュリティ情報を確認後、デモ・テストで検証してから行う。
 - 相手のアクセスを止める場合は `members/{UID}` の `enabled` を false にするか文書を削除。必要に応じてAuthenticationで当該ユーザーを無効化・セッション失効。すでに閲覧・保存したデータは取り消せない。
 - 公式: https://firebase.google.com/docs/projects/billing/firebase-pricing-plans?hl=ja / https://firebase.google.com/docs/hosting/quickstart?hl=ja / https://firebase.google.com/docs/firestore/use-rest-api?hl=ja / https://developers.google.com/apps-script/guides/services/advanced
+
+## 個人家計（段階改修）
+共通家計・個人家計・相手の共有明細を切替可能。新規個人明細は本人のみが既定、明示した明細だけ相手が読み取り可能。相手の共有明細は共通家計・自分の個人家計に集計せず、編集も不可。個人予算は本人専用。個人の店舗分類を共有ルールに保存しない。既存共通明細とGASの取込先は変更しない。Firestoreの管理者（IAM）はRulesを迂回できるため管理者からの秘匿を保証しない。共有解除後、以前保存されたコピーは回収できない。個人メール連携・振替/収入・個人データの完全なバックアップ復元は後続工程。
