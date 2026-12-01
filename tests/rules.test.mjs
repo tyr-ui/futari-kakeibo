@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc, serverTimestamp, deleteDoc, collection, query, where, getDocs, updateDoc } from 'firebase/firestore';
-import { singleParts } from '../public/core.mjs';
+import { singleParts, emptyParts } from '../public/core.mjs';
 let env;
 const google = { email_verified: true, firebase: { sign_in_provider: 'google.com' } };
 const member = uid => env.authenticatedContext(uid, google).firestore();
@@ -65,3 +65,5 @@ test('個人予算は本人のみアクセスできる',async()=>{
   await assertFails(getDoc(doc(b,'personalSettings/a')));
   await assertFails(setDoc(doc(b,'personalSettings/a'),{amount:2000,housingSupport:0}));
 });
+
+test('取引区分と支払い方法の検証、旧形式の消失防止',async()=>{const db=member('a');const d=doc(db,'transactions/new-type');await assertSucceeds(setDoc(d,{...tx('a'),kind:'transfer',paymentMethod:'bank',parts:emptyParts()}));await assertFails(setDoc(doc(db,'transactions/bad-transfer'),{...tx('a'),kind:'transfer'}));await assertFails(setDoc(doc(db,'transactions/bad-refund'),{...tx('a'),kind:'refund'}));await assertFails(setDoc(doc(db,'transactions/bad-method'),{...tx('a'),paymentMethod:'invalid'}));await assertFails(setDoc(doc(db,'transactions/bad-kind'),{...tx('a'),kind:'other'}));const snap=await getDoc(d);const old=snap.data();const {kind,paymentMethod,...rest}=old;await assertFails(setDoc(d,{...rest,parts:singleParts('food',100),updatedAt:serverTimestamp()}));await assertSucceeds(updateDoc(d,{kind:'expense',parts:singleParts('food',100),updatedAt:serverTimestamp()}));await assertSucceeds(setDoc(doc(db,'personalTransactions/transfer-a'),{...tx('a'),kind:'contribution',parts:emptyParts(),ownerUid:'a',visibility:'private'}));await assertFails(getDoc(doc(member('b'),'personalTransactions/transfer-a')));});
