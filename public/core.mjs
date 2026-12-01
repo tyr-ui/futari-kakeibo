@@ -18,3 +18,16 @@ export function csv(rows){const cell=v=>'"'+(typeof v==='number'?String(v):Strin
 
 // A monthly ordinary-living budget must not include initial furniture/moving costs.
 export function budgetStatus(t,budget){return {remaining:budget-t.ordinary,percent:budget>0?Math.round(t.ordinary/budget*100):0};}
+
+export function validateFixedCost(v){
+ if(typeof v.name!=='string'||!v.name.trim()||v.name.length>120||!Number.isInteger(v.amount)||v.amount<=0||v.amount>100000000||!Number.isInteger(v.day)||v.day<1||v.day>31||!categories.some(([k])=>k===v.category)||typeof v.active!=='boolean')throw Error('固定費の名称・金額・支払日・費目を確認してください');
+}
+export function fixedDue(month,day){
+ if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)||!Number.isInteger(day)||day<1||day>31)throw Error('対象月または支払日が不正です');
+ const [y,m]=month.split('-').map(Number),last=new Date(Date.UTC(y,m,0)).getUTCDate();
+ return month+'-'+String(Math.min(day,last)).padStart(2,'0');
+}
+export function fixedSummary(plans,rows,month){
+ const items=plans.filter(p=>p.active).map(p=>({...p,due:fixedDue(month,p.day),matches:rows.filter(r=>r.date.startsWith(month)&&r.status!=='excluded'&&transactionType(r)==='expense'&&r.amount===p.amount&&normalize(r.store)===normalize(p.name))})).sort((a,b)=>a.due.localeCompare(b.due)||a.name.localeCompare(b.name,'ja'));
+ return {items,total:items.reduce((s,p)=>s+p.amount,0)};
+}
