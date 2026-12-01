@@ -8,3 +8,6 @@ gha-creds-*.json
 *.csv
 *service-account*.json
 *backup*.json
+
+public/ocr/
+public/ocr-staging/
