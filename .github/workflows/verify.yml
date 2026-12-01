@@ -13,6 +13,8 @@ jobs:
           node-version: '24'
       - run: npm test
       - run: node --check public/app.mjs
+      - run: node --check public/receipt-ocr.mjs
+      - run: npm run prepare:ocr
       - run: bash -n scripts/setup-github-wif.sh
       - run: npm install --no-audit --no-fund
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
