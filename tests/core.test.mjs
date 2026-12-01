@@ -55,3 +55,20 @@ test('MealLife内訳反映は他費目と総額を維持、競合・除外・金
 
 import {checkReceiptImage,maxOcrBytes} from '../public/receipt-ocr.mjs';
 test('OCR画像の種類・サイズを端末内で検証',()=>{for(const type of ['image/jpeg','image/png','image/webp'])assert.doesNotThrow(()=>checkReceiptImage({type,size:maxOcrBytes}));for(const file of [undefined,{type:'image/heic',size:100},{type:'image/svg+xml',size:100},{type:'image/png',size:0},{type:'image/jpeg',size:maxOcrBytes+1}])assert.throws(()=>checkReceiptImage(file));});
+
+import {receiptItems,receiptCategory,allocateReceiptItems} from '../public/receipt-items.mjs';
+test('商品別候補は明記された金額のみ、税・値引き・数量を除外',()=>{
+ const text='架空スーパー\n牛乳 ¥２１０\nトイレットペーパー 420円\n未知商品 150円\n税 70円\n値引き 50円\n数量 2個 ¥500\n合計 800円\n電話 999円\nパスタ 1,2円';
+ assert.deepEqual(receiptItems(text),[{name:'牛乳',amount:210,category:'food'},{name:'トイレットペーパー',amount:420,category:'daily'},{name:'未知商品',amount:150,category:'unknown'}]);
+ assert.equal(receiptCategory('牛乳石鹸'),'unknown');
+ assert.throws(()=>receiptItems('牛乳 210円\n'.repeat(81)));
+});
+test('商品費目の確定前反映は未分類残額と総額を維持',()=>{
+ const selected=[{amount:210,category:'food'},{amount:420,category:'daily'}];
+ const parts=allocateReceiptItems(selected,800,singleParts('unknown',800));
+ assert.deepEqual(parts,{...emptyParts(),food:210,daily:420,unknown:170});
+ assert.throws(()=>allocateReceiptItems(selected,800,parts));
+ assert.throws(()=>allocateReceiptItems(selected,600,emptyParts()));
+ assert.throws(()=>allocateReceiptItems([{amount:100,category:'__proto__'}],800,emptyParts()));
+ assert.throws(()=>allocateReceiptItems([],800,emptyParts()));
+});
