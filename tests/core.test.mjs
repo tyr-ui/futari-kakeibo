@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {singleParts,emptyParts,validate,totals,candidates,receiptText,entryCandidates,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,csv,validDate,budgetStatus,transactionType,isExpense,validateFixedCost,fixedDue,fixedSummary,housingSupportSummary} from '../public/core.mjs';import {readFileSync} from 'node:fs';import vm from 'node:vm';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {singleParts,emptyParts,validate,totals,candidates,receiptText,entryCandidates,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,parseNewLifePurchase,newLifeParts,csv,validDate,budgetStatus,transactionType,isExpense,validateFixedCost,fixedDue,fixedSummary,housingSupportSummary} from '../public/core.mjs';import {readFileSync} from 'node:fs';import vm from 'node:vm';
 const base={id:'one',date:'2026-11-24',store:'西友',amount:4200,parts:{...emptyParts(),food:3000,daily:1200},status:'pending',source:'mail',note:''};
 test('内訳分割が合計を増やさない',()=>{validate(base);assert.equal(totals([base]).sum,4200);assert.equal(totals([base]).p.food,3000)});
 test('差額拒否',()=>assert.throws(()=>validate({...base,parts:singleParts('food',4000)})));
@@ -71,4 +71,23 @@ test('商品費目の確定前反映は未分類残額と総額を維持',()=>{
  assert.throws(()=>allocateReceiptItems(selected,600,emptyParts()));
  assert.throws(()=>allocateReceiptItems([{amount:100,category:'__proto__'}],800,emptyParts()));
  assert.throws(()=>allocateReceiptItems([],800,emptyParts()));
+});
+
+test('新生活ノートの連携v1を厳格に検証',()=>{
+ const p={version:1,currency:'JPY',date:'2026-12-02',store:'架空店',receiptTotal:36000,category:'furniture'};
+ const text=x=>x.date+'\n合計 '+x.receiptTotal+'円\nNewLife purchase v1 '+JSON.stringify(x);
+ assert.deepEqual(parseNewLifePurchase(text(p)),p);
+ assert.deepEqual(parseNewLifePurchase(text(p).replaceAll('\n','\r\n')),p);
+ for(const invalid of [{...p,category:'food'},{...p,receiptTotal:0},{...p,date:'2026-02-30'},{...p,extra:'x'},{...p,store:'a\nb'}])assert.throws(()=>parseNewLifePurchase(text(invalid)));
+ assert.throws(()=>parseNewLifePurchase(text(p).replace('合計 36000円','合計 36001円')));
+});
+test('新生活ノートの連携は未分類のみ反映し別費目の上書き・返金を拒否',()=>{
+ const receipt={date:'2026-12-02',receiptTotal:36000,category:'furniture'};
+ const row={...base,date:'2026-12-01',amount:36000,parts:singleParts('unknown',36000)};
+ assert.deepEqual(newLifeParts(receipt,row),singleParts('furniture',36000));
+ assert.deepEqual(newLifeParts(receipt,{...row,parts:singleParts('furniture',36000)}),singleParts('furniture',36000));
+ assert.throws(()=>newLifeParts(receipt,{...row,parts:singleParts('food',36000)}));
+ assert.throws(()=>newLifeParts(receipt,{...row,kind:'refund'}));
+ assert.throws(()=>newLifeParts(receipt,{...row,status:'excluded'}));
+ assert.throws(()=>newLifeParts(receipt,{...row,date:'2026-11-01'}));
 });
