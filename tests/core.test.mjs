@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {singleParts,emptyParts,validate,totals,candidates,receiptText,entryCandidates,csv,validDate,budgetStatus,transactionType,isExpense,validateFixedCost,fixedDue,fixedSummary,housingSupportSummary} from '../public/core.mjs';import {readFileSync} from 'node:fs';import vm from 'node:vm';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {singleParts,emptyParts,validate,totals,candidates,receiptText,entryCandidates,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,csv,validDate,budgetStatus,transactionType,isExpense,validateFixedCost,fixedDue,fixedSummary,housingSupportSummary} from '../public/core.mjs';import {readFileSync} from 'node:fs';import vm from 'node:vm';
 const base={id:'one',date:'2026-11-24',store:'西友',amount:4200,parts:{...emptyParts(),food:3000,daily:1200},status:'pending',source:'mail',note:''};
 test('内訳分割が合計を増やさない',()=>{validate(base);assert.equal(totals([base]).sum,4200);assert.equal(totals([base]).p.food,3000)});
 test('差額拒否',()=>assert.throws(()=>validate({...base,parts:singleParts('food',4000)})));
@@ -29,4 +29,26 @@ test('登録前の重複候補は区分・金額・日付と既存状態で判�
  const rows=[base,{...base,id:'late',date:'2026-11-26'},{...base,id:'far',date:'2026-11-27'},{...base,id:'excluded',status:'excluded'},{...base,id:'transfer',kind:'transfer'}];
  const input={date:'2026-11-24',store:'',amount:4200,kind:'expense'};const before=JSON.stringify(rows);
  assert.deepEqual(entryCandidates(input,rows).map(r=>r.id),['one','late']);assert.equal(entryCandidates({...input,amount:0},rows).length,0);assert.equal(entryCandidates({...input,date:'2026-02-30'},rows).length,0);assert.equal(JSON.stringify(rows),before);
+});
+
+const transfer={version:1,currency:'JPY',date:'2026-11-24',store:'架空スーパー',receiptTotal:4200,foodSubtotal:3000};
+const transferText=p=>p.date+'\n合計 '+p.receiptTotal+'円\nMealLife receipt v1 '+JSON.stringify(p);
+test('MealLife v1の受信形式・改行・一致検証',()=>{
+ assert.deepEqual(parseMealLifeReceipt(transferText(transfer)),transfer);
+ assert.deepEqual(parseMealLifeReceipt(transferText(transfer).replaceAll('\n','\r\n')),transfer);
+ for(const p of [{...transfer,extra:1},{...transfer,date:'2026-02-30'},{...transfer,foodSubtotal:4201},{...transfer,foodSubtotal:0},{...transfer,currency:'USD'},{...transfer,store:'x\nz'}])assert.throws(()=>parseMealLifeReceipt(transferText(p)));
+ assert.throws(()=>parseMealLifeReceipt(transferText(transfer).replace('合計 4200円','合計 4201円')));
+});
+test('MealLife候補は別表記の同額手入力も対象にし、個別取引と区分を維持',()=>{
+ const rows=[base,{...base,id:'manual',source:'manual',store:'架空スーパー'},{...base,id:'different',source:'manual',store:'表記違い'},{...base,id:'excluded',status:'excluded'},{...base,id:'transfer',kind:'transfer'}];
+ assert.deepEqual(mealLifeCandidates(transfer,rows).map(r=>r.id),['manual','different','one']);
+});
+test('MealLife内訳反映は他費目と総額を維持、競合・除外・金額違いを拒否',()=>{
+ const row={...base,parts:{...emptyParts(),food:2000,daily:1000,unknown:1200}};
+ const before=JSON.stringify(row);
+ assert.deepEqual(mealLifeParts(transfer,row),{...emptyParts(),food:3000,daily:1000,unknown:200});
+ assert.equal(JSON.stringify(row),before);
+ assert.throws(()=>mealLifeParts({...transfer,foodSubtotal:3300},row));
+ assert.throws(()=>mealLifeParts(transfer,{...row,status:'excluded'}));
+ assert.throws(()=>mealLifeParts(transfer,{...row,amount:4300}));
 });
