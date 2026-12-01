@@ -12,6 +12,24 @@ export const isExpense=t=>['expense','refund'].includes(transactionType(t));
 export function validate(t){if(!validDate(t.date)||!t.store.trim()||t.store.length>120||!Number.isInteger(t.amount)||!t.amount||Math.abs(t.amount)>100000000)throw Error('日付・店名・金額を確認してください（返金はマイナス）');const kind=transactionType(t);if(!Object.hasOwn(transactionTypes,kind)||!Object.hasOwn(paymentMethods,t.paymentMethod??'unknown')||(kind==='refund'?t.amount>=0:t.amount<=0))throw Error('取引区分・支払い方法・金額の符号を確認してください');if(t.housingSupport!==undefined&&(typeof t.housingSupport!=='boolean'||(t.housingSupport&&kind!=='income')))throw Error('家賃補助は収入として登録してください');const target=isExpense(t)?t.amount:0;if(Object.keys(t.parts).length!==categories.length||!categories.every(([k])=>Number.isInteger(t.parts[k])&&Math.abs(t.parts[k])<=Math.abs(target)&&Math.sign(t.parts[k])*Math.sign(target)>=0)||Object.values(t.parts).reduce((a,b)=>a+b,0)!==target)throw Error('費目内訳の合計を支出額に合わせてください');if(t.note.length>500)throw Error('メモは500文字以内')}
 export function classify(store){const s=normalize(store);if(/家賃|賃貸管理/.test(s))return 'housing';if(/電力|東京ガス|水道局/.test(s))return 'utilities';if(/ニトリ|ikea/.test(s))return 'furniture';if(/マクドナルド|すき家|松屋|吉野家|サイゼリヤ/.test(s))return 'dining';return 'unknown'}
 export function totals(rows){const p=emptyParts();let sum=0,pending=0,income=0,transfer=0,contribution=0,settlement=0;for(const r of rows){if(r.status==='excluded')continue;if(r.status==='pending')pending++;const kind=transactionType(r);if(kind==='income')income+=r.amount;else if(kind==='transfer')transfer+=r.amount;else if(kind==='contribution')contribution+=r.amount;else if(kind==='settlement')settlement+=r.amount;else if(isExpense(r)){sum+=r.amount;for(const [k] of categories)p[k]+=r.parts[k]||0;}}return {sum,p,pending,ordinary:sum-p.moving-p.furniture,income,transfer,contribution,settlement}}
+// Build once per immutable snapshot. Preserve candidate order and exact matching.
+export function candidateIndex(rows){
+ const buckets=new Map();
+ for(const [position,row] of rows.entries()){
+  const day=Date.parse(row.date);
+  if(row.status==='excluded'||!Number.isFinite(day))continue;
+  const key=JSON.stringify([transactionType(row),row.amount,day]);
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key).push({row,position});
+ }
+ return row=>{
+  const day=Date.parse(row.date);
+  if(!Number.isFinite(day))return [];
+  const near=[];
+  for(let d=-2;d<=2;d++)near.push(...(buckets.get(JSON.stringify([transactionType(row),row.amount,day+d*86400000]))??[]));
+  return near.filter(x=>x.row.id!==row.id&&(x.row.source!==row.source||normalize(x.row.store)===normalize(row.store))).sort((a,b)=>a.position-b.position).map(x=>x.row);
+ };
+}
 export function candidates(row,rows){return rows.filter(r=>r.id!==row.id&&r.status!=='excluded'&&transactionType(r)===transactionType(row)&&r.amount===row.amount&&Math.abs(Date.parse(r.date)-Date.parse(row.date))<=86400000*2&&(r.source!==row.source||normalize(r.store)===normalize(row.store)))}
 export function receiptText(text){
  const normalized=text.normalize('NFKC');

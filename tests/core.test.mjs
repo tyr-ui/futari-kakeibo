@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {singleParts,emptyParts,validate,totals,candidates,receiptText,entryCandidates,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,parseNewLifePurchase,newLifeParts,csv,validDate,budgetStatus,transactionType,isExpense,validateFixedCost,fixedDue,fixedSummary,housingSupportSummary} from '../public/core.mjs';import {readFileSync} from 'node:fs';import vm from 'node:vm';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {singleParts,emptyParts,validate,totals,candidates,candidateIndex,receiptText,entryCandidates,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,parseNewLifePurchase,newLifeParts,csv,validDate,budgetStatus,transactionType,isExpense,validateFixedCost,fixedDue,fixedSummary,housingSupportSummary} from '../public/core.mjs';import {readFileSync} from 'node:fs';import vm from 'node:vm';
 const base={id:'one',date:'2026-11-24',store:'西友',amount:4200,parts:{...emptyParts(),food:3000,daily:1200},status:'pending',source:'mail',note:''};
 test('内訳分割が合計を増やさない',()=>{validate(base);assert.equal(totals([base]).sum,4200);assert.equal(totals([base]).p.food,3000)});
 test('差額拒否',()=>assert.throws(()=>validate({...base,parts:singleParts('food',4000)})));
@@ -90,4 +90,12 @@ test('新生活ノートの連携は未分類のみ反映し別費目の上書�
  assert.throws(()=>newLifeParts(receipt,{...row,kind:'refund'}));
  assert.throws(()=>newLifeParts(receipt,{...row,status:'excluded'}));
  assert.throws(()=>newLifeParts(receipt,{...row,date:'2026-11-01'}));
+});
+
+test('候補索引は日付境界、取引区分、同額、除外、店舗表記の従来照合と一致する',()=>{
+ const rows=[base,{...base,id:'a',date:'2026-11-22',source:'manual'},{...base,id:'b',date:'2026-11-26',store:' 西友 '},{...base,id:'c',date:'2026-11-27',source:'manual'},{...base,id:'d',status:'excluded'},{...base,id:'e',kind:'income'},{...base,id:'f',amount:100},{...base,id:'g',date:'2026-12-01',source:'manual'},{...base,id:'h',date:'2026-11-30'}];
+ const indexed=candidateIndex(rows);
+ for(const row of rows)assert.deepEqual(indexed(row),candidates(row,rows));
+ assert.deepEqual(indexed({...base,id:'other',date:'2026-11-25'}),candidates({...base,id:'other',date:'2026-11-25'},rows));
+ assert.deepEqual(candidateIndex([])(base),[]);
 });
