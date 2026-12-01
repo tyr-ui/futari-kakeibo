@@ -1,7 +1,8 @@
 import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, serverTimestamp, deleteDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, serverTimestamp, deleteDoc, collection, query, where, getDocs, updateDoc } from 'firebase/firestore';
 import { singleParts } from '../public/core.mjs';
 let env;
 const google = { email_verified: true, firebase: { sign_in_provider: 'google.com' } };
@@ -29,4 +30,38 @@ test('自己登録・削除・他人名義の書き込みを拒否',async()=>{
   await assertFails(setDoc(doc(db,'transactions/forged'),tx('b')));
   await assertFails(deleteDoc(doc(db,'transactions/demo')));
   await assertFails(setDoc(doc(db,'transactions/mail'),{...tx('a'),source:'mail'}));
+});
+
+test('個人明細は本人のみ。明示共有したものは相手が閲覧のみ可能、解除で再び拒否', async()=>{
+  const a=member('a'),b=member('b'),out=member('outside'),path='personalTransactions/personal-a';
+  const d=doc(a,path);
+  await assertSucceeds(setDoc(d,{...tx('a'),ownerUid:'a',visibility:'private'}));
+  await assertSucceeds(getDoc(d));
+  await assertFails(getDoc(doc(b,path)));
+  await assertFails(getDoc(doc(out,path)));
+  await assertFails(getDocs(collection(b,'personalTransactions')));
+  await assertSucceeds(getDocs(query(collection(a,'personalTransactions'),where('ownerUid','==','a'))));
+  await assertFails(getDocs(query(collection(b,'personalTransactions'),where('ownerUid','==','a'))));
+  const visible=db=>getDocs(query(collection(db,'personalTransactions'),where('visibility','==','shared')));
+  const before=await assertSucceeds(visible(b));assert.equal(before.size,0);
+  await assertFails(setDoc(doc(b,'personalTransactions/forged'),{...tx('b'),ownerUid:'a',visibility:'private'}));
+  await assertFails(setDoc(doc(a,'personalTransactions/no-visibility'),{...tx('a'),ownerUid:'a'}));
+  await assertFails(setDoc(doc(a,'personalTransactions/mail'),{...tx('a'),source:'mail',ownerUid:'a',visibility:'private'}));
+  await assertFails(setDoc(doc(a,'transactions/with-personal-fields'),{...tx('a'),ownerUid:'a',visibility:'private'}));
+  await assertSucceeds(updateDoc(d,{visibility:'shared',updatedBy:'a',updatedAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(doc(b,path)));
+  const shared=await assertSucceeds(visible(b));assert.equal(shared.size,1);
+  await assertFails(visible(out));
+  await assertFails(updateDoc(doc(b,path),{visibility:'private',updatedBy:'b',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(d,{ownerUid:'b',updatedBy:'a',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(d,{visibility:'private',updatedBy:'a',updatedAt:serverTimestamp()}));
+  await assertFails(getDoc(doc(b,path)));
+  assert.equal((await assertSucceeds(visible(b))).size,0);
+});
+test('個人予算は本人のみアクセスできる',async()=>{
+  const a=member('a'),b=member('b');
+  await assertSucceeds(setDoc(doc(a,'personalSettings/a'),{amount:1000,housingSupport:0}));
+  await assertSucceeds(getDoc(doc(a,'personalSettings/a')));
+  await assertFails(getDoc(doc(b,'personalSettings/a')));
+  await assertFails(setDoc(doc(b,'personalSettings/a'),{amount:2000,housingSupport:0}));
 });
