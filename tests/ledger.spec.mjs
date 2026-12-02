@@ -1,0 +1,67 @@
+import {expect,test} from '@playwright/test';
+const tab=(page,key)=>page.locator('#nav [data-tab="'+key+'"]');
+const field=(page,key)=>page.locator('#entry [name="'+key+'"]');
+const scope=(page,key)=>page.locator('[data-mode="'+key+'"]');
+
+test.beforeEach(async({page})=>{
+  // Even accidental requests cannot reach any external API in these tests.
+  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+  await page.goto('/?demo');
+  await expect(page.getByText('操作対象：共通家計',{exact:true})).toBeVisible();
+});
+test('iPhone幅で新規明細・内訳・検索・家計切替を検証',async({page})=>{
+  await tab(page,'add').click();
+  await field(page,'store').fill('架空テスト店舗');
+  await field(page,'amount').fill('1234');
+  await page.locator('#single').selectOption('food');
+  await expect(field(page,'p_food')).toHaveValue('1234');
+  await page.locator('#save').click();
+  await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+  await page.locator('#search').fill('架空テスト店舗');
+  await expect(page.locator('#results [data-edit]')).toHaveCount(1);
+  await page.locator('#results [data-edit]').click();
+  await expect(field(page,'amount')).toHaveValue('1234');
+  await field(page,'note').fill('未保存の変更');
+  page.once('dialog',dialog=>dialog.dismiss());
+  await scope(page,'personal').click();
+  await expect(field(page,'note')).toHaveValue('未保存の変更');
+  page.once('dialog',dialog=>dialog.accept());
+  await scope(page,'personal').click();
+  await expect(page.getByText('操作対象：個人家計（本人）',{exact:true})).toBeVisible();
+  await tab(page,'add').click();
+  await expect(field(page,'visibility')).toHaveValue('private');
+  await field(page,'store').fill('架空個人明細');
+  await field(page,'amount').fill('345');
+  await page.locator('#single').selectOption('food');
+  await page.locator('#save').click();
+  await expect(page.locator('#results')).toContainText('架空個人明細');
+  await scope(page,'shared').click();
+  await tab(page,'list').click();
+  await page.locator('#search').fill('架空個人明細');
+  await expect(page.locator('#results [data-edit]')).toHaveCount(0);
+  await scope(page,'visible').click();
+  await expect(page.getByRole('heading',{name:'相手の共有明細'})).toBeVisible();
+  await expect(page.locator('#nav')).toBeHidden();
+  await expect(page.locator('#entry')).toHaveCount(0);
+});
+test('未保存入力と金額不整合、取引区分、画面幅の回帰確認',async({page})=>{
+  await tab(page,'add').click();
+  await field(page,'store').fill('架空振替');
+  await field(page,'amount').fill('987');
+  page.once('dialog',dialog=>dialog.dismiss());
+  await tab(page,'home').click();
+  await expect(field(page,'store')).toHaveValue('架空振替');
+  await page.locator('#single').selectOption('food');
+  await page.locator('#splitDetails summary').click();
+  await field(page,'p_food').fill('1');
+  await page.locator('#save').click();
+  await expect(page.locator('#entry')).toBeVisible();
+  await expect(page.locator('#formError')).not.toHaveText('');
+  await field(page,'kind').selectOption('transfer');
+  await expect(page.locator('#expenseFields')).toBeHidden();
+  await page.locator('#save').click();
+  await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+  await page.locator('#search').fill('架空振替');
+  await expect(page.locator('#results')).toContainText('振替');
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});
