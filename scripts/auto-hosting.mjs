@@ -10,6 +10,7 @@ const number = '934078784519'
 const css = 'public/style.css'
 const docs = new Set(['README.md', 'README.md'])
 const baseRef = 'refs/remotes/origin/hosting-approved-base'
+const releaseRef = 'refs/remotes/origin/hosting-approved-release'
 const validSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value)
 
 // Deliberately narrow: do not infer that a JS/TS change is presentation-only.
@@ -57,9 +58,9 @@ function git(args, optional=false) {
 function gate() {
   const head=process.env.GITHUB_SHA
   if(!validSha(head)||git(['rev-parse','HEAD']).trim()!==head)throw Error('Unexpected checkout')
-  const finish=(eligible,base,reason)=>{
+  const finish=(eligible,base,reason,approvedRelease='')=>{
     if(!process.env.GITHUB_OUTPUT)throw Error('Missing GitHub output')
-    writeFileSync(process.env.GITHUB_OUTPUT,'eligible='+eligible+'\nbase='+base+'\n',{flag:'a'})
+    writeFileSync(process.env.GITHUB_OUTPUT,'eligible='+eligible+'\nbase='+base+'\napproved_release='+approvedRelease+'\n',{flag:'a'})
     console.log(reason)
   }
   const ref=git(['rev-parse','--verify','--quiet',baseRef],true)
@@ -71,7 +72,31 @@ function gate() {
   if(ancestor.error||ancestor.status!==0)throw Error('Cannot verify approved baseline')
   if(!existsSync('package-lock.json'))return finish(false,base,'Committed npm lockfile required; manual release remains available.')
   const raw=git(['diff','--name-status','--no-renames','-z',base,head,'--'])
-  return finish(classifyChanges(raw),base,'Cumulative diff checked against approved baseline. Only existing CSS modifications and documented files are allowed.')
+  if(classifyChanges(raw))return finish(true,base,'CSS-only release approved by cumulative diff.')
+  // A separately reviewed commit can approve one exact source tree, not an open-ended path.
+  // The baseline remains required and cannot be advanced before a confirmed deployment.
+  // These changes require a separately reviewed manual release even with an exact tree approval.
+  const protectedPaths=['firestore.rules','firestore.indexes.json','firebase.json','firebase.production.example.json','.firebaserc','src/firebase.js','vite.config.js','.github/workflows/deploy-firebase.yml','scripts/deploy-production.mjs','scripts/setup-github-wif.sh','scripts/setup-auto-hosting-wif.sh']
+  const fields=raw.split('\0')
+  if(fields.some((field,i)=>i%2===1&&protectedPaths.includes(field)))return finish(false,base,'Protected production configuration changed; use manual release.')
+  // One reviewed migration: PR #19 added only Playwright development tools and test:ui.
+  // All 715 previous dependency entries are unchanged. Exact old/new blobs are required.
+  // Once the deployed baseline includes these files, this exception is inactive.
+  if(fields.some((field,i)=>i%2===1&&(field==='package-lock.json'||field==='package.json'))){
+    const blob=(ref,path)=>git(['rev-parse','--verify',ref+':'+path]).trim()
+    const reviewedDevTooling=blob(base,'package.json')==='3fafd90f6dbf5de5d03ce5fa46aa1f1b2d22f7a9' &&
+      blob(base,'package-lock.json')==='6ddec197c07d49b808d48e40e6a43a6baa8e3f91' &&
+      blob(head,'package.json')==='173a1bc9420af418d1064ce475bde99490124be1' &&
+      blob(head,'package-lock.json')==='eea47e9e89193f0abb98e787ec18a62ade345461'
+    if(!reviewedDevTooling)return finish(false,base,'Dependency or package configuration changed; use manual release.')
+  }
+  const approved=git(['rev-parse','--verify','--quiet',releaseRef],true)?.trim()
+  if(raw&&approved){
+    if(!validSha(approved))throw Error('Invalid reviewed release ref')
+    const tree=ref=>git(['rev-parse',ref+'^{tree}']).trim()
+    if(tree(approved)===tree(head))return finish(true,base,'Exact reviewed source tree approved for Hosting only.',approved)
+  }
+  return finish(false,base,'Manual review required: non-CSS changes do not match an approved release tree.')
 }
 async function build() {
   if(process.env.GITHUB_ACTIONS!=='true'||process.env.GITHUB_REF!=='refs/heads/main')throw Error('This build is restricted to main CI')
