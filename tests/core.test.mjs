@@ -99,3 +99,15 @@ test('候補索引は日付境界、取引区分、同額、除外、店舗表�
  assert.deepEqual(indexed({...base,id:'other',date:'2026-11-25'}),candidates({...base,id:'other',date:'2026-11-25'},rows));
  assert.deepEqual(candidateIndex([])(base),[]);
 });
+
+import {ledgerYearWindow,candidateDateWindow} from '../public/core.mjs';
+test('共通家計の年単位範囲は前月比較と年末年始の前後2日照合を保持する',()=>{
+ assert.deepEqual(ledgerYearWindow('2026-01'),{start:'2025-12-01',end:'2027-01-03'});
+ assert.deepEqual(ledgerYearWindow('2026-12'),ledgerYearWindow('2026-01'));
+ assert.deepEqual(ledgerYearWindow('2000-01'),{start:'1999-12-01',end:'2001-01-03'});
+ assert.deepEqual(ledgerYearWindow('2099-12'),{start:'2098-12-01',end:'2100-01-03'});
+ assert.throws(()=>ledgerYearWindow('2026-13'));
+ assert.deepEqual(candidateDateWindow('2026-12-31'),{start:'2026-12-29',end:'2027-01-03'});
+ assert.deepEqual(candidateDateWindow('2028-03-01'),{start:'2028-02-28',end:'2028-03-04'});
+ assert.throws(()=>candidateDateWindow('2026-02-30'));
+});
