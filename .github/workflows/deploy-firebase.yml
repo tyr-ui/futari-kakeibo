@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       project_number:
-        description: 'Firebase project number (or use repository variable FIREBASE_PROJECT_NUMBER)'
+        description: 'Optional override; normally leave blank (configured Firebase project)'
         type: string
         required: false
       deploy:
@@ -25,7 +25,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      FIREBASE_PROJECT_NUMBER: ${{ inputs.project_number || vars.FIREBASE_PROJECT_NUMBER }}
+      FIREBASE_PROJECT_NUMBER: ${{ inputs.project_number || vars.FIREBASE_PROJECT_NUMBER || '934078784519' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -50,5 +50,17 @@ jobs:
           workload_identity_provider: projects/${{ env.FIREBASE_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github-firebase-deploy/providers/github-main
           service_account: github-firebase-deploy@futarikakeibo-f281b.iam.gserviceaccount.com
       - run: node scripts/check-firebase.mjs
+      - name: Refuse publishing an outdated main commit
+        if: inputs.deploy == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ -z "$latest" || "$latest" != "$GITHUB_SHA" ]]; then
+            echo 'main advanced or could not be confirmed; run the current main release again.' >&2
+            exit 1
+          fi
       - if: inputs.deploy == true
         run: npx --no-install firebase deploy --project futarikakeibo-f281b --only firestore:rules,hosting --non-interactive
