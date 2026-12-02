@@ -111,3 +111,7 @@ test('共通家計の年単位範囲は前月比較と年末年始の前後2日�
  assert.deepEqual(candidateDateWindow('2028-03-01'),{start:'2028-02-28',end:'2028-03-04'});
  assert.throws(()=>candidateDateWindow('2026-02-30'));
 });
+
+import {adjacentMonth,groupByDate} from '../public/core.mjs';
+test('月移動は年境界と利用可能範囲を守る',()=>{assert.equal(adjacentMonth('2026-12',1),'2027-01');assert.equal(adjacentMonth('2027-01',-1),'2026-12');assert.equal(adjacentMonth('2000-01',-1),null);assert.equal(adjacentMonth('2099-12',1),null);assert.throws(()=>adjacentMonth('2026-13',1))});
+test('日付グループは降順で取引を失わず同日順を保持する',()=>{const a={id:'a',date:'2026-12-01'},b={id:'b',date:'2026-12-02'},c={id:'c',date:'2026-12-01'};assert.deepEqual(groupByDate([a,b,c]),[['2026-12-02',[b]],['2026-12-01',[a,c]]]);assert.deepEqual(groupByDate([]),[])});

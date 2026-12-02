@@ -129,3 +129,14 @@ export function candidateDateWindow(date){
  const time=Date.parse(date);
  return {start:new Date(time-2*86400000).toISOString().slice(0,10),end:new Date(time+3*86400000).toISOString().slice(0,10)};
 }
+
+// Navigation is bounded by the supported date range; no local-time conversion.
+export function adjacentMonth(month,delta){
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!Number.isInteger(delta)||Math.abs(delta)>1200)throw Error('表示月が不正です');
+  const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+delta);const next=d.toISOString().slice(0,7);
+  return /^\d{4}-\d{2}$/.test(next)&&next>='2000-01'&&next<='2099-12'?next:null;
+}
+export function groupByDate(records){
+  const groups=new Map();for(const record of records){if(!groups.has(record.date))groups.set(record.date,[]);groups.get(record.date).push(record)}
+  return [...groups].sort(([a],[b])=>b.localeCompare(a));
+}
