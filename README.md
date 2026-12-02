@@ -141,3 +141,6 @@ JPEG・PNG・WebP（12MB以下）を選び「画像を端末で読み取る」�
 
 ## ブラウザ回帰試験
 `npm ci`、`npm exec -- playwright install chromium`、`npm run test:ui` でデモモードをiPhone 13相当のChromium表示で検証。ループバックの静的テストサーバーだけを使用し、外部リクエストを拒否する。新規明細・費目内訳・明細検索・個人/共通の切替・未保存入力の移動確認・金額不整合・振替・画面幅を試験。Playwrightは開発依存のみ。実際のFirebase認証・同期・権限は従来のRules試験と別の範囲であり、実機および本番での動作は未確認。CI成功を確認して統合する。
+
+## レビュー済み機能変更のHosting限定公開
+新生活ノートで実公開成功を確認した方式を展開。CSS限定公開を維持し、非CSS差分はレビュー済み `hosting-approved-release` とmainのGit treeが完全一致する場合だけ許可。基準の存在・祖先関係・lockfile・CI成功・公開直前のmain/基準/承認ref/tree再確認を必須とする。Rules/インデックス、本番設定・認証・依存変更は引き続き手動公開。PR #19の開発専用Playwright追加3件とtest:uiについてだけ旧・新package.json/lockの完全一致blobを条件に例外とする。既存依存は全て不変、main CI成功済み。公開後に基準を進めれば例外は無効。既存のHosting専用WIFを利用しデータ・Rules・課金に書き込まない。CI成功・累積差分レビュー後に承認ref設定、公開成功ログ確認後のみ基準を更新する。tree一致はコードの安全性自体を証明しない。実機は別途確認。
