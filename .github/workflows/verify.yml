@@ -23,6 +23,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm run test:rules
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: npm run test:ui
 
   auto-hosting-gate:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1476769754'
