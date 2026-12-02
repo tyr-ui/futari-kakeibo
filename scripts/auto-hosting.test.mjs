@@ -39,6 +39,7 @@ test('actual git baseline gate stops inactive, risky, and non-ancestor revisions
     git('init','-q');git('config','user.name','Fixture');git('config','user.email','fixture@example.invalid')
     mkdirSync(dirname(join(dir,css)),{recursive:true})
     writeFileSync(join(dir,css),'body{}')
+    writeFileSync(join(dir,'package.json'),'{}')
     writeFileSync(join(dir,'package-lock.json'),'{}')
     git('add','.');git('commit','-qm','baseline')
     const base=git('rev-parse','HEAD'),out=join(dir,'.output')
@@ -58,7 +59,7 @@ test('actual git baseline gate stops inactive, risky, and non-ancestor revisions
     git('update-ref','refs/remotes/origin/hosting-approved-release',git('rev-parse','HEAD'))
     assert.match(gate(),/^eligible=false/)
     git('rm','firestore.rules');git('commit','-qm','restore rules baseline')
-    writeFileSync(join(dir,'src','fixture.js'),'export const fixture=1');git('add','src/fixture.js');git('commit','-qm','reviewed feature')
+    writeFileSync(join(dir,'public','fixture.mjs'),'export const fixture=1');git('add','public/fixture.mjs');git('commit','-qm','reviewed feature')
     // An exact tree approval permits a reviewed application change.
     const reviewed=git('rev-parse','HEAD')
     git('update-ref','refs/remotes/origin/hosting-approved-release',reviewed)
@@ -74,8 +75,12 @@ test('actual git baseline gate stops inactive, risky, and non-ancestor revisions
     // Arbitrary changes to development dependencies must still be rejected.
     writeFileSync(join(dir,'package.json'),'{"scripts":{}}');git('add','package.json');git('commit','-qm','unapproved package')
     git('update-ref','refs/remotes/origin/hosting-approved-release',git('rev-parse','HEAD'))
-    assert.throws(()=>gate())
-    git('rm','package.json');git('commit','-qm','restore package')
+    assert.match(gate(),/^eligible=false/)
+    git('checkout',base,'--','package.json');git('commit','-qm','restore package')
+    writeFileSync(join(dir,'package-lock.json'),'{"changed":true}');git('add','package-lock.json');git('commit','-qm','unapproved lock')
+    git('update-ref','refs/remotes/origin/hosting-approved-release',git('rev-parse','HEAD'))
+    assert.match(gate(),/^eligible=false/)
+    git('checkout',base,'--','package-lock.json');git('commit','-qm','restore lock')
     git('rm','package-lock.json');git('commit','-qm','remove lock')
     assert.match(gate(),/^eligible=false/)
   }finally{rmSync(dir,{recursive:true,force:true})}
