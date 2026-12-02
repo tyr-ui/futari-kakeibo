@@ -7,3 +7,6 @@
 .month{gap:.45rem;flex-wrap:wrap;}.month strong{flex:1;white-space:nowrap;}.month input{min-width:0;width:auto;max-width:100%;flex:1;}.month button{min-width:44px;min-height:44px;padding:6px;}
 .date-group h2{font-size:13px;color:var(--muted);background:var(--soft);border-radius:6px;padding:6px 9px;margin:12px 0 2px;}
 #receipt-tools{border:1px solid var(--line);border-radius:10px;padding:0 .65rem;margin-bottom:.75rem;}#receipt-tools summary{cursor:pointer;min-height:44px;padding-block:.7rem;font-weight:600;}#receipt-tools[open]{padding-bottom:.6rem;}
+
+/* Avoid automatic input-focus zoom on iPhone while preserving manual zoom. */
+input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,1rem)}
