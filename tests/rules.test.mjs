@@ -71,3 +71,17 @@ test('取引区分と支払い方法の検証、旧形式の消失防止',async(
 test('固定費予定の共有・個人の権限分離と値検証',async()=>{const a=member('a'),b=member('b'),out=member('outside');const p={name:'架空家賃',amount:100,day:31,category:'housing',active:true,createdBy:'a',createdAt:serverTimestamp(),updatedBy:'a',updatedAt:serverTimestamp()};await assertSucceeds(setDoc(doc(a,'fixedCosts/shared'),p));await assertSucceeds(getDoc(doc(b,'fixedCosts/shared')));await assertFails(getDoc(doc(out,'fixedCosts/shared')));await assertFails(setDoc(doc(a,'fixedCosts/bad'),{...p,day:32}));await assertFails(setDoc(doc(a,'fixedCosts/badamount'),{...p,amount:-1}));const path='personalSettings/a/fixedCosts/private';await assertSucceeds(setDoc(doc(a,path),p));await assertSucceeds(getDocs(collection(a,'personalSettings/a/fixedCosts')));await assertFails(getDocs(collection(b,'personalSettings/a/fixedCosts')));await assertFails(getDoc(doc(b,path)));await assertFails(setDoc(doc(b,path),{...p,updatedBy:'b'}));await assertSucceeds(updateDoc(doc(a,path),{active:false,updatedAt:serverTimestamp()}));await assertFails(deleteDoc(doc(a,path)));await assertSucceeds(updateDoc(doc(b,'fixedCosts/shared'),{active:false,updatedBy:'b',updatedAt:serverTimestamp()}));});
 
 test('家賃補助の収入限定と旧フィールド省略拒否',async()=>{const a=member('a'),d=doc(a,'transactions/housing-support');await assertSucceeds(setDoc(d,{...tx('a'),kind:'income',housingSupport:true,parts:emptyParts()}));await assertFails(setDoc(doc(a,'transactions/bad-support'),{...tx('a'),housingSupport:true}));await assertFails(setDoc(doc(a,'transactions/bad-support2'),{...tx('a'),kind:'income',parts:emptyParts(),housingSupport:'yes'}));const {housingSupport,...rest}=(await getDoc(d)).data();await assertFails(setDoc(d,{...rest,updatedAt:serverTimestamp()}));});
+
+test('本人の明細取得はownerUidで限定し、別年を含む全期間の本人記録だけを返す',async()=>{
+ const a=member('a'),b=member('b');
+ await assertSucceeds(setDoc(doc(a,'personalTransactions/lazy-a-previous'),{...tx('a'),date:'2025-12-31',ownerUid:'a',visibility:'private'}));
+ await assertSucceeds(setDoc(doc(a,'personalTransactions/lazy-a-current'),{...tx('a'),date:'2026-12-02',ownerUid:'a',visibility:'private'}));
+ await assertSucceeds(setDoc(doc(b,'personalTransactions/lazy-b-current'),{...tx('b'),date:'2026-12-02',ownerUid:'b',visibility:'private'}));
+ const own=(db,uid)=>getDocs(query(collection(db,'personalTransactions'),where('ownerUid','==',uid)));
+ const result=await assertSucceeds(own(a,'a'));
+ assert.ok(result.docs.some(d=>d.id==='lazy-a-previous'));
+ assert.ok(result.docs.some(d=>d.id==='lazy-a-current'));
+ assert.ok(result.docs.every(d=>d.data().ownerUid==='a'));
+ await assertFails(own(b,'a'));
+ await assertFails(own(member('disabled'),'a'));
+});
