@@ -18,6 +18,25 @@ jobs:
       - run: bash -n scripts/setup-github-wif.sh
       - run: node --test scripts/auto-hosting.test.mjs
       - run: npm install --no-audit --no-fund
+      # Temporary candidate capture for this PR; remove after committing and reviewing the lockfile.
+      - name: Capture generated public npm lockfile
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/guarded-hosting-autodeploy'
+        run: |
+          node --input-type=module -e '
+            import {readFileSync} from "node:fs";
+            import {createHash} from "node:crypto";
+            const lock=JSON.parse(readFileSync("package-lock.json","utf8"));
+            if(lock.name!=="futari-kakeibo"||lock.lockfileVersion!==3||!lock.packages)throw Error("Unexpected lockfile");
+            for(const item of Object.values(lock.packages)){
+              if(item.resolved){const u=new URL(item.resolved);if(u.origin!=="https://registry.npmjs.org"||u.username||u.password||u.search||u.hash)throw Error("Non-public package URL; do not export")}
+              if(item.link)throw Error("Unexpected local package link");
+            }
+            const content=JSON.stringify(lock,null,2)+"\n";
+            // Only the verified public dependency manifest is captured; never environment variables or user data.
+            console.log("LOCK_SHA256:"+createHash("sha256").update(content).digest("hex"));
+            for(let offset=0,index=0;offset<content.length;offset+=1200,index++)console.log("LOCK_PART:"+index+":"+JSON.stringify(content.slice(offset,offset+1200)));
+            console.log("LOCK_END:"+Math.ceil(content.length/1200));
+          '
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
