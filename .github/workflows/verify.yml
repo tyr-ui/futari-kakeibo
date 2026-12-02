@@ -17,6 +17,8 @@ jobs:
       - run: npm run prepare:ocr
       - run: bash -n scripts/setup-github-wif.sh
       - run: node --test scripts/auto-hosting.test.mjs
+      - name: Verify captured lockfile integrity
+        run: echo '4ac13c542d1b919267f83d040b504553e03f09b57957b423787a64a6510a7aa3  package-lock.json' | sha256sum -c -
       - run: npm ci --no-audit --no-fund
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
