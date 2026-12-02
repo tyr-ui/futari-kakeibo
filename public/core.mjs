@@ -118,3 +118,14 @@ export function newLifeParts(receipt,entry){
  if(!categories.every(([k])=>Number.isSafeInteger(parts[k])&&parts[k]>=0)||Object.values(parts).reduce((a,b)=>a+b,0)!==entry.amount||categories.some(([k])=>k!=='unknown'&&k!==receipt.category&&parts[k]!==0))throw Error('既存の費目と重なります。内訳を手動で確認してください。');
  return singleParts(receipt.category,receipt.receiptTotal);
 }
+
+export function ledgerYearWindow(month){
+ if(typeof month!=='string'||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))throw Error('表示月は2000〜2099年で選択してください。');
+ const year=Number(month.slice(0,4));
+ return {start:String(year-1)+'-12-01',end:String(year+1)+'-01-03'};
+}
+export function candidateDateWindow(date){
+ if(!validDate(date))throw Error('照合日付が不正です。');
+ const time=Date.parse(date);
+ return {start:new Date(time-2*86400000).toISOString().slice(0,10),end:new Date(time+3*86400000).toISOString().slice(0,10)};
+}
