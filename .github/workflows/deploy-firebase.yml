@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: '24'
       - run: '[[ "$FIREBASE_PROJECT_NUMBER" =~ ^[0-9]+$ ]]'
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: node --check public/app.mjs
       - run: node --check public/receipt-ocr.mjs
