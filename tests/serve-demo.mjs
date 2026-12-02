@@ -1,0 +1,15 @@
+// Isolated static fixture server. No authentication or live Firebase endpoints.
+import {createServer} from 'node:http';
+import {createReadStream,statSync} from 'node:fs';
+import {resolve,extname,sep} from 'node:path';
+const root=resolve('public');
+const types={'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json'};
+createServer((req,res)=>{
+  try{
+    const path=new URL(req.url,'http://127.0.0.1:4178').pathname;
+    const file=resolve(root,'.'+(path==='/'?'/index.html':decodeURIComponent(path)));
+    if(!file.startsWith(root+sep)||!statSync(file).isFile()){res.writeHead(404).end();return}
+    res.writeHead(200,{'Content-Type':types[extname(file)]??'application/octet-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+    createReadStream(file).pipe(res);
+  }catch{res.writeHead(404).end()}
+}).listen(4178,'127.0.0.1');
