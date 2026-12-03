@@ -14,5 +14,10 @@
     "@firebase/rules-unit-testing": "6.0.0",
     "firebase-tools": "15.37.0",
     "@playwright/test": "1.65.1"
+  },
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "1.14.7"
+    }
   }
 }
