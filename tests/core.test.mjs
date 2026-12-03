@@ -126,3 +126,13 @@ test('予算の整数範囲と別端末変更の競合を検証する',()=>{
  assert.throws(()=>checkBudgetConflict(expected,{...expected,amount:1}),/別の端末/);
  for(const value of [-1,0.5,NaN,Infinity,100000001,'100'])assert.throws(()=>validateBudget({amount:value,housingSupport:0}));
 });
+
+
+import {matchesLedgerSearch} from '../public/core.mjs';
+test('明細検索は金額完全一致・メモ・支払方法・複数語を扱う',()=>{
+ const row={...base,amount:1234,note:'架空の引越準備',paymentMethod:'card'};
+ for(const q of ['１，２３４円','1234','西友 食費','引越準備','クレジットカード','2026-11-24',''])assert.equal(matchesLedgerSearch(row,q),true,q);
+ for(const q of ['234','12345','-1234','西友 交通費','架空の別店舗'])assert.equal(matchesLedgerSearch(row,q),false,q);
+ assert.equal(matchesLedgerSearch({...row,amount:-500},'-500円'),true);
+ assert.equal(matchesLedgerSearch({...row,note:undefined},'西友'),true);
+});
