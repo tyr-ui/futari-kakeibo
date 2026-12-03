@@ -164,11 +164,16 @@ export function adjacentMonth(month,delta){
   const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+delta);const next=d.toISOString().slice(0,7);
   return /^\d{4}-\d{2}$/.test(next)&&next>='2000-01'&&next<='2099-12'?next:null;
 }
-// Shared snapshots cover only the displayed calendar year. An unqueried
-// month is unknown, not an empty (zero-expense) month.
+// The shared subscription includes the entire preceding December for
+// duplicate checks. Only show a total when the whole month was retrieved.
 export function previousMonthExpense(rows,month,availableYear=null){
   const previous=adjacentMonth(month,-1);
-  if(!previous || availableYear!==null&&previous.slice(0,4)!==availableYear)return null;
+  if(!previous)return null;
+  if(availableYear!==null){
+    if(typeof availableYear!=='string'||!/^20\d{2}$/.test(availableYear))return null;
+    const {start,end}=ledgerYearWindow(availableYear+'-01');
+    if(previous+'-01'<start||month+'-01'>end)return null;
+  }
   return totals(rows.filter(row=>row.date.startsWith(previous))).sum;
 }
 export function groupByDate(records){
