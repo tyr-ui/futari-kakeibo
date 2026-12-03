@@ -18,7 +18,7 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .entry-duplicate p {margin-bottom:0;}
 .entry-core {border-bottom:1px solid var(--line);padding-bottom:.85rem;margin-bottom:.85rem;}
 .entry-core label {font-weight:600;color:var(--ink);}
-input.entry-amount {font-size:1.65rem;font-weight:700;font-variant-numeric:tabular-nums;min-height:56px;}
+#entry input.entry-amount {font-size:1.65rem;font-weight:700;font-variant-numeric:tabular-nums;min-height:56px;}
 .ledger-filters {border-bottom:1px solid var(--line);padding-bottom:.8rem;margin-bottom:.75rem;}
 .ledger-filters label:first-child {margin-top:0;}
 .ledger-filters #clearFilters {margin-top:.5rem;min-height:44px;}
