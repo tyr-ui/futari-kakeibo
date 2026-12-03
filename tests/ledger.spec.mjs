@@ -293,3 +293,34 @@ test('ホームは最近の取引を補助集計より前に表示し要確認�
  expect(later).toContain('費目別の支出');
  expect(later).toContain('収入・資金移動（支出に含めない）');
 });
+
+test('よく使う費目を1タップで選び金額変更と連動し複数内訳を保護する',async({page})=>{
+ await page.setViewportSize({width:320,height:700});
+ await tab(page,'add').click();
+ await field(page,'store').fill('架空店舗');
+ await field(page,'amount').fill('1000');
+ const quick=page.getByRole('group',{name:'よく使う費目'});
+ const food=quick.getByRole('button',{name:'食費',exact:true});
+ const daily=quick.getByRole('button',{name:'日用品',exact:true});
+ await food.click();
+ await expect(food).toHaveAttribute('aria-pressed','true');
+ await expect(field(page,'p_food')).toHaveValue('1000');
+ await field(page,'amount').fill('1200');
+ await expect(field(page,'p_food')).toHaveValue('1200');
+ await page.locator('#splitDetails summary').click();
+ await field(page,'p_food').fill('800');
+ await field(page,'p_daily').fill('400');
+ await expect(food).toHaveAttribute('aria-pressed','false');
+ page.once('dialog',d=>d.dismiss());
+ await daily.click();
+ await expect(field(page,'p_food')).toHaveValue('800');
+ await expect(field(page,'p_daily')).toHaveValue('400');
+ page.once('dialog',d=>d.accept());
+ await daily.click();
+ await expect(daily).toHaveAttribute('aria-pressed','true');
+ await expect(field(page,'p_food')).toHaveValue('0');
+ await expect(field(page,'p_daily')).toHaveValue('1200');
+ await field(page,'kind').selectOption('transfer');
+ await expect(quick).toBeHidden();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
