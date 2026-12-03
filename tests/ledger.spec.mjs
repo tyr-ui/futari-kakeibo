@@ -356,3 +356,31 @@ test('要確認一覧から開いた明細を保存すると一覧に戻り続�
  await expect(page.getByRole('button',{name:/ドン・キホーテ/})).toBeVisible();
  await expect(page.getByRole('button',{name:/西友/})).toBeVisible();
 });
+
+test('新規登録直後は保存した明細を隠す古い絞り込みだけ解除する',async({page})=>{
+ await tab(page,'list').click();
+ await page.locator('#search').fill('架空の過去検索');
+ await page.locator('#filter').selectOption('daily');
+ await tab(page,'home').click();
+ await tab(page,'list').click();
+ await expect(page.locator('#search')).toHaveValue('架空の過去検索');
+ await expect(page.locator('#filter')).toHaveValue('daily');
+ await tab(page,'add').click();
+ await field(page,'store').fill('架空新規食費');
+ await field(page,'amount').fill('9876');
+ await page.locator('#single').selectOption('food');
+ await page.locator('#save').click();
+ await expect(page.locator('#search')).toHaveValue('');
+ await expect(page.locator('#filter')).toHaveValue('');
+ await expect(page.locator('#results')).toContainText('架空新規食費');
+ await page.locator('#search').fill('架空新規');
+ await page.locator('#filter').selectOption('food');
+ await tab(page,'add').click();
+ await field(page,'store').fill('架空新規2');
+ await field(page,'amount').fill('9877');
+ await page.locator('#single').selectOption('food');
+ await page.locator('#save').click();
+ await expect(page.locator('#search')).toHaveValue('架空新規');
+ await expect(page.locator('#filter')).toHaveValue('food');
+ await expect(page.locator('#results')).toContainText('架空新規2');
+});
