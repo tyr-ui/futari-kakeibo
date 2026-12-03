@@ -514,3 +514,18 @@ test('過去月の取引登録は利用日を選んでから表示月に保存�
  await expect(page.locator('#month')).toHaveValue(previous);
  await expect(page.locator('#results')).toContainText('架空の過去月店舗');
 });
+
+test('表示月の日付と店舗を組み合わせて明細を検索できる',async({page})=>{
+ await tab(page,'list').click();
+ const month=Number((await page.locator('#month').inputValue()).slice(-2));
+ const input=page.locator('#search'),results=page.locator('#results');
+ await input.fill(month+'/20 サミット');
+ await expect(results.locator('[data-edit]')).toHaveCount(1);
+ await expect(results).toContainText('サミット');
+ await input.fill(month+'月2日');
+ await expect(results.locator('[data-edit]')).toHaveCount(0);
+ await input.fill(month+'月20日');
+ await expect(results.locator('[data-edit]')).toHaveCount(1);
+ await input.fill('42,000円');
+ await expect(results).toContainText('サミット');
+});

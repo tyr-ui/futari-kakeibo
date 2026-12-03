@@ -198,3 +198,8 @@ test('前月総額は未取得の前年12月と取得済み0円を区別する',
  assert.equal(previousMonthExpense([january,{...january,status:'excluded'}],'2027-02','2027'),4200);
  assert.equal(previousMonthExpense([],'2000-01'),null);
 });
+
+test('明細検索で日付の日本語・スラッシュ表記を表示日と照合する',()=>{
+ for(const query of ['11/24','11月24日','２０２６／１１／２４','2026年11月24日','11/24 西友'])assert.equal(matchesLedgerSearch(base,query),true,query);
+ for(const query of ['11/2','1/24','11月2日','2025/11/24','11/24 架空店舗'])assert.equal(matchesLedgerSearch(base,query),false,query);
+});

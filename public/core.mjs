@@ -10,7 +10,13 @@ export function matchesLedgerSearch(row,query){
   return row.amount===Number(q.replace(/[,\s円]/g,''));
  }
  const haystack=normalize([row.store,row.note??'',row.date,transactionTypes[transactionType(row)],paymentMethods[row.paymentMethod??'unknown'],...categories.filter(([key])=>row.parts[key]).map(([,label])=>label)].join(' '));
- return q.split(' ').every(term=>haystack.includes(term));
+ const [year,month,day]=row.date.split('-').map(Number);
+ return q.split(' ').every(term=>{
+  const date=term.match(/^(?:(\d{4})\/)?(\d{1,2})\/(\d{1,2})$/)
+   ??term.match(/^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日$/);
+  if(!date)return haystack.includes(term);
+  return (!date[1]||Number(date[1])===year)&&Number(date[2])===month&&Number(date[3])===day;
+ });
 }
 export const emptyParts=()=>Object.fromEntries(categories.map(([k])=>[k,0]));
 export function singleParts(k,n){const p=emptyParts();if(!(k in p))throw Error('費目が不正');p[k]=n;return p}
