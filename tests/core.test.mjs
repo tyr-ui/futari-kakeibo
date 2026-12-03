@@ -1,3 +1,4 @@
+import {duplicateConfirmation} from '../public/core.mjs';
 import {checkReceiptImage,receiptImageType,recognizeReceiptImage,receiptImageAccept,maxOcrBytes} from '../public/receipt-ocr.mjs';
 import {mailSyncHealth} from '../public/core.mjs';
 import {normalizeLayout,moveLayoutItem} from '../public/core.mjs';
@@ -174,4 +175,15 @@ test('レシート画像のMIME情報がなくても対応形式を識別し、�
  assert.throws(()=>checkReceiptImage({type:'image/heic',size:100}));
  assert.throws(()=>checkReceiptImage({type:'image/png',size:maxOcrBytes+1}));
  await assert.rejects(()=>recognizeReceiptImage(new Blob(['not an image'],{type:'image/png'}),new AbortController().signal),/JPEG・PNG・WebP/);
+});
+
+test('重複確認に具体的な日付・店舗・金額・取得元を表示する',()=>{
+ const row={...base,store:'架空店舗\n別の取引',source:'mail',paymentMethod:'card'};
+ const before=JSON.stringify(row);
+ const message=duplicateConfirmation([row]);
+ assert.match(message,/同額の既存明細候補 1件/);
+ assert.match(message,/2026-11-24 ／ 架空店舗 別の取引 ／ 4,200円 ／ メール ／ クレジットカード ／ 未確定/);
+ assert.match(message,/取消して既存明細/);
+ assert.match(duplicateConfirmation(Array.from({length:6},()=>row)),/ほか 1件/);
+ assert.equal(JSON.stringify(row),before);
 });
