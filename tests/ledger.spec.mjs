@@ -351,5 +351,8 @@ test('要確認一覧から開いた明細を保存すると一覧に戻り続�
  await page.getByRole('button',{name:/架空確認B/}).click();
  await field(page,'status').selectOption('confirmed');
  await page.locator('#save').click();
- await expect(page.getByRole('heading',{name:'要確認 0件'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'要確認 2件'})).toBeVisible();
+ await expect(page.getByRole('button',{name:/架空確認[AB]/})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:/ドン・キホーテ/})).toBeVisible();
+ await expect(page.getByRole('button',{name:/西友/})).toBeVisible();
 });
