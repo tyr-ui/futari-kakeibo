@@ -529,3 +529,27 @@ test('表示月の日付と店舗を組み合わせて明細を検索できる',
  await input.fill('42,000円');
  await expect(results).toContainText('サミット');
 });
+
+test('レシートから異なる日付を読むと明示した今日を保護する',async({page})=>{
+ await tab(page,'add').click();
+ const today=await field(page,'date').inputValue();
+ await tab(page,'list').click();
+ await page.getByRole('button',{name:'前月',exact:true}).click();
+ const previous=await page.locator('#month').inputValue();
+ await tab(page,'add').click();
+ await page.getByRole('button',{name:'今日を入力',exact:true}).click();
+ await expect(field(page,'date')).toHaveValue(today);
+ await page.locator('#receipt-tools summary').click();
+ await page.locator('#ocr').fill(previous.replace('-','/')+'/15\n合計 2468円');
+ const parse=page.locator('#parse');
+ let prompt='';
+ page.once('dialog',dialog=>{prompt=dialog.message();return dialog.dismiss()});
+ await parse.click();
+ expect(prompt).toContain('日付：'+today+' → '+previous+'-15');
+ await expect(field(page,'date')).toHaveValue(today);
+ await expect(field(page,'amount')).toHaveValue('');
+ page.once('dialog',dialog=>dialog.accept());
+ await parse.click();
+ await expect(field(page,'date')).toHaveValue(previous+'-15');
+ await expect(field(page,'amount')).toHaveValue('2468');
+});
