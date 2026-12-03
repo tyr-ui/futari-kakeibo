@@ -172,3 +172,14 @@ export function moveLayoutItem(order,key,direction){
  if(i<0||next<0||next>=order.length||Math.abs(direction)!==1)return order;
  const result=[...order];[result[i],result[next]]=[result[next],result[i]];return result;
 }
+
+// The importer runs every 30 minutes when installed; a delay alone is not proof of failure.
+export function mailSyncHealth(sync,now=Date.now()){
+ if(!sync)return {state:'unknown',label:'未接続・実行状況未確認',warning:false};
+ const time=value=>typeof value==='string'&&value.trim()?Date.parse(value):NaN;
+ const success=time(sync.lastSuccess),run=time(sync.lastRun);
+ if(Number.isFinite(run)&&(!Number.isFinite(success)||run>success)&&typeof sync.message==='string'&&sync.message.startsWith('同期失敗'))return {state:'failed',label:'メール取込の失敗が記録されています',warning:true};
+ if(!Number.isFinite(success)||success>now+300000)return {state:'unknown',label:'最終成功日時を確認できません',warning:false};
+ if(now-success>=3*3600000)return {state:'delayed',label:'メール取込の成功記録が3時間以上更新されていません',warning:true};
+ return {state:'recent',label:'最近の取込成功記録あり',warning:false};
+}

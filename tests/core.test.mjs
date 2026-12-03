@@ -1,3 +1,4 @@
+import {mailSyncHealth} from '../public/core.mjs';
 import {normalizeLayout,moveLayoutItem} from '../public/core.mjs';
 import {test} from 'node:test';import assert from 'node:assert/strict';import {singleParts,emptyParts,validate,totals,candidates,candidateIndex,receiptText,entryCandidates,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,parseNewLifePurchase,newLifeParts,csv,validDate,budgetStatus,transactionType,isExpense,validateFixedCost,fixedDue,fixedSummary,housingSupportSummary} from '../public/core.mjs';import {readFileSync} from 'node:fs';import vm from 'node:vm';
 const base={id:'one',date:'2026-11-24',store:'西友',amount:4200,parts:{...emptyParts(),food:3000,daily:1200},status:'pending',source:'mail',note:''};
@@ -144,4 +145,16 @@ test('表示順は欠落・重複・未知の値を補正する',()=>{
  assert.deepEqual(normalizeLayout({home:['recent']}).home,['recent',...defaults.home.filter(k=>k!=='recent')]);
  assert.deepEqual(moveLayoutItem(defaults.tabs,'list',-1),['list','home','add','review']);
  assert.deepEqual(moveLayoutItem(defaults.tabs,'home',-1),defaults.tabs);
+});
+
+test('メール取込状況は失敗・遅延・不明・正常を区別する',()=>{
+ const now=Date.parse('2026-12-03T09:00:00Z'),iso=ms=>new Date(ms).toISOString();
+ assert.equal(mailSyncHealth(null,now).warning,false);
+ assert.equal(mailSyncHealth({lastSuccess:'invalid'},now).state,'unknown');
+ assert.equal(mailSyncHealth({lastSuccess:iso(now+3600000)},now).state,'unknown');
+ assert.equal(mailSyncHealth({lastSuccess:iso(now-179*60000)},now).warning,false);
+ assert.equal(mailSyncHealth({lastSuccess:iso(now-180*60000)},now).state,'delayed');
+ assert.equal(mailSyncHealth({lastSuccess:iso(now-60000),lastRun:iso(now),message:'同期失敗（Apps Scriptの実行履歴を確認）'},now).state,'failed');
+ assert.equal(mailSyncHealth({lastRun:iso(now),message:'同期失敗'},now).warning,true);
+ assert.equal(mailSyncHealth({lastSuccess:iso(now),lastRun:iso(now),message:'新規 0件／スキップ 0件'},now).state,'recent');
 });
