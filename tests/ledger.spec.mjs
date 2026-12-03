@@ -416,3 +416,38 @@ test('取込の未接続状態は故障扱いせず個人家計に同期情報�
  await tab(page,'review').click();
  await expect(page.getByRole('heading',{name:'メール自動取込'})).toBeHidden();
 });
+
+test('過去月から今月に1タップで戻り絞り込みと未保存の予算を保護する',async({page})=>{
+ const picker=page.getByLabel('表示月');
+ const goCurrent=page.getByRole('button',{name:'今月に戻る'});
+ const prev=page.getByRole('button',{name:'前月'});
+ const now=await picker.inputValue();
+ await expect(goCurrent).toHaveCount(0);
+ await tab(page,'list').click();
+ await page.locator('#search').fill('サミット');
+ await page.locator('#filter').selectOption('food');
+ await expect(page.locator('#results')).toContainText('サミット');
+ await prev.click();
+ await prev.click();
+ await expect(picker).not.toHaveValue(now);
+ await expect(page.locator('#results')).toContainText('該当する明細はありません');
+ await goCurrent.click();
+ await expect(picker).toHaveValue(now);
+ await expect(page.locator('#search')).toHaveValue('サミット');
+ await expect(page.locator('#filter')).toHaveValue('food');
+ await expect(page.locator('#results')).toContainText('サミット');
+ await expect(goCurrent).toHaveCount(0);
+ await tab(page,'review').click();
+ await prev.click();
+ const previous=await picker.inputValue();
+ const budget=page.locator('#budget input[name=amount]');
+ await budget.fill('123456');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await goCurrent.click();
+ await expect(picker).toHaveValue(previous);
+ await expect(budget).toHaveValue('123456');
+ page.once('dialog',dialog=>dialog.accept());
+ await goCurrent.click();
+ await expect(picker).toHaveValue(now);
+ await expect(budget).toHaveValue('210000');
+});
