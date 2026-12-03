@@ -262,3 +262,34 @@ test('レシート費目候補の選択金額・未分類残額・超過を確�
  await expect(field(page,'p_daily')).toHaveValue('420');
  await expect(field(page,'p_unknown')).toHaveValue('170');
 });
+
+test('320pxの登録画面で金額・店舗・日付を優先し明細一覧の横溢れを防ぐ',async({page})=>{
+ await page.setViewportSize({width:320,height:700});
+ await tab(page,'add').click();
+ const amount=page.getByLabel('合計金額（返金はマイナス）');
+ const merchant=page.getByLabel('店舗・支払先・入金元');
+ const date=page.getByLabel('利用日',{exact:true});
+ const hierarchy=await page.locator('.entry-core').evaluate(el=>[...el.querySelectorAll('input')].map(i=>i.name));
+ expect(hierarchy).toEqual(['amount','store','date']);
+ await expect(amount).toBeVisible();
+ await expect(merchant).toBeVisible();
+ await expect(date).toBeVisible();
+ expect(await amount.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(24);
+ await merchant.fill('架空の非常に長い店舗名'.repeat(5));
+ await amount.fill('100000000');
+ await page.locator('#single').selectOption('food');
+ await page.locator('#save').click();
+ await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+ await expect(page.locator('#results')).toContainText('100,000,000円');
+ await expect(page.locator('.ledger-filters')).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});
+
+test('ホームは最近の取引を補助集計より前に表示し要確認の導線を重複させない',async({page})=>{
+ await expect(page.getByRole('button',{name:/要確認 \d+件/})).toHaveCount(1);
+ await expect(page.getByRole('heading',{name:/確認が必要な明細/})).toHaveCount(0);
+ const recent=page.getByRole('heading',{name:'最近の取引'});
+ const later=await recent.evaluate(el=>{const headings=[...document.querySelectorAll('main h2')];return headings.slice(headings.indexOf(el)+1).map(h=>h.textContent)});
+ expect(later).toContain('費目別の支出');
+ expect(later).toContain('収入・資金移動（支出に含めない）');
+});
