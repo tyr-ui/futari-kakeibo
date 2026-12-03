@@ -320,8 +320,15 @@ test('よく使う費目を1タップで選び金額変更と連動し複数内�
  await daily.click();
  await expect(field(page,'p_food')).toHaveValue('800');
  await expect(field(page,'p_daily')).toHaveValue('400');
+ const selector=page.getByLabel('費目を一括設定（その他の費目も選べます）');
+ page.once('dialog',d=>d.dismiss());
+ await selector.selectOption('daily');
+ await expect(selector).toHaveValue('');
+ await expect(field(page,'p_food')).toHaveValue('800');
+ await expect(field(page,'p_daily')).toHaveValue('400');
+ await expect(daily).toHaveAttribute('aria-pressed','false');
  page.once('dialog',d=>d.accept());
- await daily.click();
+ await selector.selectOption('daily');
  await expect(daily).toHaveAttribute('aria-pressed','true');
  await expect(field(page,'p_food')).toHaveValue('0');
  await expect(field(page,'p_daily')).toHaveValue('1200');
