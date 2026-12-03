@@ -284,3 +284,12 @@ test('320pxの登録画面で金額・店舗・日付を優先し明細一覧の
  await expect(page.locator('.ledger-filters')).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
 });
+
+test('ホームは最近の取引を補助集計より前に表示し要確認の導線を重複させない',async({page})=>{
+ await expect(page.getByRole('button',{name:/要確認 \d+件/})).toHaveCount(1);
+ await expect(page.getByRole('heading',{name:/確認が必要な明細/})).toHaveCount(0);
+ const recent=page.getByRole('heading',{name:'最近の取引'});
+ const later=await recent.evaluate(el=>{const headings=[...document.querySelectorAll('main h2')];return headings.slice(headings.indexOf(el)+1).map(h=>h.textContent)});
+ expect(later).toContain('費目別の支出');
+ expect(later).toContain('収入・資金移動（支出に含めない）');
+});
