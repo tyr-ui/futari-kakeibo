@@ -212,3 +212,26 @@ test('表示月の明細を金額・メモ・支払い方法で検索できる',
  await clear.click();
  await expect(clear).toBeDisabled();
 });
+
+test('認識候補で入力済みの日付と金額を置換する前に確認する',async({page})=>{
+ await tab(page,'add').click();
+ await field(page,'date').fill('2026-11-25');
+ await field(page,'store').fill('架空レシート店舗');
+ await field(page,'amount').fill('1357');
+ await page.locator('#single').selectOption('food');
+ await page.locator('#receipt-tools summary').click();
+ await page.locator('#ocr').fill('2026/11/26\n合計 2468円');
+ let prompt='';
+ page.once('dialog',dialog=>{prompt=dialog.message();return dialog.dismiss()});
+ await page.locator('#parse').click();
+ expect(prompt).toContain('1,357');
+ expect(prompt).toContain('2026-11-25 → 2026-11-26');
+ await expect(field(page,'date')).toHaveValue('2026-11-25');
+ await expect(field(page,'amount')).toHaveValue('1357');
+ await expect(field(page,'p_food')).toHaveValue('1357');
+ page.once('dialog',dialog=>dialog.accept());
+ await page.locator('#parse').click();
+ await expect(field(page,'date')).toHaveValue('2026-11-26');
+ await expect(field(page,'amount')).toHaveValue('2468');
+ await expect(field(page,'p_food')).toHaveValue('2468');
+});
