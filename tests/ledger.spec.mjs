@@ -418,7 +418,7 @@ test('取込の未接続状態は故障扱いせず個人家計に同期情報�
 });
 
 test('過去月から今月に1タップで戻り絞り込みと未保存の予算を保護する',async({page})=>{
- const picker=page.getByLabel('表示月');
+ const picker=page.getByLabel('表示月',{exact:true});
  const goCurrent=page.getByRole('button',{name:'今月に戻る'});
  const prev=page.getByRole('button',{name:'前月'});
  const now=await picker.inputValue();
