@@ -103,7 +103,15 @@ export function fixedDue(month,day){
  return month+'-'+String(Math.min(day,last)).padStart(2,'0');
 }
 export function fixedSummary(plans,rows,month){
- const items=plans.filter(p=>p.active).map(p=>({...p,due:fixedDue(month,p.day),matches:rows.filter(r=>r.date.startsWith(month)&&r.status!=='excluded'&&transactionType(r)==='expense'&&r.amount===p.amount&&normalize(r.store)===normalize(p.name))})).sort((a,b)=>a.due.localeCompare(b.due)||a.name.localeCompare(b.name,'ja'));
+ const candidates=rows.filter(r=>r.date.startsWith(month)&&r.status!=='excluded'&&transactionType(r)==='expense');
+ const items=plans.filter(p=>p.active).map(p=>{
+  const due=fixedDue(month,p.day),name=normalize(p.name);
+  const sameName=candidates.filter(r=>normalize(r.store)===name),matches=sameName.filter(r=>r.amount===p.amount);
+  // Variable monthly bills can change amount. Show alternatives separately, never as matched.
+  const distance=r=>Math.abs(Number(r.date.slice(8,10))-Number(due.slice(8,10)));
+  const references=matches.length?[]:sameName.sort((a,b)=>distance(a)-distance(b)||a.date.localeCompare(b.date)||a.id.localeCompare(b.id)).slice(0,3);
+  return {...p,due,matches,references};
+ }).sort((a,b)=>a.due.localeCompare(b.due)||a.name.localeCompare(b.name,'ja'));
  return {items,total:items.reduce((s,p)=>s+p.amount,0)};
 }
 
