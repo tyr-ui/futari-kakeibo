@@ -115,3 +115,14 @@ test('共通家計の年単位範囲は前月比較と年末年始の前後2日�
 import {adjacentMonth,groupByDate} from '../public/core.mjs';
 test('月移動は年境界と利用可能範囲を守る',()=>{assert.equal(adjacentMonth('2026-12',1),'2027-01');assert.equal(adjacentMonth('2027-01',-1),'2026-12');assert.equal(adjacentMonth('2000-01',-1),null);assert.equal(adjacentMonth('2099-12',1),null);assert.throws(()=>adjacentMonth('2026-13',1))});
 test('日付グループは降順で取引を失わず同日順を保持する',()=>{const a={id:'a',date:'2026-12-01'},b={id:'b',date:'2026-12-02'},c={id:'c',date:'2026-12-01'};assert.deepEqual(groupByDate([a,b,c]),[['2026-12-02',[b]],['2026-12-01',[a,c]]]);assert.deepEqual(groupByDate([]),[])});
+
+import {validateBudget,checkBudgetConflict} from '../public/core.mjs';
+test('予算の整数範囲と別端末変更の競合を検証する',()=>{
+ const expected={amount:210000,housingSupport:0};
+ validateBudget(expected);
+ assert.doesNotThrow(()=>checkBudgetConflict(expected,{...expected}));
+ assert.doesNotThrow(()=>checkBudgetConflict({amount:0,housingSupport:0},null));
+ assert.throws(()=>checkBudgetConflict(expected,{...expected,housingSupport:50000}),/別の端末/);
+ assert.throws(()=>checkBudgetConflict(expected,{...expected,amount:1}),/別の端末/);
+ for(const value of [-1,0.5,NaN,Infinity,100000001,'100'])assert.throws(()=>validateBudget({amount:value,housingSupport:0}));
+});
