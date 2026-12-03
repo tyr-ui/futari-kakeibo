@@ -189,10 +189,13 @@ test('重複確認に具体的な日付・店舗・金額・取得元を表示�
 });
 
 
-test('前月総額は未取得の前年12月と取得済み0円を区別する',()=>{
+test('前月総額は購読範囲にある前年12月を集計し未取得月と区別する',()=>{
  const yearEnd={...base,date:'2026-12-10'};
  const january={...base,date:'2027-01-03'};
- assert.equal(previousMonthExpense([january],'2027-01','2027'),null);
+ assert.equal(previousMonthExpense([january,yearEnd],'2027-01','2027'),4200);
+ assert.equal(previousMonthExpense([january],'2027-01','2027'),0);
+ assert.equal(previousMonthExpense([january],'2027-02','2026'),null);
+ assert.equal(previousMonthExpense([yearEnd],'2027-01',''),null);
  assert.equal(previousMonthExpense([yearEnd],'2027-01'),4200);
  assert.equal(previousMonthExpense([],'2027-02','2027'),0);
  assert.equal(previousMonthExpense([january,{...january,status:'excluded'}],'2027-02','2027'),4200);
