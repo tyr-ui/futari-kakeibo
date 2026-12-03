@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { classifyChanges, hostingOnly, validatePublicConfig } from './auto-hosting.mjs'
+import { classifyChanges, hostingOnly, validatePublicConfig, reviewedDevDependencyPatch } from './auto-hosting.mjs'
 const css='public/style.css'
 test('only an existing stylesheet modification plus optional known docs can publish',()=>{
   assert.equal(classifyChanges('M\0'+css+'\0'),true)
@@ -85,3 +85,11 @@ test('actual git baseline gate stops inactive, risky, and non-ancestor revisions
     assert.match(gate(),/^eligible=false/)
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('only exact reviewed Firestore development dependency blobs pass the new package check',()=>{
+  const reviewed=["173a1bc9420af418d1064ce475bde99490124be1","eea47e9e89193f0abb98e787ec18a62ade345461","32f5c2f79ff67088371d6ab3ab2b7cd7c5827872","fba581d28d4ec33d188a8068c547bc75b9db177d"];
+  assert.equal(reviewedDevDependencyPatch(...reviewed),true);
+  for(let i=0;i<reviewed.length;i++){const altered=[...reviewed];altered[i]='0'.repeat(40);assert.equal(reviewedDevDependencyPatch(...altered),false)}
+  assert.equal(reviewedDevDependencyPatch(...reviewed.slice(0,3)),false);
+  assert.equal(reviewedDevDependencyPatch(reviewed[2],reviewed[3],reviewed[0],reviewed[1]),false);
+});

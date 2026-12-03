@@ -163,3 +163,11 @@ JPEG・PNG・WebP（12MB以下）を選び「画像を端末で読み取る」�
 
 ## 依存関係監査の範囲（2026-12-03）
 開発用npm依存のFirebaseは13.4.0、実際のブラウザはgstaticのFirebase SDK 11.10.0を直接import。npm依存監査だけではCDN資材を検証できない。全開発依存の監査詳細を出力し、CDN SDK・同一オリジンOCR資材は別途調査する。依存・権限・公開設定変更なし。自動修正なし。CI未確認。
+
+
+## Firestore開発依存のgRPC脆弱性対応（2026-12-03）
+開発用Firebase SDKに間接依存する@grpc/grpc-js 1.9.16を、新生活ノートで利用・検証済みの1.14.7へ限定override。既存の同じlockfile内の1.14.7と対応するproto-loader 0.8.1のメタデータ・integrityを再利用し、他の依存は保持。監査の高リスク警告（GHSA-m9gg-hp2v-232j、GHSA-f596-whhp-79r4）への対処候補。npm ci・監査・Rules・UIの全CIで検証し、失敗時はマージしない。ブラウザ側CDNのFirebase SDKとは独立。公開設定・本番データ変更なし。CI未確認。
+
+
+### 開発依存修正のHosting限定公開判定
+今回のFirestore開発依存修正の前後のpackage.json・lockfileの4つのblob SHAを固定。既存のPlaywright移行例外と同様に完全一致時のみ依存ゲート通過を許可する。公開承認tree・main CI・baseline祖先・本番設定保護は維持。任意依存・Rules変更は拒否。公開後はこの例外は使われない。手動Rules公開・IAM変更なし。単体試験追加、既存の任意変更拒否実git試験を維持。CI未確認。
