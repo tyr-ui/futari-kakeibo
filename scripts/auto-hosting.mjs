@@ -14,6 +14,12 @@ const releaseRef = 'refs/remotes/origin/hosting-approved-release'
 const validSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value)
 
 // Deliberately narrow: do not infer that a JS/TS change is presentation-only.
+// Exact, one-time reviewed Firestore development dependency patch.
+export function reviewedDevDependencyPatch(beforePackage,beforeLock,afterPackage,afterLock) {
+  return beforePackage==='173a1bc9420af418d1064ce475bde99490124be1' && beforeLock==='eea47e9e89193f0abb98e787ec18a62ade345461' &&
+    afterPackage==='32f5c2f79ff67088371d6ab3ab2b7cd7c5827872' && afterLock==='fba581d28d4ec33d188a8068c547bc75b9db177d'
+}
+
 export function classifyChanges(raw) {
   if (typeof raw !== 'string') throw Error('Invalid git diff')
   const fields = raw === '' ? [] : raw.split('\0')
@@ -88,7 +94,8 @@ function gate() {
       blob(base,'package-lock.json')==='6ddec197c07d49b808d48e40e6a43a6baa8e3f91' &&
       blob(head,'package.json')==='173a1bc9420af418d1064ce475bde99490124be1' &&
       blob(head,'package-lock.json')==='eea47e9e89193f0abb98e787ec18a62ade345461'
-    if(!reviewedDevTooling)return finish(false,base,'Dependency or package configuration changed; use manual release.')
+    const reviewedGrpcPatch=reviewedDevDependencyPatch(blob(base,'package.json'),blob(base,'package-lock.json'),blob(head,'package.json'),blob(head,'package-lock.json'))
+    if(!reviewedDevTooling&&!reviewedGrpcPatch)return finish(false,base,'Dependency or package configuration changed; use manual release.')
   }
   const approved=git(['rev-parse','--verify','--quiet',releaseRef],true)?.trim()
   if(raw&&approved){
