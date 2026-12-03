@@ -491,3 +491,26 @@ test('固定費から開いた明細は保存後も連続して照合できる',
  await candidate('家賃').click();
  await expect(field(page,'note')).toHaveValue('架空の照合メモ');
 });
+
+test('過去月の取引登録は利用日を選んでから表示月に保存できる',async({page})=>{
+ await tab(page,'add').click();
+ const today=await field(page,'date').inputValue();
+ expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+ await expect(page.getByRole('button',{name:'今日を入力'})).toHaveCount(0);
+ await tab(page,'list').click();
+ await page.getByRole('button',{name:'前月',exact:true}).click();
+ const previous=await page.locator('#month').inputValue();
+ expect(previous).not.toBe(today.slice(0,7));
+ await tab(page,'add').click();
+ await expect(field(page,'date')).toHaveValue('');
+ await expect(field(page,'date')).toHaveAttribute('required','');
+ await page.getByRole('button',{name:'今日を入力',exact:true}).click();
+ await expect(field(page,'date')).toHaveValue(today);
+ await field(page,'date').fill(previous+'-15');
+ await field(page,'store').fill('架空の過去月店舗');
+ await field(page,'amount').fill('3579');
+ await page.locator('#single').selectOption('food');
+ await page.locator('#save').click();
+ await expect(page.locator('#month')).toHaveValue(previous);
+ await expect(page.locator('#results')).toContainText('架空の過去月店舗');
+});
