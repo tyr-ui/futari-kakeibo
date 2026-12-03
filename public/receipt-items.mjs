@@ -11,10 +11,14 @@ export function receiptItems(text){
  for(const raw of text.normalize('NFKC').split(/\r?\n/)){
   const line=raw.trim();
   if(!line||line.length>160||/合計|小計|税|値引|割引|クーポン|釣銭|お預|お釣|お支払|ポイント|レジ|領収|電話|TEL|カード|現金|MealLife receipt|返品|返金|数量|単価|[×*]/i.test(line))continue;
-  const m=line.match(/^(.+?)\s+(?:[¥￥]\s*(\d+|\d{1,3}(?:,\d{3})+)(?:円)?|(\d+|\d{1,3}(?:,\d{3})+)円)$/);
+  // A yen prefix separates a price even when OCR removes adjacent whitespace.
+  const m=line.match(/^(.+?)(?:\s*[¥￥]\s*(\d+|\d{1,3}(?:,\d{3})+)(?:円)?|\s+(\d+|\d{1,3}(?:,\d{3})+)円)$/);
   if(!m)continue;
   const name=m[1].trim(),amount=Number((m[2]??m[3]).replaceAll(',',''));
   if(!/[ぁ-んァ-ヶ一-龯]/.test(name)||/[¥￥]|(?:^|\s)\d+\s*$/.test(name)||!Number.isSafeInteger(amount)||amount<=0||amount>100000000)continue;
+  // Without a visible boundary, do not interpret multipacks, per-unit or
+  // store labels as a product/price pair.
+  if(!/\s/.test(line.slice(name.length,name.length+1))&&/[¥￥]/.test(line)&&(/店名|店舗|(?:単価|あたり|当たり)$/.test(name)||/\d+\s*(?:個|点|本|袋|枚|パック|組)(?:入り?)?$/.test(name)))continue;
   result.push({name,amount,category:receiptCategory(name)});
   if(result.length>80)throw Error('商品候補が80件を超えました。手入力で内訳を確認してください。');
  }
