@@ -104,3 +104,25 @@ test('重複候補から既存明細へ移動するとレシート文字だけ�
   await page.locator('#search').fill('架空重複店舗');
   await expect(page.locator('#results [data-edit]')).toHaveCount(1);
 });
+
+test('予算の未保存入力を保護し、共通と個人に別々に保存する',async({page})=>{
+ await tab(page,'review').click();
+ const budget=page.locator('#budget');
+ await budget.locator('[name=amount]').fill('222000');
+ await budget.locator('[name=housingSupport]').fill('50000');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await scope(page,'personal').click();
+ await expect(budget.locator('[name=amount]')).toHaveValue('222000');
+ await budget.locator('#budgetSave').click();
+ await expect(page.locator('#budgetStatus')).toHaveText('予算を保存しました。');
+ await scope(page,'personal').click();
+ await tab(page,'review').click();
+ await expect(budget.locator('[name=amount]')).toHaveValue('0');
+ await budget.locator('[name=amount]').fill('33333');
+ await budget.locator('#budgetSave').click();
+ await expect(page.locator('#budgetStatus')).toHaveText('予算を保存しました。');
+ await scope(page,'shared').click();
+ await tab(page,'review').click();
+ await expect(budget.locator('[name=amount]')).toHaveValue('222000');
+ await expect(budget.locator('[name=housingSupport]')).toHaveValue('50000');
+});

@@ -140,3 +140,13 @@ export function groupByDate(records){
   const groups=new Map();for(const record of records){if(!groups.has(record.date))groups.set(record.date,[]);groups.get(record.date).push(record)}
   return [...groups].sort(([a],[b])=>b.localeCompare(a));
 }
+
+// Compare the two budget fields against the values shown when editing began.
+export function validateBudget(value){
+ if(!value||!['amount','housingSupport'].every(k=>Number.isSafeInteger(value[k])&&value[k]>=0&&value[k]<=100000000))throw Error('予算・家賃補助は0〜100,000,000円の整数で入力してください。');
+}
+export function checkBudgetConflict(expected,current){
+ const fresh=current??{amount:0,housingSupport:0};
+ validateBudget(expected);validateBudget(fresh);
+ if(expected.amount!==fresh.amount||expected.housingSupport!==fresh.housingSupport)throw Error('別の端末で予算が変更されました。入力を控え、画面を開き直して最新の設定を確認してください。');
+}
