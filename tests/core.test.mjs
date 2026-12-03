@@ -1,4 +1,4 @@
-import {duplicateConfirmation} from '../public/core.mjs';
+import {duplicateConfirmation,previousMonthExpense} from '../public/core.mjs';
 import {checkReceiptImage,receiptImageType,recognizeReceiptImage,receiptImageAccept,maxOcrBytes} from '../public/receipt-ocr.mjs';
 import {mailSyncHealth} from '../public/core.mjs';
 import {normalizeLayout,moveLayoutItem} from '../public/core.mjs';
@@ -186,4 +186,15 @@ test('重複確認に具体的な日付・店舗・金額・取得元を表示�
  assert.match(message,/取消して既存明細/);
  assert.match(duplicateConfirmation(Array.from({length:6},()=>row)),/ほか 1件/);
  assert.equal(JSON.stringify(row),before);
+});
+
+
+test('前月総額は未取得の前年12月と取得済み0円を区別する',()=>{
+ const yearEnd={...base,date:'2026-12-10'};
+ const january={...base,date:'2027-01-03'};
+ assert.equal(previousMonthExpense([january],'2027-01','2027'),null);
+ assert.equal(previousMonthExpense([yearEnd],'2027-01'),4200);
+ assert.equal(previousMonthExpense([],'2027-02','2027'),0);
+ assert.equal(previousMonthExpense([january,{...january,status:'excluded'}],'2027-02','2027'),4200);
+ assert.equal(previousMonthExpense([],'2000-01'),null);
 });
