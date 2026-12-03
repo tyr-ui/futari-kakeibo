@@ -407,3 +407,12 @@ test('表示順を変更し再読込後も保持、予算下書きを消さず�
  await expect(page.locator('[data-home-section]').first()).toHaveAttribute('data-home-section','actions');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('取込の未接続状態は故障扱いせず個人家計に同期情報を表示しない',async({page})=>{
+ await expect(page.getByRole('button',{name:'取込状況を確認',exact:true})).toHaveCount(0);
+ await tab(page,'review').click();
+ await expect(page.getByText('未接続・実行状況未確認',{exact:true})).toBeVisible();
+ await scope(page,'personal').click();
+ await tab(page,'review').click();
+ await expect(page.getByRole('heading',{name:'メール自動取込'})).toBeHidden();
+});
