@@ -12,6 +12,9 @@ export function matchesLedgerSearch(row,query){
  const haystack=normalize([row.store,row.note??'',row.date,transactionTypes[transactionType(row)],paymentMethods[row.paymentMethod??'unknown'],...categories.filter(([key])=>row.parts[key]).map(([,label])=>label)].join(' '));
  const [year,month,day]=row.date.split('-').map(Number);
  return q.split(' ').every(term=>{
+  if(/^-?(?:\d+|\d{1,3}(?:,\d{3})+)円$/.test(term)||/^-?¥(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(term)){
+   return row.amount===Number(term.replace(/[,¥円]/g,''));
+  }
   const date=term.match(/^(?:(\d{4})\/)?(\d{1,2})\/(\d{1,2})$/)
    ??term.match(/^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日$/);
   if(!date)return haystack.includes(term);
