@@ -463,3 +463,31 @@ test('過去月から今月に1タップで戻り絞り込みと未保存の予�
  await expect(picker).toHaveValue(now);
  await expect(budget).toHaveValue('210000');
 });
+
+test('固定費から開いた明細は保存後も連続して照合できる',async({page})=>{
+ await tab(page,'review').click();
+ await page.getByRole('button',{name:'固定費を管理'}).click();
+ for(const [name,amount] of [['家賃','100000'],['東京ガス','14500']]){
+  await page.locator('#fixedNew').click();
+  const form=page.locator('#fixedForm');
+  await form.locator('[name=name]').fill(name);
+  await form.locator('[name=amount]').fill(amount);
+  await form.locator('#fixedSave').click();
+  await expect(form).toHaveCount(0);
+ }
+ const candidate=name=>page.locator('article.item').filter({hasText:name}).getByRole('button',{name:/確認済を確認/});
+ await candidate('家賃').click();
+ const back=page.getByRole('button',{name:'‹ 固定費一覧に戻る',exact:true});
+ await expect(back).toBeVisible();
+ await field(page,'note').fill('架空の照合メモ');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await back.click();
+ await expect(field(page,'note')).toHaveValue('架空の照合メモ');
+ await page.locator('#save').click();
+ await expect(page.getByRole('heading',{name:'固定費管理',exact:true})).toBeVisible();
+ await candidate('東京ガス').click();
+ await expect(field(page,'store')).toHaveValue('東京ガス');
+ await back.click();
+ await candidate('家賃').click();
+ await expect(field(page,'note')).toHaveValue('架空の照合メモ');
+});
