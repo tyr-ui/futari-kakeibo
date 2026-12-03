@@ -10,3 +10,20 @@
 
 /* Avoid automatic input-focus zoom on iPhone while preserving manual zoom. */
 input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,1rem)}
+
+/* Mobile daily entry and ledger hierarchy. */
+.entry-duplicate {padding:.75rem;}
+.entry-duplicate h2 {margin:0;font-size:.94rem;}
+.entry-duplicate button {flex-shrink:0;min-height:44px;padding:.4rem .6rem;}
+.entry-duplicate p {margin-bottom:0;}
+.entry-core {border-bottom:1px solid var(--line);padding-bottom:.85rem;margin-bottom:.85rem;}
+.entry-core label {font-weight:600;color:var(--ink);}
+input.entry-amount {font-size:1.65rem;font-weight:700;font-variant-numeric:tabular-nums;min-height:56px;}
+.ledger-filters {border-bottom:1px solid var(--line);padding-bottom:.8rem;margin-bottom:.75rem;}
+.ledger-filters label:first-child {margin-top:0;}
+.ledger-filters #clearFilters {margin-top:.5rem;min-height:44px;}
+.item .grow {min-width:0;overflow-wrap:anywhere;}
+.transaction-amount {font-size:1rem;letter-spacing:-.015em;}
+#entry #formError:not(:empty) {margin-block:.65rem;overflow-wrap:anywhere;}
+:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+@media(max-width:360px){main{padding-inline:12px;} .card{padding:12px;} .item{gap:7px;} .item .icon{width:28px;height:28px;} .item .num{font-size:.9rem;} .entry-duplicate .row{flex-wrap:wrap;} }
