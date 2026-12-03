@@ -215,3 +215,14 @@ test('レシートOCRの合計ラベル直後に分かれた通貨付き金額�
   assert.equal(receiptText(raw).amount,null,raw);
  }
 });
+
+test('日付・店舗と明示した金額で同じ明細を絞り込める',()=>{
+ for(const query of ['西友 11/24 4,200円','西友 ￥４，２００','11月24日 西友 4200円']){
+  assert.equal(matchesLedgerSearch(base,query),true,query);
+ }
+ for(const query of ['西友 11/2 4,200円','西友 420円','西友 4200円 900円','別店舗 4200円']){
+  assert.equal(matchesLedgerSearch(base,query),false,query);
+ }
+ assert.equal(matchesLedgerSearch({...base,store:'ローソン 100'},'ローソン 100'),true);
+ assert.equal(matchesLedgerSearch(base,'4,200円'),true);
+});
