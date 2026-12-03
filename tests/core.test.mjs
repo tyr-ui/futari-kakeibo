@@ -56,7 +56,6 @@ test('MealLife内訳反映は他費目と総額を維持、競合・除外・金
  assert.throws(()=>mealLifeParts(transfer,{...row,amount:4300}));
 });
 
-import {checkReceiptImage,maxOcrBytes} from '../public/receipt-ocr.mjs';
 test('OCR画像の種類・サイズを端末内で検証',()=>{for(const type of ['image/jpeg','image/png','image/webp'])assert.doesNotThrow(()=>checkReceiptImage({type,size:maxOcrBytes}));for(const file of [undefined,{type:'image/heic',size:100},{type:'image/svg+xml',size:100},{type:'image/png',size:0},{type:'image/jpeg',size:maxOcrBytes+1}])assert.throws(()=>checkReceiptImage(file));});
 
 import {receiptItems,receiptCategory,allocateReceiptItems} from '../public/receipt-items.mjs';
