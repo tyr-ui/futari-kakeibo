@@ -206,3 +206,12 @@ test('明細検索で日付の日本語・スラッシュ表記を表示日と�
  for(const query of ['11/24','11月24日','２０２６／１１／２４','2026年11月24日','11/24 西友'])assert.equal(matchesLedgerSearch(base,query),true,query);
  for(const query of ['11/2','1/24','11月2日','2025/11/24','11/24 架空店舗'])assert.equal(matchesLedgerSearch(base,query),false,query);
 });
+
+test('レシートOCRの合計ラベル直後に分かれた通貨付き金額を候補にする',()=>{
+ for(const raw of ['お支払金額\n￥４，２００','合計：\n4,200円','お買上げ合計\n4200円\nお支払金額 4,200円']){
+  assert.deepEqual(receiptText('2026/11/24\n'+raw),{date:'2026-11-24',amount:4200});
+ }
+ for(const raw of ['合計\n4200','小計\n4,200円','合計\nお預り\n4,200円','合計\n4,200円\nお支払金額 4300円','合計\n4,20円']){
+  assert.equal(receiptText(raw).amount,null,raw);
+ }
+});
