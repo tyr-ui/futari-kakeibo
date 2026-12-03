@@ -1,3 +1,4 @@
+import {checkReceiptImage,receiptImageType,recognizeReceiptImage,receiptImageAccept,maxOcrBytes} from '../public/receipt-ocr.mjs';
 import {mailSyncHealth} from '../public/core.mjs';
 import {normalizeLayout,moveLayoutItem} from '../public/core.mjs';
 import {test} from 'node:test';import assert from 'node:assert/strict';import {singleParts,emptyParts,validate,totals,candidates,candidateIndex,receiptText,entryCandidates,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,parseNewLifePurchase,newLifeParts,csv,validDate,budgetStatus,transactionType,isExpense,validateFixedCost,fixedDue,fixedSummary,housingSupportSummary} from '../public/core.mjs';import {readFileSync} from 'node:fs';import vm from 'node:vm';
@@ -55,7 +56,6 @@ test('MealLife内訳反映は他費目と総額を維持、競合・除外・金
  assert.throws(()=>mealLifeParts(transfer,{...row,amount:4300}));
 });
 
-import {checkReceiptImage,maxOcrBytes} from '../public/receipt-ocr.mjs';
 test('OCR画像の種類・サイズを端末内で検証',()=>{for(const type of ['image/jpeg','image/png','image/webp'])assert.doesNotThrow(()=>checkReceiptImage({type,size:maxOcrBytes}));for(const file of [undefined,{type:'image/heic',size:100},{type:'image/svg+xml',size:100},{type:'image/png',size:0},{type:'image/jpeg',size:maxOcrBytes+1}])assert.throws(()=>checkReceiptImage(file));});
 
 import {receiptItems,receiptCategory,allocateReceiptItems} from '../public/receipt-items.mjs';
@@ -157,4 +157,21 @@ test('メール取込状況は失敗・遅延・不明・正常を区別する',
  assert.equal(mailSyncHealth({lastSuccess:iso(now-60000),lastRun:iso(now),message:'同期失敗（Apps Scriptの実行履歴を確認）'},now).state,'failed');
  assert.equal(mailSyncHealth({lastRun:iso(now),message:'同期失敗'},now).warning,true);
  assert.equal(mailSyncHealth({lastSuccess:iso(now),lastRun:iso(now),message:'新規 0件／スキップ 0件'},now).state,'recent');
+});
+
+test('レシート画像のMIME情報がなくても対応形式を識別し、非対応画像を拒否する',async()=>{
+ const png=Uint8Array.from([137,80,78,71,13,10,26,10]);
+ const jpeg=Uint8Array.from([255,216,255]);
+ const webp=Uint8Array.from([82,73,70,70,0,0,0,0,87,69,66,80]);
+ assert.equal(receiptImageType(png),'image/png');
+ assert.equal(receiptImageType(jpeg),'image/jpeg');
+ assert.equal(receiptImageType(webp),'image/webp');
+ assert.equal(receiptImageType(Uint8Array.from([0,0,0,20,102,116,121,112])),'');
+ for(const type of ['','application/octet-stream','image/png']){
+  assert.doesNotThrow(()=>checkReceiptImage({size:8,type}));
+ }
+ assert.match(receiptImageAccept,/\.jpeg/);
+ assert.throws(()=>checkReceiptImage({type:'image/heic',size:100}));
+ assert.throws(()=>checkReceiptImage({type:'image/png',size:maxOcrBytes+1}));
+ await assert.rejects(()=>recognizeReceiptImage(new Blob(['not an image'],{type:'image/png'}),new AbortController().signal),/JPEG・PNG・WebP/);
 });
