@@ -324,3 +324,32 @@ test('よく使う費目を1タップで選び金額変更と連動し複数内�
  await expect(quick).toBeHidden();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('要確認一覧から開いた明細を保存すると一覧に戻り続けて確認できる',async({page})=>{
+ for(const store of ['架空確認A','架空確認B']){
+  await tab(page,'add').click();
+  await field(page,'store').fill(store);
+  await field(page,'amount').fill('1234');
+  await page.locator('#single').selectOption('food');
+  await page.locator('#save').click();
+  await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+ }
+ await tab(page,'review').click();
+ await page.getByRole('button',{name:/架空確認A/}).click();
+ await field(page,'note').fill('未保存');
+ page.once('dialog',d=>d.dismiss());
+ await page.getByRole('button',{name:'‹ 要確認一覧に戻る'}).click();
+ await expect(field(page,'note')).toHaveValue('未保存');
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'‹ 要確認一覧に戻る'}).click();
+ await page.getByRole('button',{name:/架空確認A/}).click();
+ await expect(field(page,'note')).toHaveValue('');
+ await field(page,'status').selectOption('confirmed');
+ await page.locator('#save').click();
+ await expect(page.getByRole('heading',{name:'確認・設定'})).toBeVisible();
+ await expect(page.getByRole('button',{name:/架空確認A/})).toHaveCount(0);
+ await page.getByRole('button',{name:/架空確認B/}).click();
+ await field(page,'status').selectOption('confirmed');
+ await page.locator('#save').click();
+ await expect(page.getByRole('heading',{name:'要確認 0件'})).toBeVisible();
+});
