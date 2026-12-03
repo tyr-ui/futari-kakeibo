@@ -52,8 +52,15 @@ export function receiptText(text){
  const lines=normalized.split(/\n/).map(s=>s.trim()).filter(Boolean);
  const dates=new Set([...normalized.matchAll(/(20\d{2})[年/.-](\d{1,2})[月/.-](\d{1,2})/g)].map(d=>`${d[1]}-${d[2].padStart(2,'0')}-${d[3].padStart(2,'0')}`));
  const amounts=new Set();
- for(const l of lines){
-  const m=l.match(/^(?:お買上[げ]?合計|お支払[い]?金額|合計金額|合計|総合計)\s*[:：]?\s*[¥￥]?\s*(\d+|\d{1,3}(?:,\d{3})+)\s*円?\s*$/);
+ const amountLabel=/^(?:お買上[げ]?合計|お支払[い]?金額|合計金額|合計|総合計)\s*[:：]?\s*$/;
+ const currencyOnly=/^(?=.*[¥￥円])[¥￥]?\s*(\d+|\d{1,3}(?:,\d{3})+)\s*円?$/;
+ for(let i=0;i<lines.length;i++){
+  const l=lines[i];
+  const inline=l.match(/^(?:お買上[げ]?合計|お支払[い]?金額|合計金額|合計|総合計)\s*[:：]?\s*[¥￥]?\s*(\d+|\d{1,3}(?:,\d{3})+)\s*円?\s*$/);
+  // OCR can put the total label and its amount on separate lines. Require
+  // a currency marker on the next line so a bare number is not promoted.
+  const separate=amountLabel.test(l)?currencyOnly.exec(lines[i+1]??''):null;
+  const m=inline??separate;
   if(m)amounts.add(Number(m[1].replaceAll(',','')));
  }
  const date=dates.size===1?[...dates][0]:'';
