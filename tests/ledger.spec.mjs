@@ -190,7 +190,12 @@ test('表示月の明細を金額・メモ・支払い方法で検索できる',
   await search.fill(q);
   await expect(entries).toHaveCount(1);
   await expect(entries).toContainText('架空検索店舗');
+  await expect(page.locator('#results')).toContainText('表示明細の純支出（返金反映）：1,357円');
  }
  await search.fill('357');
  await expect(entries).toHaveCount(0);
+ await expect(page.locator('#results')).not.toContainText('表示明細の純支出');
+ await search.fill('架空検索店舗');
+ await page.locator('#filter').selectOption('food');
+ await expect(page.locator('#results')).toContainText('食費内訳：1,357円');
 });
