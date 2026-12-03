@@ -160,3 +160,15 @@ export function checkBudgetConflict(expected,current){
  validateBudget(expected);validateBudget(fresh);
  if(expected.amount!==fresh.amount||expected.housingSupport!==fresh.housingSupport)throw Error('別の端末で予算が変更されました。入力を控え、画面を開き直して最新の設定を確認してください。');
 }
+
+export const layoutTabs={home:'ホーム',list:'明細',add:'登録',review:'確認'};
+export const layoutHome={actions:'登録・要確認',budget:'月間支出・予算',fixed:'毎月の固定費予定',recent:'最近の取引',categories:'費目別の支出',annual:'年間支出推移',income:'収入・資金移動'};
+export function normalizeLayout(value){
+ const order=(raw,labels)=>{const keys=Object.keys(labels),known=Array.isArray(raw)?[...new Set(raw.filter(k=>keys.includes(k)))]:[];return [...known,...keys.filter(k=>!known.includes(k))]};
+ return {tabs:order(value?.tabs,layoutTabs),home:order(value?.home,layoutHome)};
+}
+export function moveLayoutItem(order,key,direction){
+ const i=order.indexOf(key),next=i+direction;
+ if(i<0||next<0||next>=order.length||Math.abs(direction)!==1)return order;
+ const result=[...order];[result[i],result[next]]=[result[next],result[i]];return result;
+}

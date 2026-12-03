@@ -384,3 +384,26 @@ test('新規登録直後は保存した明細を隠す古い絞り込みだけ�
  await expect(page.locator('#filter')).toHaveValue('food');
  await expect(page.locator('#results')).toContainText('架空新規2');
 });
+
+test('表示順を変更し再読込後も保持、予算下書きを消さず初期化できる',async({page})=>{
+ await tab(page,'review').click();
+ await page.getByText('表示の並べ替え（この端末のみ）',{exact:true}).click();
+ await page.locator('#budget [name=amount]').fill('123456');
+ await page.getByRole('button',{name:'明細を上へ',exact:true}).click();
+ await page.getByRole('button',{name:'月間支出・予算を上へ',exact:true}).click();
+ await expect(page.locator('#budget [name=amount]')).toHaveValue('123456');
+ await expect(page.locator('#nav button').first()).toHaveText(/明細/);
+ page.once('dialog',d=>d.accept());
+ await tab(page,'home').click();
+ await expect(page.locator('[data-home-section]').first()).toHaveAttribute('data-home-section','budget');
+ await page.reload();
+ await expect(page.locator('#nav button').first()).toHaveText(/明細/);
+ await expect(page.locator('[data-home-section]').first()).toHaveAttribute('data-home-section','budget');
+ await tab(page,'review').click();
+ await page.getByText('表示の並べ替え（この端末のみ）',{exact:true}).click();
+ await page.getByRole('button',{name:'表示順を初期状態に戻す'}).click();
+ await expect(page.locator('#nav button').first()).toHaveText(/ホーム/);
+ await tab(page,'home').click();
+ await expect(page.locator('[data-home-section]').first()).toHaveAttribute('data-home-section','actions');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

@@ -1,3 +1,4 @@
+import {normalizeLayout,moveLayoutItem} from '../public/core.mjs';
 import {test} from 'node:test';import assert from 'node:assert/strict';import {singleParts,emptyParts,validate,totals,candidates,candidateIndex,receiptText,entryCandidates,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,parseNewLifePurchase,newLifeParts,csv,validDate,budgetStatus,transactionType,isExpense,validateFixedCost,fixedDue,fixedSummary,housingSupportSummary} from '../public/core.mjs';import {readFileSync} from 'node:fs';import vm from 'node:vm';
 const base={id:'one',date:'2026-11-24',store:'西友',amount:4200,parts:{...emptyParts(),food:3000,daily:1200},status:'pending',source:'mail',note:''};
 test('内訳分割が合計を増やさない',()=>{validate(base);assert.equal(totals([base]).sum,4200);assert.equal(totals([base]).p.food,3000)});
@@ -135,4 +136,12 @@ test('明細検索は金額完全一致・メモ・支払方法・複数語を�
  for(const q of ['234','12345','-1234','西友 交通費','架空の別店舗'])assert.equal(matchesLedgerSearch(row,q),false,q);
  assert.equal(matchesLedgerSearch({...row,amount:-500},'-500円'),true);
  assert.equal(matchesLedgerSearch({...row,note:undefined},'西友'),true);
+});
+
+test('表示順は欠落・重複・未知の値を補正する',()=>{
+ const defaults=normalizeLayout(null);
+ assert.deepEqual(normalizeLayout({tabs:['list','bad','list'],home:['recent']}).tabs,['list','home','add','review']);
+ assert.deepEqual(normalizeLayout({home:['recent']}).home,['recent',...defaults.home.filter(k=>k!=='recent')]);
+ assert.deepEqual(moveLayoutItem(defaults.tabs,'list',-1),['list','home','add','review']);
+ assert.deepEqual(moveLayoutItem(defaults.tabs,'home',-1),defaults.tabs);
 });
