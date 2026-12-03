@@ -226,3 +226,16 @@ test('日付・店舗と明示した金額で同じ明細を絞り込める',()=
  assert.equal(matchesLedgerSearch({...base,store:'ローソン 100'},'ローソン 100'),true);
  assert.equal(matchesLedgerSearch(base,'4,200円'),true);
 });
+
+test('固定費は同額候補がない場合のみ同月同名の異額支出を予定日に近い順で案内する',()=>{
+ const plan={id:'gas',name:'架空ガス',amount:10000,day:20,category:'utilities',active:true};
+ const row=(id,date,amount,changes={})=>({...base,id,date,amount,store:'架空ガス',parts:singleParts('utilities',amount),...changes});
+ const entries=[row('first','2026-11-19',9800),row('second','2026-11-22',12500),row('third','2026-11-10',9600),row('outside-top','2026-11-01',9999),row('other-month','2026-10-20',10100),row('other-store','2026-11-20',9980,{store:'架空ガス 別契約'}),row('refund','2026-11-20',9900,{kind:'refund'}),row('excluded','2026-11-20',9900,{status:'excluded'})];
+ const result=fixedSummary([plan],entries,'2026-11');
+ assert.equal(result.total,10000);
+ assert.deepEqual(result.items[0].matches,[]);
+ assert.deepEqual(result.items[0].references.map(r=>r.id),['first','second','third']);
+ const exact=fixedSummary([plan],[...entries,row('exact','2026-11-23',10000)],'2026-11').items[0];
+ assert.deepEqual(exact.matches.map(r=>r.id),['exact']);
+ assert.deepEqual(exact.references,[]);
+});

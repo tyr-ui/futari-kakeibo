@@ -587,3 +587,24 @@ test('レシート商品候補の再取得に失敗・取消したら確認中�
  await read.click();
  await expect(panel.getByRole('checkbox',{name:'大根'})).not.toBeChecked();
 });
+
+test('固定費で予定より高い月の明細を参考表示し、元の一覧へ戻れる',async({page})=>{
+ await tab(page,'review').click();
+ await page.getByRole('button',{name:'固定費を管理'}).click();
+ await page.locator('#fixedNew').click();
+ const form=page.locator('#fixedForm'), item=page.locator('article.item').filter({hasText:'東京ガス'});
+ await form.locator('[name=name]').fill('東京ガス');
+ await form.locator('[name=amount]').fill('13000');
+ await form.locator('#fixedSave').click();
+ await expect(form).toHaveCount(0);
+ await expect(item).toContainText('同名・同額の明細候補なし');
+ await item.getByRole('button',{name:/参考明細を確認/}).click();
+ await expect(field(page,'store')).toHaveValue('東京ガス');
+ await expect(field(page,'amount')).toHaveValue('14500');
+ await page.getByRole('button',{name:'‹ 固定費一覧に戻る',exact:true}).click();
+ await item.getByRole('button',{name:'編集',exact:true}).click();
+ await form.locator('[name=amount]').fill('14500');
+ await form.locator('#fixedSave').click();
+ await expect(item.getByRole('button',{name:/参考明細を確認/})).toHaveCount(0);
+ await expect(item.getByRole('button',{name:/確認済を確認/})).toBeVisible();
+});
