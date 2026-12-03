@@ -126,3 +126,50 @@ test('予算の未保存入力を保護し、共通と個人に別々に保存�
  await expect(budget.locator('[name=amount]')).toHaveValue('222000');
  await expect(budget.locator('[name=housingSupport]')).toHaveValue('50000');
 });
+
+test('重複保存の確認中は入力をロックし、取消後は編集を再開できる',async({page})=>{
+ await tab(page,'add').click();
+ await field(page,'store').fill('架空保存保護');
+ await field(page,'amount').fill('1357');
+ await page.locator('#single').selectOption('food');
+ await page.locator('#save').click();
+ await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+ await tab(page,'add').click();
+ await field(page,'store').fill('架空保存保護');
+ await field(page,'amount').fill('1357');
+ await page.locator('#single').selectOption('food');
+ await page.evaluate(()=>{
+  window.confirm=()=>{
+   const form=document.querySelector('#entry');
+   document.body.dataset.saveLock=String(form.inert&&form.getAttribute('aria-busy')==='true');
+   return false;
+  };
+ });
+ await page.locator('#save').click();
+ await expect(page.locator('body')).toHaveAttribute('data-save-lock','true');
+ await expect(page.locator('#entry')).not.toHaveAttribute('inert','');
+ await expect(page.locator('#save')).toBeEnabled();
+ await expect(field(page,'amount')).toHaveValue('1357');
+ await field(page,'note').fill('取消後に編集可能');
+ await expect(field(page,'note')).toHaveValue('取消後に編集可能');
+});
+
+test('固定費の保存中は入力をロックし保存後に一覧へ戻る',async({page})=>{
+ await tab(page,'review').click();
+ await page.getByRole('button',{name:'固定費を管理'}).click();
+ await page.locator('#fixedNew').click();
+ const form=page.locator('#fixedForm');
+ await form.locator('[name=name]').fill('架空固定費');
+ await form.locator('[name=amount]').fill('1350');
+ await page.evaluate(()=>{
+  const form=document.querySelector('#fixedForm');
+  new MutationObserver(records=>{
+   if(records.some(record=>record.attributeName==='inert'&&record.oldValue===null))
+    document.body.dataset.fixedSaveLock='true';
+  }).observe(form,{attributes:true,attributeOldValue:true,attributeFilter:['inert']});
+ });
+ await form.locator('#fixedSave').click();
+ await expect(page.locator('body')).toHaveAttribute('data-fixed-save-lock','true');
+ await expect(form).toHaveCount(0);
+ await expect(page.getByText('架空固定費',{exact:true})).toBeVisible();
+});
