@@ -2,6 +2,16 @@ export const categories = [['housing','住居費'],['food','食費'],['daily','�
 export const yen=n=>Number(n).toLocaleString('ja-JP')+'円';
 export const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export const normalize=s=>s.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+// A numeric query is an exact signed amount, not a substring of an unrelated field.
+export function matchesLedgerSearch(row,query){
+ const q=normalize(query);
+ if(!q)return true;
+ if(/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\s*円)?$/.test(q)){
+  return row.amount===Number(q.replace(/[,\s円]/g,''));
+ }
+ const haystack=normalize([row.store,row.note??'',row.date,transactionTypes[transactionType(row)],paymentMethods[row.paymentMethod??'unknown'],...categories.filter(([key])=>row.parts[key]).map(([,label])=>label)].join(' '));
+ return q.split(' ').every(term=>haystack.includes(term));
+}
 export const emptyParts=()=>Object.fromEntries(categories.map(([k])=>[k,0]));
 export function singleParts(k,n){const p=emptyParts();if(!(k in p))throw Error('費目が不正');p[k]=n;return p}
 export function validDate(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00Z');return !isNaN(d)&&d.toISOString().slice(0,10)===s&&s>='2000-01-01'&&s<='2099-12-31'}

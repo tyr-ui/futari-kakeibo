@@ -173,3 +173,24 @@ test('固定費の保存中は入力をロックし保存後に一覧へ戻る',
  await expect(form).toHaveCount(0);
  await expect(page.getByText('架空固定費',{exact:true})).toBeVisible();
 });
+
+
+test('表示月の明細を金額・メモ・支払い方法で検索できる',async({page})=>{
+ await tab(page,'add').click();
+ await field(page,'store').fill('架空検索店舗');
+ await field(page,'amount').fill('1357');
+ await page.locator('#single').selectOption('food');
+ await field(page,'note').fill('架空メモ検索用');
+ await field(page,'paymentMethod').selectOption('cash');
+ await page.locator('#save').click();
+ await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+ const search=page.locator('#search');
+ const entries=page.locator('#results [data-edit]');
+ for(const q of ['1,357円','架空メモ検索用','架空検索店舗 現金']){
+  await search.fill(q);
+  await expect(entries).toHaveCount(1);
+  await expect(entries).toContainText('架空検索店舗');
+ }
+ await search.fill('357');
+ await expect(entries).toHaveCount(0);
+});
