@@ -83,8 +83,13 @@ test('重複候補から既存明細へ移動するとレシート文字だけ�
   await page.locator('#ocr').fill(raw);
   const candidate=page.locator('#entryCandidates button').filter({hasText:'架空重複店舗'});
   await expect(candidate).toHaveCount(1);
-  page.once('dialog',dialog=>dialog.dismiss());
+  let duplicateMessage='';
+  page.once('dialog',dialog=>{duplicateMessage=dialog.message();return dialog.dismiss()});
   await page.locator('#save').click();
+  expect(duplicateMessage).toContain('架空重複店舗');
+  expect(duplicateMessage).toContain('2,468円');
+  expect(duplicateMessage).toContain('手入力');
+  await expect(page.locator('#formError')).toContainText('入力内容は保持しています');
   await expect(page.locator('#ocr')).toHaveValue(raw);
   await expect(page.locator('#entry')).toBeVisible();
   page.once('dialog',dialog=>dialog.dismiss());
