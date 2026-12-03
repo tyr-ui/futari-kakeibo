@@ -158,6 +158,13 @@ export function adjacentMonth(month,delta){
   const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+delta);const next=d.toISOString().slice(0,7);
   return /^\d{4}-\d{2}$/.test(next)&&next>='2000-01'&&next<='2099-12'?next:null;
 }
+// Shared snapshots cover only the displayed calendar year. An unqueried
+// month is unknown, not an empty (zero-expense) month.
+export function previousMonthExpense(rows,month,availableYear=null){
+  const previous=adjacentMonth(month,-1);
+  if(!previous || availableYear!==null&&previous.slice(0,4)!==availableYear)return null;
+  return totals(rows.filter(row=>row.date.startsWith(previous))).sum;
+}
 export function groupByDate(records){
   const groups=new Map();for(const record of records){if(!groups.has(record.date))groups.set(record.date,[]);groups.get(record.date).push(record)}
   return [...groups].sort(([a],[b])=>b.localeCompare(a));
