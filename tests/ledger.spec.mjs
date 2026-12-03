@@ -553,3 +553,37 @@ test('レシートから異なる日付を読むと明示した今日を保護�
  await expect(field(page,'date')).toHaveValue(previous+'-15');
  await expect(field(page,'amount')).toHaveValue('2468');
 });
+
+test('レシート商品候補の再取得に失敗・取消したら確認中の内訳を保持する',async({page})=>{
+ await tab(page,'add').click();
+ await field(page,'amount').fill('800');
+ await page.locator('#receipt-tools summary').click();
+ const raw=page.locator('#ocr'), read=page.locator('#reviewItems'), panel=page.locator('#receiptReview');
+ const original='牛乳 210円\n合計 800円';
+ await raw.fill(original);
+ await read.click();
+ const milk=panel.getByRole('checkbox',{name:'牛乳'});
+ const amount=panel.getByLabel('1番 商品の税込金額');
+ await milk.check();
+ await amount.fill('215');
+ await raw.fill('');
+ await read.click();
+ await expect(panel.getByRole('alert')).toContainText('金額が明記された商品候補がありません');
+ await expect(milk).toBeChecked();
+ await expect(amount).toHaveValue('215');
+ await raw.fill('大根 180円\n合計 800円');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await read.click();
+ await expect(milk).toBeChecked();
+ await expect(amount).toHaveValue('215');
+ await raw.fill(original);
+ const apply=panel.getByRole('button',{name:'選択した商品を内訳に反映'});
+ await expect(apply).toBeEnabled();
+ page.once('dialog',dialog=>dialog.accept());
+ await apply.click();
+ await expect(field(page,'p_food')).toHaveValue('215');
+ await expect(field(page,'p_unknown')).toHaveValue('585');
+ await raw.fill('大根 180円\n合計 800円');
+ await read.click();
+ await expect(panel.getByRole('checkbox',{name:'大根'})).not.toBeChecked();
+});
