@@ -235,3 +235,30 @@ test('認識候補で入力済みの日付と金額を置換する前に確認�
  await expect(field(page,'amount')).toHaveValue('2468');
  await expect(field(page,'p_food')).toHaveValue('2468');
 });
+
+test('レシート費目候補の選択金額・未分類残額・超過を確認できる',async({page})=>{
+ await tab(page,'add').click();
+ await field(page,'store').fill('架空店舗');
+ await field(page,'amount').fill('800');
+ await page.locator('#receipt-tools summary').click();
+ await page.locator('#ocr').fill('牛乳 210円\nトイレットペーパー 420円\n合計 800円');
+ await page.locator('#reviewItems').click();
+ const panel=page.locator('#receiptReview');
+ const checks=panel.getByRole('checkbox');
+ const apply=panel.getByRole('button',{name:'選択した商品を内訳に反映'});
+ await expect(apply).toBeDisabled();
+ await checks.first().check();
+ await expect(panel.getByRole('status')).toContainText('残り未分類 590円');
+ await checks.nth(1).check();
+ await expect(panel.getByRole('status')).toContainText('残り未分類 170円');
+ await panel.getByLabel('2番 商品の税込金額').fill('700');
+ await expect(panel.getByRole('status')).toContainText('支払総額を超過 110円');
+ await expect(apply).toBeDisabled();
+ await panel.getByLabel('2番 商品の税込金額').fill('420');
+ await expect(apply).toBeEnabled();
+ page.once('dialog',d=>d.accept());
+ await apply.click();
+ await expect(field(page,'p_food')).toHaveValue('210');
+ await expect(field(page,'p_daily')).toHaveValue('420');
+ await expect(field(page,'p_unknown')).toHaveValue('170');
+});
