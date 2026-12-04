@@ -571,3 +571,74 @@ test('共用・個人の銀行プレビューは同一解析器で件数のみ�
   assert.deepEqual(gets.filter(x=>x[1]==='full').map(x=>x[0]),['good','missing']);assert.deepEqual(logs,[JSON.stringify(result)]);
  }
 });
+
+import {validateBankCandidate,bankCandidateMatches,bankCandidateDraft} from '../public/bank-candidates.mjs';
+test('銀行通知候補は明示確認前に取引に変換せず、収入・支出・振替・精算を区別する',()=>{
+ const row={id:'bank_'+'a'.repeat(64),scope:'personal',ownerUid:'a',kind:'incoming',date:'2026-12-04',amount:4200,review:'unreviewed'};
+ const confirm={confirmedActual:true,store:'架空銀行',kind:'income'};
+ assert.equal(validateBankCandidate(row),row);
+ const {draft}=bankCandidateDraft(row,confirm,'personal','a');assert.equal(draft.visibility,'private');assert.equal(draft.source,'manual');assert.equal(draft.kind,'income');assert.deepEqual(draft.parts,emptyParts());
+ const out={...row,kind:'outgoing'};
+ for(const kind of ['transfer','contribution','settlement'])assert.deepEqual(bankCandidateDraft(out,{...confirm,kind},'personal','a').draft.parts,emptyParts());
+ assert.equal(bankCandidateDraft(out,{...confirm,kind:'expense'},'personal','a').draft.parts.unknown,4200);
+ for(const bad of [{...row,kind:'debitPlanned'},{...row,kind:'debitFailed'},{...row,kind:'transferReceipt'},{...row,review:'registered'},{...row,date:'2026-02-30'}])assert.throws(()=>bankCandidateDraft(bad,confirm,'personal','a'));
+ assert.throws(()=>bankCandidateDraft(row,{...confirm,confirmedActual:false},'personal','a'));
+ assert.throws(()=>bankCandidateDraft(row,confirm,'personal','b'));assert.throws(()=>bankCandidateDraft(row,confirm,'shared','a'));
+ const rows=[{...draft,id:'same'},{...draft,id:'card',kind:'expense',paymentMethod:'card'},{...draft,id:'other',ownerUid:'b'},{...draft,id:'late',date:'2026-12-08'},{...draft,id:'excluded',status:'excluded'}];
+ assert.deepEqual(bankCandidateMatches(row,rows,'personal','a').map(r=>r.id),['same','card']);
+ assert.deepEqual(totals([]),totals([ {...draft,status:'excluded'} ]));
+});
+
+test('銀行候補同期は独立パスにcreate-onlyで保存し、再実行・異常終了・権限不一致から保護する',()=>{
+ for(const scope of ['shared','personal']){
+  const alias=scope+'@example.invalid',props={SHARED_RECIPIENT:alias,PERSONAL_RECIPIENT:alias,OWNER_UID:'a',START_DATE:'2026-12-01',ENABLE_PERSONAL_SYNC:'NO',LAST_SUCCESS_MS:'123'};
+  const logs=[],records=new Map(),requests=[];let profile=alias,memberEnabled=true,fail=false,limit=false;
+  const subjects={good:'振込入金のお知らせ',planned:'口座引き落としの事前お知らせ',receipt:'振込受付完了のお知らせ',unknown:'別通知',wrong:'振込入金のお知らせ',missing:'口座出金通知のお知らせ'};
+  const bodies={good:'入金日：2026年12月4日\n金額：1,234円\n入金口座：架空番号',planned:'口座引落予定日：2026年12月7日\n引落金額：500円\n引落金額：500円',missing:'詳細なし'};
+  const response=(code,data={})=>({getResponseCode:()=>code,getContentText:()=>JSON.stringify(data)});
+  const ctx=vm.createContext({
+   Date:class extends Date{static now(){return Date.parse('2026-12-05T00:00:00Z')}},
+   PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>{props[k]=v}})},
+   LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
+   Gmail:{Users:{getProfile:()=>({emailAddress:profile}),Messages:{
+    list:()=>({messages:(limit?Array.from({length:501},(_,i)=>String(i)):Object.keys(subjects)).map(id=>({id}))}),
+    get:(_,id,args)=>{
+     if(['receipt','unknown','wrong'].includes(id))assert.equal(args.format,'metadata');
+     const headers=[{name:'To',value:id==='wrong'?'other@example.invalid':alias},{name:'From',value:id==='receipt'?'SMBC_service@dn.smbc.co.jp':'SMBC_kakunin@dn.smbc.co.jp'},{name:'Subject',value:'【三井住友銀行】'+subjects[id]},{name:'Message-ID',value:'<'+id+'>'}];
+     return {payload:{headers,mimeType:'text/plain',body:{data:Buffer.from(bodies[id]||'').toString('base64url')}}};
+    }
+   }}},
+   Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:v=>({getDataAsString:()=>v.toString('utf8')}),computeDigest:(_,s)=>[...createHash('sha256').update(s).digest()],DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'}},
+   ScriptApp:{getOAuthToken:()=> 'test-only'},
+   UrlFetchApp:{fetch:(url,opt)=>{
+    requests.push([url,opt.method]);
+    if(url.endsWith('/members/a'))return response(200,{fields:{enabled:{booleanValue:memberEnabled}}});
+    assert.match(url,scope==='personal'?/\/personalSettings\/a\/bankCandidates\?documentId=bank_[a-f0-9]{64}$/:/\/documents\/bankCandidates\?documentId=bank_[a-f0-9]{64}$/);
+    assert.equal(opt.method,'post');
+    if(fail)return response(503);
+    if(records.has(url))return response(409);
+    records.set(url,JSON.parse(opt.payload).fields);return response(200);
+   }},
+   console:{log:s=>logs.push(s)}
+  });
+  vm.runInContext(readFileSync(new URL(scope==='shared'?'../gas/Code.gs':'../gas-personal-sync/Code.gs',import.meta.url),'utf8'),ctx);
+  const run=()=>JSON.parse(JSON.stringify(ctx.syncBankCandidates()));
+  if(scope==='personal'){
+   assert.throws(run,/無効/);assert.equal(requests.length,0);
+   props.ENABLE_PERSONAL_SYNC='YES';memberEnabled=false;assert.throws(run,/有効なメンバー/);memberEnabled=true;
+  }
+  profile='wrong@example.invalid';assert.throws(run,/Gmail/);profile=alias;
+  limit=true;assert.throws(run,/500件超/);limit=false;assert.equal(records.size,0);
+  fail=true;assert.throws(run,/503/);fail=false;assert.ok(!Object.keys(props).some(k=>k.startsWith('BANK_LAST_')));
+  assert.deepEqual(run(),{checked:6,added:3,duplicate:0,excluded:2,missingDetails:1,receipt:1});
+  assert.equal(records.size,3);
+  const first=[...records.values()][0];
+  assert.equal(first.scope.stringValue,scope);assert.equal(first.review.stringValue,'unreviewed');assert.equal(first.amount.integerValue,'1234');
+  assert.equal(Boolean(first.ownerUid),scope==='personal');if(first.ownerUid)assert.equal(first.ownerUid.stringValue,'a');
+  first.review.stringValue='registered';
+  assert.deepEqual(run(),{checked:6,added:0,duplicate:3,excluded:2,missingDetails:1,receipt:1});
+  assert.equal(first.review.stringValue,'registered');assert.equal(props.LAST_SUCCESS_MS,'123');
+  assert.equal(logs.length,2);assert.ok(logs.every(s=>!s.includes(alias)&&!s.includes('1234')&&!s.includes('架空')));
+  assert.equal(Object.keys(props).filter(k=>k.startsWith('BANK_LAST_')).length,1);
+ }
+});

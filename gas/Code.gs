@@ -121,4 +121,56 @@ function previewBankNoticesForMailbox(alias,start){
  console.log(JSON.stringify(counts));return counts;
 }
 
+/** Separate bank queue; never writes transactions or advances a card cursor. */
+function syncBankCandidatesForMailbox(c,scope,alias){
+ if(c.project!=='futarikakeibo-f281b'||!['shared','personal'].includes(scope)||!alias||mailbox(Gmail.Users.getProfile('me').emailAddress)!==alias)throw Error('専用Gmailを確認してください。');
+ const lock=LockService.getScriptLock();if(!lock.tryLock(1000))throw Error('同期中です。');
+ try{
+  const p=PropertiesService.getScriptProperties();
+  if(scope==='personal'){
+   if(p.getProperty('ENABLE_PERSONAL_SYNC')!=='YES'||!/^[A-Za-z0-9_-]{1,128}$/.test(c.uid||''))throw Error('個人同期は無効です。');
+   const member=firestore(c,'members/'+c.uid,'get',undefined,[200,404]);
+   if(member.code!==200||member.data?.fields?.enabled?.booleanValue!==true)throw Error('本人UIDは有効なメンバーではありません。');
+  }
+  const start=Date.parse(c.start+'T00:00:00+09:00'),now=Date.now();
+  const cursor='BANK_LAST_'+hash(JSON.stringify([scope,alias,scope==='personal'?c.uid:'',c.start,'v1']));
+  const last=Number(p.getProperty(cursor)||0);
+  if(!Number.isFinite(start)||start>now||!Number.isFinite(last)||last<0||last>now)throw Error('開始日または同期時刻を確認してください。');
+  const after=Math.floor(Math.max(start,last?last-86400000:start)/1000),ids=[];
+  let token;
+  do{
+   const page=Gmail.Users.Messages.list('me',{q:'after:'+after+' {from:smbc_kakunin@dn.smbc.co.jp from:smbc_service@dn.smbc.co.jp}',maxResults:100,pageToken:token});
+   for(const item of page.messages||[]){if(ids.length>=500)throw Error('銀行通知が500件超。開始日を確認してください。');ids.push(item.id)}
+   token=page.nextPageToken;
+  }while(token);
+  const counts={checked:ids.length,added:0,duplicate:0,excluded:0,missingDetails:0,receipt:0},pending=[];
+  for(const id of ids){
+   const meta=Gmail.Users.Messages.get('me',id,{format:'metadata',metadataHeaders:['To','From','Subject','Message-ID']});
+   const kind=bankNoticeKind(meta.payload?.headers||[],alias);
+   if(kind==='transferReceipt'){counts.receipt++;continue}
+   if(!['incoming','outgoing','debitPlanned','debitFailed'].includes(kind)){counts.excluded++;continue}
+   const full=Gmail.Users.Messages.get('me',id,{format:'full'}),headers=full.payload?.headers||[];
+   if(bankNoticeKind(headers,alias)!==kind){counts.excluded++;continue}
+   const detail=bankNoticeDetails(kind,plain(full.payload));
+   if(!detail){counts.missingDetails++;continue}
+   if(detail.date<c.start){counts.excluded++;continue}
+   const msgId=singleHeader(headers,'message-id'),identity=typeof msgId==='string'&&msgId.trim()?msgId.trim():id;
+   for(let i=0;i<detail.amounts.length;i++){
+    if(pending.length>=500)throw Error('銀行確認候補が500件超。開始日を確認してください。');
+    const key='bank_'+hash(JSON.stringify([scope,alias,scope==='personal'?c.uid:'',identity,i]));
+    const data={kind,date:detail.date,amount:detail.amounts[i],scope,review:'unreviewed',createdAt:new Date(),...(scope==='personal'?{ownerUid:c.uid}:{})};
+    pending.push({key,data});
+   }
+  }
+  const path=scope==='personal'?'personalSettings/'+c.uid+'/bankCandidates':'bankCandidates';
+  for(const item of pending){
+   const result=firestore(c,path+'?documentId='+item.key,'post',{fields:fields(item.data)},[200,409]);
+   if(result.code===200)counts.added++;else counts.duplicate++;
+  }
+  p.setProperty(cursor,String(now));console.log(JSON.stringify(counts));return counts;
+ }finally{lock.releaseLock()}
+}
+
 function previewBankNotices(){const c=config();if(!c.sharedAlias)throw Error('共用専用Gmailを設定してください。');return previewBankNoticesForMailbox(c.sharedAlias,c.start)}
+
+function syncBankCandidates(){const c=config();if(!c.sharedAlias)throw Error('共用専用Gmailを設定してください。');return syncBankCandidatesForMailbox(c,'shared',c.sharedAlias)}
