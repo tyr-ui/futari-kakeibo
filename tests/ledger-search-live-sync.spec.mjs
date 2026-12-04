@@ -53,8 +53,23 @@ for(const source of ['transactions','personalTransactions'])test(source+'の同�
  await expect(entries).toHaveCount(2);
  if(source==='transactions'){
   await page.evaluate(()=>window.scrollTo(0,0));
+  const first=await entries.first().boundingBox(),nav=await page.locator('#nav').boundingBox();
+  expect(first).not.toBeNull();
+  expect(nav).not.toBeNull();
+  expect(first.y).toBeLessThan(600);
+  expect(first.y+first.height).toBeLessThanOrEqual(nav.y);
+  await expect(page.locator('#advancedFilters')).not.toHaveAttribute('open','');
+  await expect(page.locator('#clearFilters')).toBeHidden();
   console.log('LEDGER_LIST_UI_EVIDENCE '+JSON.stringify({viewport:page.viewportSize(),search:await search.boundingBox(),first:await entries.first().boundingBox(),nav:await page.locator('#nav').boundingBox()}));
   await page.screenshot({path:'test-results/ui-review/list-shared.png',animations:'disabled'});
+  await page.locator('#advancedFilters summary').click();
+  await page.locator('#statusFilter').selectOption('pending');
+  await expect(entries).toHaveCount(0);
+  await page.locator('#advancedFilters summary').click();
+  await expect(page.locator('#activeFilterSummary')).toContainText('未確定');
+  await page.locator('#clearFilters').click();
+  await expect(entries).toHaveCount(2);
+  await expect(page.locator('#activeFilterSummary')).toHaveText('');
  }
  await search.fill('スーパー');
  await search.evaluate(el=>el.setSelectionRange(1,3));
