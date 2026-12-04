@@ -14,7 +14,6 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
-          cache: npm
       - run: npm test
       - run: node --check public/app.mjs
       - run: node --check public/receipt-ocr.mjs
@@ -73,7 +72,6 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
-          cache: npm
       - run: npm ci
       - run: node scripts/auto-hosting.mjs build
       - name: Authenticate for Hosting only
