@@ -608,3 +608,29 @@ test('固定費で予定より高い月の明細を参考表示し、元の一�
  await expect(item.getByRole('button',{name:/参考明細を確認/})).toHaveCount(0);
  await expect(item.getByRole('button',{name:/確認済を確認/})).toBeVisible();
 });
+
+
+test('既存明細の金額修正で重複候補が生じた場合は確認し取消後も入力を保持する',async({page})=>{
+ await tab(page,'add').click();
+ const when=(await field(page,'date').inputValue()).slice(0,7)+'-24';
+ await field(page,'date').fill(when);
+ await field(page,'store').fill('架空修正明細');
+ await field(page,'amount').fill('1234');
+ await page.locator('#single').selectOption('food');
+ await page.locator('#save').click();
+ await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+ await page.locator('#search').fill('架空修正明細');
+ await page.locator('#results [data-edit]').click();
+ await field(page,'amount').fill('4280');
+ await page.locator('#single').selectOption('food');
+ let message='';
+ page.once('dialog',dialog=>{message=dialog.message();return dialog.dismiss()});
+ await page.locator('#save').click();
+ expect(message).toContain('西友');
+ expect(message).toContain('変更を保存');
+ await expect(field(page,'amount')).toHaveValue('4280');
+ await expect(page.locator('#formError')).toContainText('変更の保存を取り消しました');
+ page.once('dialog',dialog=>dialog.accept());
+ await page.locator('#save').click();
+ await expect(page.locator('#results')).toContainText('4,280円');
+});
