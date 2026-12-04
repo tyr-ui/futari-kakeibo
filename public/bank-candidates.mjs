@@ -22,3 +22,27 @@ export function bankCandidateDraft(row,decision,scope,uid){
  validate(draft);
  return {id:row.id,draft};
 }
+
+/** Resolve once; the security rules enforce the paired create and state transition. */
+export async function resolveBankCandidate({api,db,row,scope,uid,decision}){
+ validateBankCandidate(row);
+ if(!uid||row.scope!==scope||(scope==='personal'&&row.ownerUid!==uid)||row.review!=='unreviewed')throw Error('未確認の候補を開き直してください。');
+ const dismiss=decision?.dismiss===true;
+ if(!dismiss)bankCandidateDraft(row,decision,scope,uid);
+ const ref=scope==='personal'?api.doc(db,'personalSettings',uid,'bankCandidates',row.id):api.doc(db,'bankCandidates',row.id);
+ const target=api.doc(db,scope==='personal'?'personalTransactions':'transactions',row.id);
+ return api.runTransaction(db,async tx=>{
+  const snap=await tx.get(ref);
+  if(!snap.exists())throw Error('候補がありません。');
+  const fresh={...snap.data(),id:row.id};
+  validateBankCandidate(fresh);
+  if(fresh.review!=='unreviewed'||fresh.scope!==scope||fresh.ownerUid!==row.ownerUid||fresh.date!==row.date||fresh.amount!==row.amount||fresh.kind!==row.kind)throw Error('候補が変更されました。開き直してください。');
+  const stamp=api.serverTimestamp();
+  if(!dismiss){
+   const {draft}=bankCandidateDraft(fresh,decision,scope,uid);
+   tx.set(target,{...draft,createdBy:uid,updatedBy:uid,createdAt:stamp,updatedAt:stamp});
+  }
+  tx.update(ref,{review:dismiss?'dismissed':'registered',reviewedBy:uid,reviewedAt:stamp});
+  return dismiss?'dismissed':'registered';
+ });
+}

@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, serverTimestamp, deleteDoc, collection, query, where, getDocs, updateDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, serverTimestamp, deleteDoc, collection, query, where, getDocs, updateDoc, runTransaction, writeBatch } from 'firebase/firestore';
 import { singleParts, emptyParts } from '../public/core.mjs';
 let env;
 const google = { email_verified: true, firebase: { sign_in_provider: 'google.com' } };
@@ -115,4 +115,32 @@ test('銀行通知候補は取引と別のコレクションに隔離し、個�
   await assertFails(updateDoc(doc(db,path),{review:'registered'}));await assertFails(deleteDoc(doc(db,path)));await assertFails(setDoc(doc(db,path+'-forged'),{review:'unreviewed'}));
  }
  assert.equal((await getDoc(doc(a,'transactions/bank-test'))).exists(),false);
+});
+
+import {resolveBankCandidate,bankCandidateDraft} from '../public/bank-candidates.mjs';
+test('銀行候補の確認・取引作成は原子的に一度だけ許可し、予定や改ざんを拒否する',async()=>{
+ const a=member('a'),b=member('b'),id=n=>'bank_'+n.repeat(64);
+ const make=(n,scope,kind='incoming')=>({id:id(n),scope,kind,date:'2026-12-04',amount:1234,review:'unreviewed',...(scope==='personal'?{ownerUid:'a'}:{})});
+ const rows=[make('1','shared'),make('2','personal'),make('3','shared','debitPlanned'),make('4','shared','outgoing'),make('5','personal')];
+ const path=r=>r.scope==='personal'?'personalSettings/a/bankCandidates/'+r.id:'bankCandidates/'+r.id;
+ await env.withSecurityRulesDisabled(async ctx=>{for(const row of rows){const {id,...data}=row;await setDoc(doc(ctx.firestore(),path(row)),data)}});
+ const api={doc,runTransaction,serverTimestamp};
+ const decision={confirmedActual:true,kind:'income',store:'架空銀行'};
+ const resolve=(db,row,d=decision,uid='a')=>resolveBankCandidate({api,db,row,scope:row.scope,uid,decision:d});
+ const review={review:'registered',reviewedBy:'a',reviewedAt:serverTimestamp()};
+ const draft=(r,d=decision)=>({...bankCandidateDraft(r,d,r.scope,'a').draft,createdBy:'a',updatedBy:'a',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+ const s=rows[0],personal=rows[1],planned=rows[2],out=rows[3],privateDismiss=rows[4];
+ await assertFails(setDoc(doc(a,'transactions',s.id),draft(s)));
+ await assertFails(updateDoc(doc(a,path(s)),review));
+ const forged=writeBatch(a);forged.set(doc(a,'transactions',s.id),{...draft(s),amount:999});forged.update(doc(a,path(s)),review);await assertFails(forged.commit());
+ const race=await Promise.allSettled([resolve(a,s),resolve(a,s)]);assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
+ const registered=(await getDoc(doc(a,'transactions',s.id))).data();assert.equal(registered.amount,1234);assert.equal(registered.kind,'income');assert.equal((await getDoc(doc(a,path(s)))).data().review,'registered');
+ await assertFails(updateDoc(doc(a,path(s)),{review:'unreviewed',reviewedBy:'a',reviewedAt:serverTimestamp()}));
+ await assertFails(getDoc(doc(b,path(personal))));
+ await assertFails(setDoc(doc(b,'personalTransactions',personal.id),{...tx('b'),ownerUid:'b',visibility:'private'}));
+ await assertSucceeds(resolve(a,personal));await assertFails(getDoc(doc(b,'personalTransactions',personal.id)));
+ const invalid=writeBatch(a);invalid.set(doc(a,'transactions',planned.id),{...tx('a'),date:planned.date,amount:planned.amount,parts:singleParts('unknown',planned.amount)});invalid.update(doc(a,path(planned)),review);await assertFails(invalid.commit());
+ await assertSucceeds(resolve(a,planned,{dismiss:true}));assert.equal((await getDoc(doc(a,path(planned)))).data().review,'dismissed');assert.equal((await getDoc(doc(a,'transactions',planned.id))).exists(),false);
+ const settle={...decision,kind:'settlement'};await assertSucceeds(resolve(a,out,settle));assert.equal((await getDoc(doc(a,'transactions',out.id))).data().kind,'settlement');
+ await assertSucceeds(resolve(a,privateDismiss,{dismiss:true}));assert.equal((await getDoc(doc(a,path(privateDismiss)))).data().review,'dismissed');
 });

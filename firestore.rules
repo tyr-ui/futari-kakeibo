@@ -43,15 +43,41 @@ service cloud.firestore {
    allow delete: if member() && request.auth.uid==uid;
   }
   match /members/{uid} { allow get: if signed() && request.auth.uid==uid; allow list, write: if false; }
+
+  function bankId(id) { return id.matches('bank_[a-f0-9]{64}'); }
+  function bankLink(c,t,personal) {
+   return c.date==t.date && c.amount==t.amount && t.status=='confirmed' && t.source=='manual' &&
+     (personal ? c.scope=='personal' && c.ownerUid==request.auth.uid && t.ownerUid==request.auth.uid && t.visibility=='private' : c.scope=='shared' && !c.keys().hasAny(['ownerUid'])) &&
+     ((c.kind=='incoming' && kind(t) in ['income','transfer','contribution']) ||
+      (c.kind=='outgoing' && kind(t) in ['expense','transfer','contribution','settlement']));
+  }
+  function bankCreate(id,path,personal) {
+   return !bankId(id) || (exists(path) && get(path).data.review=='unreviewed' &&
+     getAfter(path).data.review=='registered' && getAfter(path).data.reviewedBy==request.auth.uid &&
+     bankLink(get(path).data,request.resource.data,personal));
+  }
+  function bankReview(id,path,personal) {
+   let old=resource.data;
+   let next=request.resource.data;
+   return bankId(id) && old.review=='unreviewed' &&
+     (personal ? old.scope=='personal' && old.ownerUid==request.auth.uid : old.scope=='shared' && !old.keys().hasAny(['ownerUid'])) &&
+     next.diff(old).affectedKeys().hasOnly(['review','reviewedBy','reviewedAt']) &&
+     next.reviewedBy==request.auth.uid && next.reviewedAt==request.time &&
+     !exists(path) &&
+     ((next.review=='dismissed' && !existsAfter(path)) ||
+      (next.review=='registered' && existsAfter(path) &&
+       getAfter(path).data.createdBy==request.auth.uid && getAfter(path).data.createdAt==request.time &&
+       bankLink(old,getAfter(path).data,personal)));
+  }
   match /transactions/{id} {
     allow read: if member();
-    allow create: if member() && valid(request.resource.data, false) && request.resource.data.source=='manual' && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time;
+    allow create: if member() && valid(request.resource.data, false) && request.resource.data.source=='manual' && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time && bankCreate(id,/databases/$(database)/documents/bankCandidates/$(id),false);
     allow update: if member() && valid(request.resource.data, false) && request.resource.data.createdBy==resource.data.createdBy && request.resource.data.createdAt==resource.data.createdAt && request.resource.data.source==resource.data.source && preserveType(resource.data,request.resource.data);
     allow delete: if false;
   }
   match /personalTransactions/{id} {
     allow read: if member() && (resource.data.ownerUid==request.auth.uid || resource.data.visibility=='shared');
-    allow create: if member() && valid(request.resource.data, true) && request.resource.data.source=='manual' && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time;
+    allow create: if member() && valid(request.resource.data, true) && request.resource.data.source=='manual' && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time && bankCreate(id,/databases/$(database)/documents/personalSettings/$(request.auth.uid)/bankCandidates/$(id),true);
     allow update: if member() && resource.data.ownerUid==request.auth.uid && valid(request.resource.data, true) && request.resource.data.createdBy==resource.data.createdBy && request.resource.data.createdAt==resource.data.createdAt && request.resource.data.source==resource.data.source && preserveType(resource.data,request.resource.data);
     allow delete: if false;
   }
@@ -65,14 +91,16 @@ service cloud.firestore {
   match /sync/{id} { allow read: if member() && id=='status'; allow write: if false; }
 
   // Bank notice candidates are separate from every transaction and never shared by visibility.
-  // Only the trusted importer may create them. The app may read them after explicit deployment.
+  // Only the trusted importer may create candidates. Members can resolve once.
   match /bankCandidates/{id} {
     allow read: if member();
-    allow write: if false;
+    allow update: if member() && bankReview(id,/databases/$(database)/documents/transactions/$(id),false);
+    allow create,delete: if false;
   }
   match /personalSettings/{uid}/bankCandidates/{id} {
     allow read: if member() && request.auth.uid==uid;
-    allow write: if false;
+    allow update: if member() && request.auth.uid==uid && bankReview(id,/databases/$(database)/documents/personalTransactions/$(id),true);
+    allow create,delete: if false;
   }
   match /{doc=**} { allow read,write: if false; }
  }
