@@ -49,3 +49,8 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .ledger-list .ledger-filters{padding-bottom:.2rem;margin-bottom:.25rem;}
 .ledger-count{margin:.25rem 0;}
 .ledger-list .date-group h2{margin-top:.35rem;}
+
+.fixed-stop{min-height:44px;margin-top:.7rem;width:100%;}
+.fixed-inactive>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.3rem;font-weight:650;}
+.fixed-inactive>summary::before{content:'▸';}.fixed-inactive[open]>summary::before{content:'▾';}
+.budget-settings .scope-indicator{margin:.4rem 0 .75rem;}
