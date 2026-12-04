@@ -509,7 +509,7 @@ test('管理権限の個人同期は対象本人だけにcreate-only書込みを
  enabled=true;const result=()=>JSON.parse(JSON.stringify(sandbox.syncPersonalMail()));
  assert.deepEqual(result(),{checked:3,added:1,duplicate:0,excluded:2});const v=[...stored.values()][0];
  assert.equal(v.ownerUid.stringValue,'a');assert.equal(v.visibility.stringValue,'private');assert.equal(v.source.stringValue,'mail');assert.equal(v.parts.mapValue.fields.unknown.integerValue,'4200');
- assert.deepEqual(result(),{checked:3,added:0,duplicate:1,excluded:2});assert.equal(stored.size,1);assert.equal(logs.length,2);
+ assert.deepEqual(result(),{checked:7,added:0,duplicate:2,excluded:3,bankReview:1,unsupported:1});assert.equal(stored.size,2);assert.equal(logs.length,3);
 });
 test('本人のメール由来明細も個人JSONバックアップで保持できる',()=>{
  const row={...base,id:'personal-mail-test',ownerUid:'a',visibility:'private',source:'mail'};

@@ -36,3 +36,6 @@ experiments/personal-mail-routing.mjs は架空ヘッダーによる純粋関数
 
 ## 管理権限方式（実運用未開始）
 `gas-personal-sync/Code.gs` と同ディレクトリのmanifestは専用Gmailの別GAS用。既存共通用を変更しない。読み取り試験の設定に加え、OWNER_UIDは既存家計簿ログインの本人UID、START_DATEは取込開始日、ENABLE_PERSONAL_SYNCは初回試験後にYESを設定。対象プロジェクト固定、実行Gmailアドレス一致、有効メンバー確認、共通宛先除外、件名・カードの一致を必須とする。最初はpreviewPersonalImportで候補件数を確認し、公開済みRules・IAM・本人UIDを確認してから手動syncPersonalMailを実行。正常結果を照合後、installPersonalTriggerで30分間隔。停止はstopPersonalTriggerとENABLE_PERSONAL_SYNCの解除。個人明細のみcreate-onlyで登録し、通知IDのハッシュで重複上書きを拒否。未確定・未分類・本人のみ。管理権限はFirestore Rulesを迂回するため、GAS設定と実行アカウントを本人が管理する。個人通知の受信書式、認可、IAM付与、実データ、トリガー、本番Rulesは未確認・未変更。手入力と別通知の重複は従来通り候補確認。変更後は生成スクリプトを実行する。
+
+## 専用受信箱方式への変更（2026-12-04）
+個人用 `gas-personal-sync` は PERSONAL_RECIPIENT、OWNER_UID、START_DATE、ENABLE_PERSONAL_SYNC の4項目のみ。旧設定は不要、共用GASと旧read-only試作は変更しない。Gmail実行アカウントと単一Toを照合し、既知のVpass送信元ドメイン・利用通知件名のパターン・既存の厳格な本文解析を組み合わせる。カード名は本文の単一値を利用し設定固定しない。ラベル不要。From/Toは真正性を保証せず、実通知の検証が必要。銀行の公式送信元からの通知は件数(bankReview)のみで本文を読まず、明細を作成しない。入金・出金・引落予定と実績の区別は実通知の書式を確認後に別途対応。公式: https://faq-mem.smbc-card.com/--69969bafe82cffc80f61ff40 および https://qa.smbc.co.jp/faq/show/5490 。初回は ENABLE_PERSONAL_SYNC=NO のまま previewPersonalImport を実行し、件数を確認する。旧カード通知IDと同じIDで作成し重複を上書きしない。カーソルのみ新方式に分離。銀行取込は未実装、共用は既存方式維持。実GAS・認可・通知は未検証。
