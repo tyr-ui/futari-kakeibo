@@ -130,7 +130,8 @@ function bankNoticeKind(headers,alias){
  if(from==='smbc_service@dn.smbc.co.jp')return s==='振込受付完了のお知らせ'?'transferReceipt':'excluded';
  if(from!=='smbc_kakunin@dn.smbc.co.jp')return 'excluded';
  if(/認証|ワンタイム|パスワード|本人確認|不正/.test(s))return 'excluded';
- return ({'振込入金のお知らせ':'incoming','口座出金通知のお知らせ':'outgoing','口座引き落としの事前お知らせ':'debitPlanned','口座引き落とし未済のお知らせ':'debitFailed'})[s]||'unknown';
+ const types={'振込入金のお知らせ':'incoming','口座出金通知のお知らせ':'outgoing','口座引き落としの事前お知らせ':'debitPlanned','口座引き落とし未済のお知らせ':'debitFailed'};
+ return Object.prototype.hasOwnProperty.call(types,s)?types[s]:'unknown';
 }
 function bankNoticeDetails(kind,body){
  if(!['incoming','outgoing','debitPlanned','debitFailed'].includes(kind)||typeof body!=='string'||body.length>20000)return null;
