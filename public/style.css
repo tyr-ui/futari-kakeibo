@@ -16,6 +16,8 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .entry-duplicate h2 {margin:0;font-size:.94rem;}
 .entry-duplicate button {flex-shrink:0;min-height:44px;padding:.4rem .6rem;}
 .entry-duplicate p {margin-bottom:0;}
+.entry-duplicate-compact{padding:.15rem 0;margin-bottom:.5rem;}
+.entry-duplicate-compact p{margin-top:.25rem;}
 .entry-core {border-bottom:1px solid var(--line);padding-bottom:.85rem;margin-bottom:.85rem;}
 .entry-core label {font-weight:600;color:var(--ink);}
 #entry input.entry-amount {font-size:1.65rem;font-weight:700;font-variant-numeric:tabular-nums;min-height:56px;}
