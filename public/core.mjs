@@ -150,6 +150,7 @@ export function mealLifeParts(receipt,entry){
  if(transactionType(entry)!=='expense'||entry.status==='excluded'||entry.amount!==receipt.receiptTotal||!validDate(entry.date)||Math.abs(Date.parse(entry.date)-Date.parse(receipt.date))>2*86400000)throw Error('既存明細の日付・支出額・状態が連携データと一致しません。');
  const parts={...entry.parts};
  if(!categories.every(([k])=>Number.isSafeInteger(parts[k])&&parts[k]>=0)||Object.values(parts).reduce((a,b)=>a+b,0)!==entry.amount)throw Error('先に既存の費目内訳を確認してください。');
+ if(receipt.foodSubtotal<parts.food)throw Error('既存の食費を減額する連携はできません。内訳を手動で確認してください。');
  const room=parts.food+parts.unknown;
  if(receipt.foodSubtotal>room)throw Error('他の費目と重なります。内訳を手動で確認してください。');
  return {...parts,food:receipt.foodSubtotal,unknown:room-receipt.foodSubtotal};
