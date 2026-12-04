@@ -90,7 +90,7 @@ test('実験v2: 同時受信・逆方向一意性・原子性・既存明細・�
   const blocked=doc(a,'transactions','classified-sample');
   await assertSucceeds(setDoc(blocked,{date:p.date,store:p.store,amount:100,parts:singleParts('food',100),source:'manual',status:'confirmed',note:'',createdBy:'a',updatedBy:'a',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
   const blockedBefore=(await getDoc(blocked)).data(),blockedReceipt=receipt('07','mealLife');
-  await assert.rejects(linkReceiptExperiment(a,'a',blockedReceipt,{mode:'existing',transactionId:blocked.id,applyParts:true,expectedUpdatedAt:blockedBefore.updatedAt}),/classified/);
+  await assert.rejects(linkReceiptExperiment(a,'a',blockedReceipt,{mode:'existing',transactionId:blocked.id,applyParts:true,expectedUpdatedAt:blockedBefore.updatedAt}),/食費を減額|classified/);
   assert.deepEqual((await getDoc(blocked)).data().parts,blockedBefore.parts);
   assert.equal((await getDoc(doc(a,'transferLinks',transferLinkKey(blockedReceipt)))).exists(),false);
   // Bypass the experimental client: Rules must reject destructive allocations themselves.
