@@ -1,6 +1,6 @@
 // Emulator-only proof of concept. Not imported by public/app.mjs.
 import {collection,doc,runTransaction,serverTimestamp} from 'firebase/firestore';
-import {emptyParts,singleParts} from '../public/core.mjs';
+import {emptyParts,singleParts,newLifeParts,mealLifeParts,categories} from '../public/core.mjs';
 import {transferLinkKey,inspectTransferLink, sameTransferV2} from './ledger-transfer-v2.mjs';
 export async function linkReceiptExperiment(db,uid,receipt,choice){
  const key=transferLinkKey(receipt);
@@ -23,7 +23,17 @@ export async function linkReceiptExperiment(db,uid,receipt,choice){
   if(lock.exists())throw Error('transaction already linked');
   const link={receipt,transactionId:candidate.id,createdBy:uid,createdAt:serverTimestamp()};
   if(choice.mode==='existing'){
-   if(!row.exists()||inspectTransferLink(receipt,{...link,id:key},{...row.data(),id:row.id})!=='linked')throw Error('existing transaction requires review');
+   if(!row.exists())throw Error('existing transaction requires review');
+   const current={...row.data(),id:row.id};
+   if(choice.expectedUpdatedAt!==undefined&&!current.updatedAt?.isEqual(choice.expectedUpdatedAt))throw Error('existing transaction changed');
+   if(inspectTransferLink(receipt,{...link,id:key},current)!=='linked'){
+    if(!choice.expectedUpdatedAt||choice.applyParts!==true||current.date!==receipt.date||current.store!==receipt.store||Object.hasOwn(current,'ownerUid')||Object.hasOwn(current,'visibility'))throw Error('existing transaction requires review');
+    const next=(receipt.source==='newLife'?newLifeParts:mealLifeParts)(receipt,current);
+    // Never decrease an already classified amount. Only use unallocated money.
+    if(categories.some(([k])=>k!=='unknown'&&next[k]<current.parts[k]))throw Error('existing classified amount requires review');
+    if(inspectTransferLink(receipt,{...link,id:key},{...current,parts:next})!=='linked')throw Error('existing transaction requires review');
+    tx.update(candidate,{parts:next,updatedBy:uid,updatedAt:serverTimestamp()});
+   }
   }else{
    if(row.exists())throw Error('transaction id collision');
    const parts=receipt.source==='newLife'?singleParts(receipt.category,receipt.receiptTotal):{...emptyParts(),food:receipt.foodSubtotal,unknown:receipt.receiptTotal-receipt.foodSubtotal};

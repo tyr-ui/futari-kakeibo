@@ -56,6 +56,27 @@ test('実験v2: 同時受信・逆方向一意性・原子性・既存明細・�
   const meal=receipt('01','mealLife');
   const food=await linkReceiptExperiment(a,'a',meal,{mode:'new'});
   assert.equal((await getDoc(doc(a,'transactions',food.transactionId))).data().parts.food,80);
+  // An explicitly confirmed allocation changes only the unclassified balance.
+  const target=doc(a,'transactions','allocation-sample');
+  await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),'transactions',target.id),{date:p.date,store:p.store,amount:100,parts:{...singleParts('unknown',100),unknown:90,daily:10},source:'mail',status:'confirmed',note:'keep allocation note',paymentMethod:'card',createdBy:'a',updatedBy:'a',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  const original=(await getDoc(target)).data(),alloc=receipt('06','mealLife');
+  await assert.rejects(linkReceiptExperiment(b,'b',alloc,{mode:'existing',transactionId:target.id}),/review/);
+  await assertSucceeds(updateDoc(target,{note:'updated note',updatedBy:'a',updatedAt:serverTimestamp()}));
+  await assert.rejects(linkReceiptExperiment(b,'b',alloc,{mode:'existing',transactionId:target.id,applyParts:true,expectedUpdatedAt:original.updatedAt}),/changed/);
+  const current=(await getDoc(target)).data();
+  const count=(await getDocs(collection(a,'transactions'))).size;
+  await linkReceiptExperiment(b,'b',alloc,{mode:'existing',transactionId:target.id,applyParts:true,expectedUpdatedAt:current.updatedAt});
+  const after=(await getDoc(target)).data();
+  assert.deepEqual(after.parts,{...current.parts,food:80,unknown:10});
+  for(const field of ['date','store','amount','source','status','note','paymentMethod','createdBy','createdAt'])assert.deepEqual(after[field],current[field]);
+  assert.equal((await getDocs(collection(a,'transactions'))).size,count);
+  assert.equal((await linkReceiptExperiment(a,'a',alloc,{mode:'new'})).transactionId,target.id);
+  const blocked=doc(a,'transactions','classified-sample');
+  await assertSucceeds(setDoc(blocked,{date:p.date,store:p.store,amount:100,parts:singleParts('food',100),source:'manual',status:'confirmed',note:'',createdBy:'a',updatedBy:'a',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  const blockedBefore=(await getDoc(blocked)).data(),blockedReceipt=receipt('07','mealLife');
+  await assert.rejects(linkReceiptExperiment(a,'a',blockedReceipt,{mode:'existing',transactionId:blocked.id,applyParts:true,expectedUpdatedAt:blockedBefore.updatedAt}),/classified/);
+  assert.deepEqual((await getDoc(blocked)).data().parts,blockedBefore.parts);
+  assert.equal((await getDoc(doc(a,'transferLinks',transferLinkKey(blockedReceipt)))).exists(),false);
   // Reject orphan links, orphan reverse locks and out-of-scope access.
   const orphan=receipt('04'),orphanKey=transferLinkKey(orphan);
   await assertFails(setDoc(doc(a,'transferLinks',orphanKey),{receipt:orphan,transactionId:existing.id,createdBy:'a',createdAt:serverTimestamp()}));
@@ -75,8 +96,8 @@ test('実験v2: 同時受信・逆方向一意性・原子性・既存明細・�
   await assertFails(deleteDoc(doc(a,'transferLocks',id)));
   await env.withSecurityRulesDisabled(async ctx=>{
    const db=ctx.firestore();
-   assert.equal((await getDocs(collection(db,'transferLinks'))).size,5);
-   assert.equal((await getDocs(collection(db,'transferLocks'))).size,5);
+   assert.equal((await getDocs(collection(db,'transferLinks'))).size,6);
+   assert.equal((await getDocs(collection(db,'transferLocks'))).size,6);
   });
  }finally{await env.cleanup()}
 });
