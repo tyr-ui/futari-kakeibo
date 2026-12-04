@@ -697,3 +697,13 @@ test('明細・固定費・予算の画面を保ち個人と共通を分離す�
  await page.locator('.fixed-inactive summary').click();await expect(page.locator('.fixed-inactive')).toContainText('架空個人固定費');
  await scope(page,'shared').click();await expect(page.getByRole('heading',{name:'共通家計の固定費',exact:true})).toBeVisible();await expect(page.getByText('架空共通固定費',{exact:true})).toBeVisible();await expect(page.getByText('架空個人固定費',{exact:true})).toHaveCount(0);
 });
+
+test('誤登録した個人の固定費だけを削除し共通の家賃と実際の明細は残す',async({page})=>{
+ await tab(page,'review').click();await page.getByRole('button',{name:'固定費を管理'}).click();
+ const add=async()=>{await page.locator('#fixedNew').click();const form=page.locator('#fixedForm');await form.locator('[name=name]').fill('家賃');await form.locator('[name=amount]').fill('100000');await form.locator('#fixedSave').click();await expect(form).toHaveCount(0)};
+ await add();await scope(page,'personal').click();await add();
+ const item=page.locator('article.item').filter({hasText:'家賃'});await item.getByRole('button',{name:'編集',exact:true}).click();
+ page.once('dialog',d=>d.dismiss());await page.locator('#fixedDelete').click();await expect(page.locator('#fixedForm')).toBeVisible();
+ let message='';page.once('dialog',d=>{message=d.message();return d.accept()});await page.locator('#fixedDelete').click();expect(message).toContain('個人家計');await expect(item).toHaveCount(0);await expect(page.locator('.fixed-inactive')).not.toContainText('家賃');
+ await scope(page,'shared').click();await expect(item).toBeVisible();await expect(item.getByRole('button',{name:/確認済を確認/})).toBeVisible();
+});
