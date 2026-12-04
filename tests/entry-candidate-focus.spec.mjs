@@ -11,6 +11,18 @@ test('入力欄を離れるだけで候補ボタンが差し替わらず、1回�
  await amount.pressSequentially('4280');
  await expect(candidate).toBeVisible();
  await expect(candidate).toContainText('クレジットカード');
+ await expect(candidate).toContainText('費目：未分類');
+ await date.fill((await date.inputValue()).slice(0,7)+'-20');
+ await field('store').fill('サミット');
+ await amount.fill('42000');
+ await expect(page.locator('#entryCandidates button').filter({hasText:'サミット'})).toContainText('費目：食費');
+ await date.fill((await date.inputValue()).slice(0,7)+'-24');
+ await field('store').fill('西友');
+ await amount.fill('4280');
+ // Preserve the original focus regression: use keyboard input so change fires on blur.
+ await amount.fill('');
+ await amount.pressSequentially('4280');
+ await expect(candidate).toBeVisible();
  await amount.evaluate(el=>el.addEventListener('change',()=>{el.dataset.committed='yes'},{once:true}));
  const first=await candidate.elementHandle();
  await candidate.focus();
