@@ -295,3 +295,38 @@ test('連携内容の一致は日付・店舗・総額・費目の一致だけ�
  assert.equal(transferValuesMatch(food,{...row,parts:{...emptyParts(),food:30000,daily:6000}}),true);
  assert.equal(transferValuesMatch(food,{...row,parts:{...emptyParts(),food:29000,unknown:7000}}),false);
 });
+
+import {parseTransferV2,transferLinkKey,sameTransferV2,inspectTransferLink} from '../experiments/ledger-transfer-v2.mjs';
+const receiptUuid='12345678-1234-4123-8123-123456789abc';
+const newV2={version:2,currency:'JPY',date:'2026-12-02',store:'架空店',receiptTotal:36000,category:'furniture',receiptId:receiptUuid};
+const mealV2={version:2,currency:'JPY',date:'2026-12-02',store:'架空店',receiptTotal:36000,foodSubtotal:30000,receiptId:receiptUuid};
+const v2Text=(p,prefix='NewLife purchase v2 ')=>p.date+'\n合計 '+p.receiptTotal+'円\n'+prefix+JSON.stringify(p);
+test('実験v2: 厳格な形式と会計UUID、v1受信の独立性',()=>{
+ const n=parseTransferV2(v2Text(newV2)),m=parseTransferV2(v2Text(mealV2,'MealLife receipt v2 '));
+ assert.deepEqual(n,{...newV2,source:'newLife'});
+ assert.deepEqual(m,{...mealV2,source:'mealLife'});
+ assert.deepEqual(parseTransferV2(v2Text(newV2).replaceAll('\n','\r\n')),n);
+ assert.equal(transferLinkKey(n),'newLife_'+receiptUuid);
+ assert.notEqual(transferLinkKey(n),transferLinkKey(m));
+ assert.throws(()=>parseTransferV2(v2Text(newV2,'NewLife purchase v1 ')));
+ assert.throws(()=>parseNewLifePurchase(v2Text(newV2)));
+ for(const p of [{...newV2,receiptId:'x'},{...newV2,receiptId:receiptUuid.toUpperCase()},{...newV2,receiptId:receiptUuid.replace('-4123-','-1123-')},{...newV2,version:1},{...newV2,source:'newLife'},{...newV2,category:'food'},{...newV2,date:'2026-02-30'},{...newV2,currency:'USD'},{...newV2,receiptTotal:0},{...newV2,store:'x\nz'}])assert.throws(()=>parseTransferV2(v2Text(p)));
+ assert.throws(()=>parseTransferV2(v2Text({...mealV2,foodSubtotal:36001},'MealLife receipt v2 ')));
+ assert.throws(()=>parseTransferV2(v2Text(newV2).replace('合計 36000円','合計 1円')));
+ assert.throws(()=>parseTransferV2(v2Text(newV2)+' '.repeat(2000)));
+});
+test('実験v2: 同額別会計・変更・欠落・除外・個人明細を区別する',()=>{
+ const n=parseTransferV2(v2Text(newV2));
+ const row={...base,id:'linked-row',date:n.date,store:n.store,amount:n.receiptTotal,parts:singleParts('furniture',n.receiptTotal)};
+ const link={id:transferLinkKey(n),receipt:n,transactionId:row.id};
+ assert.equal(inspectTransferLink(n,null,null),'unlinked');
+ assert.equal(inspectTransferLink(n,undefined,null),'review');
+ assert.equal(inspectTransferLink(n,link,row),'linked');
+ assert.equal(sameTransferV2(n,{...n,store:' 架空店 '}),true);
+ const other={...n,receiptId:'12345678-1234-4123-8123-123456789abd'};
+ assert.notEqual(transferLinkKey(n),transferLinkKey(other));
+ assert.equal(inspectTransferLink(other,link,row),'review');
+ assert.equal(inspectTransferLink({...n,receiptTotal:35000},link,row),'review');
+ for(const changed of [null,{...row,id:'another'},{...row,status:'excluded'},{...row,store:'別店舗'},{...row,date:'2026-12-01'},{...row,parts:singleParts('unknown',36000)},{...row,ownerUid:'sample'}])assert.equal(inspectTransferLink(n,link,changed),'review');
+ assert.equal(inspectTransferLink(n,{...link,receipt:{...n,extra:true}},row),'review');
+});
