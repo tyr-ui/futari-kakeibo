@@ -1,5 +1,12 @@
 
   // Test-only rules fragment. Never deploy; inserted into current rules by the emulator test.
+  // For existing rows, link creation may only allocate unknown money to the target category.
+  function preservesLinkedAllocation(old, next, p) {
+   let category=p.source=='mealLife'?'food':p.category;
+   return next.diff(old).affectedKeys().hasOnly(['parts','updatedBy','updatedAt']) &&
+    next.parts.diff(old.parts).affectedKeys().hasOnly([category,'unknown']) &&
+    next.parts[category]>=old.parts[category] && next.parts.unknown<=old.parts.unknown;
+  }
   function validReceiptLink(id, d) {
    let p=d.receipt;
    let t=getAfter(/databases/$(database)/documents/transactions/$(d.transactionId)).data;
@@ -15,6 +22,8 @@
     p.store is string && p.store.size()>0 && p.store.size()<=50 &&
     p.receiptTotal is int && p.receiptTotal>0 && p.receiptTotal<=100000000 &&
     t.date==p.date && t.store==p.store && t.amount==p.receiptTotal && kind(t)=='expense' && t.status in ['pending','confirmed'] && parts(t.parts,t.amount) &&
+    (!exists(/databases/$(database)/documents/transactions/$(d.transactionId)) ||
+      preservesLinkedAllocation(get(/databases/$(database)/documents/transactions/$(d.transactionId)).data,t,p)) &&
     ((p.source=='mealLife' && p.keys().hasOnly(['version','source','receiptId','currency','date','store','receiptTotal','foodSubtotal']) &&
       p.foodSubtotal is int && p.foodSubtotal>0 && p.foodSubtotal<=p.receiptTotal && t.parts.food==p.foodSubtotal) ||
      (p.source=='newLife' && p.keys().hasOnly(['version','source','receiptId','currency','date','store','receiptTotal','category']) &&
