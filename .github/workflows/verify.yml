@@ -30,6 +30,19 @@ jobs:
       - run: npm run test:rules
       - run: npm exec -- playwright install --with-deps chromium
       - run: npm run test:ui
+      # Only explicitly captured mocked ledger screens, never real records or traces.
+      - name: Save ledger UI review images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-ledger-ui-review
+          path: |
+            test-results/ui-review/entry-shared.png
+            test-results/ui-review/entry-personal.png
+            test-results/ui-review/entry-difference.png
+          if-no-files-found: ignore
+          retention-days: 3
+          compression-level: 0
 
   auto-hosting-gate:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_id == '1476769754'
