@@ -174,6 +174,15 @@ export function newLifeParts(receipt,entry){
  return singleParts(receipt.category,receipt.receiptTotal);
 }
 
+// Evidence of matching values, not proof of the same payment or a saved handoff.
+export function transferValuesMatch(receipt,row){
+ if(!receipt||!row||row.date!==receipt.date||normalize(row.store)!==normalize(receipt.store))return false;
+ try{
+  const next=Object.hasOwn(receipt,'category')?newLifeParts(receipt,row):mealLifeParts(receipt,row);
+  return categories.every(([k])=>next[k]===row.parts[k]);
+ }catch{return false}
+}
+
 export function ledgerYearWindow(month){
  if(typeof month!=='string'||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))throw Error('表示月は2000〜2099年で選択してください。');
  const year=Number(month.slice(0,4));
