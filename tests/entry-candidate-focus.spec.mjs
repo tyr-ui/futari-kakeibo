@@ -72,3 +72,28 @@ test('アプリ連携の一致候補を表示しても明細を自動保存し�
  await expect(candidate).toBeVisible();await expect(candidate).not.toContainText('連携内容と一致');
  await expect(page.locator('#formError')).toContainText('未保存');
 });
+
+test('献立連携では分類済み食費を勝手に未分類へ戻さない',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="add"]').click();
+ const month=(await page.locator('#entryDate').inputValue()).slice(0,7);
+ await page.locator('#entryDate').fill(month+'-20');
+ await page.locator('#entryStore').fill('サミット');
+ await page.locator('#entryAmount').fill('42000');
+ const candidate=page.locator('#entryCandidates button').filter({hasText:'サミット'});
+ await expect(candidate).toBeVisible();
+ page.once('dialog',d=>d.accept());
+ await candidate.click();
+ await expect(page.getByRole('heading',{name:'明細を確認・修正'})).toBeVisible();
+ const food=page.locator('#entry [name="p_food"]'),unknown=page.locator('#entry [name="p_unknown"]');
+ const beforeFood=await food.inputValue(),beforeUnknown=await unknown.inputValue();
+ expect(Number(beforeFood)).toBeGreaterThan(1);
+ if(!await page.locator('#receipt-tools').evaluate(el=>el.open))await page.locator('#receipt-tools summary').click();
+ const p={version:1,currency:'JPY',date:month+'-20',store:'サミット',receiptTotal:42000,foodSubtotal:Number(beforeFood)-1};
+ await page.locator('#ocr').fill(p.date+'\n合計 '+p.receiptTotal+'円\nMealLife receipt v1 '+JSON.stringify(p));
+ await page.locator('#mealLifeImport').click();
+ await expect(page.locator('#formError')).toContainText('既存の食費を減額');
+ await expect(food).toHaveValue(beforeFood);
+ await expect(unknown).toHaveValue(beforeUnknown);
+});
