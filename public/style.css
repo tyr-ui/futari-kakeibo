@@ -42,3 +42,6 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 
 /* Keep the focused editor heading visible below the sticky app header. */
 #fixedFormTitle {scroll-margin-block-start:calc(76px + env(safe-area-inset-top));}
+
+#advancedFilters>summary,.ledger-subtotal>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;flex-wrap:wrap;gap:.25rem;font-size:13px;color:var(--muted)}
+#advancedFilters>summary::before,.ledger-subtotal>summary::before{content:'▸';}#advancedFilters[open]>summary::before,.ledger-subtotal[open]>summary::before{content:'▾';}
