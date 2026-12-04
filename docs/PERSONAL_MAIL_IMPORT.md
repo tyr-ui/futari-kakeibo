@@ -17,4 +17,4 @@ OAuth: https://developers.google.com/workspace/gmail/api/auth/scopes
 - 個人メールの実アドレス、本文、ヘッダー、トークンをログ出力しない。管理者IAMによるアクセスまで秘匿するものではない。
 
 ## 今回の実装
-experiments/personal-mail-routing.mjs は架空ヘッダーによる純粋関数。単一のTo/Fromの完全一致、共通宛先除外、件名、既に解析済みのカード識別の完全一致だけでプレビュー候補を判定する。X-Original-To/Delivered-Toだけで採用しない。カード解析・実Gmail取得・送信者真正性・DB書込・自動同期は未実装。本番public/GASには含めない。実メールで条件を確認できなければ自動取込しない。
+experiments/personal-mail-routing.mjs は架空ヘッダーによる純粋関数。単一のTo/Fromの完全一致、共通宛先除外、件名、既に解析済みのカード識別の完全一致だけでプレビュー候補を判定する。X-Original-To/Delivered-Toだけで採用しない。件名は設定した文字列との完全一致に限定する。既存GASの通知解析器を渡すプレビュー試験では、単一のカード識別と買物区分を照合し、認証・取消等の文字列や複数金額を拒否する。候補は日付・店舗・金額だけで、原文・ヘッダーを含めない。現行の共通GASの挙動は変更しない。実Gmail取得・送信者真正性・DB書込・自動同期は未実装。本番public/GASには含めない。実メールで条件を確認できなければ自動取込しない。

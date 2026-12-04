@@ -412,7 +412,7 @@ test('同じ店舗の固定費が複数あっても照合順は変えず、取�
  assert.equal(reads,5);
 });
 
-import {classifyPersonalMail} from '../experiments/personal-mail-routing.mjs';
+import {classifyPersonalMail,previewPersonalNotice} from '../experiments/personal-mail-routing.mjs';
 test('仮メール宛先の完全一致と送信者・件名・カード識別が揃うときだけ個人プレビュー',()=>{
  const config={personalAlias:'private@example.invalid',sharedAliases:['shared@example.invalid'],allowedSenders:['notice@card.example.invalid'],subjectText:'利用通知',expectedCard:'架空カード個人'};
  const header=(to='private@example.invalid',from='notice@card.example.invalid',subject='利用通知')=>[{name:'To',value:to},{name:'From',value:from},{name:'Subject',value:subject}];
@@ -429,4 +429,24 @@ test('仮メール宛先の完全一致と送信者・件名・カード識別�
  assert.equal(check(header().concat({name:'to',value:'shared@example.invalid'})),'unverified');
  assert.equal(check(header('receiver@gmail.example.invalid').concat({name:'X-Original-To',value:config.personalAlias})),'recipient-mismatch');
  assert.equal(check(header('receiver@gmail.example.invalid').concat({name:'Delivered-To',value:config.personalAlias})),'recipient-mismatch');
+});
+
+test('個人通知プレビューは既存金額解析を再利用し、宛先・カード・件名不一致を拒否する',()=>{
+ const config={personalAlias:'private@example.invalid',sharedAliases:['shared@example.invalid'],allowedSenders:['notice@card.example.invalid'],subjectText:'利用通知',expectedCard:'Olive'};
+ const headers=[{name:'To',value:config.personalAlias},{name:'From',value:config.allowedSenders[0]},{name:'Subject',value:config.subjectText}];
+ let calls=0;
+ const check=(body=notice,h=headers)=>previewPersonalNotice(h,body,config,(text,card)=>{calls++;return parse(text,card)});
+ const candidate=check();
+ assert.deepEqual(candidate,{status:'personal-preview',candidate:{date:'2026-11-24',store:'西友',amount:4200}});
+ assert.equal(calls,1);
+ assert.equal(check(notice.replace('Olive','Olive共通')).status,'card-mismatch');
+ assert.equal(check(notice+'\nカード名：Olive').status,'card-mismatch');
+ assert.equal(check(notice,headers.map(h=>h.name==='Subject'?{...h,value:'利用通知 本人確認'}:h)).status,'subject-mismatch');
+ assert.equal(check(notice,headers.map(h=>h.name==='To'?{...h,value:config.sharedAliases[0]}:h)).status,'shared-excluded');
+ assert.equal(check(notice+'\n認証コード：123456').status,'unsupported-notice');
+ assert.equal(check(notice+'\n取引区分：取消').status,'unsupported-notice');
+ assert.equal(check(notice.replace('◇利用取引：買物\n','')).status,'unsupported-notice');
+ assert.equal(calls,1);
+ assert.equal(check(notice+'\n利用金額：100円').status,'unsupported-notice');
+ assert.equal(calls,2);
 });
