@@ -32,3 +32,27 @@ test('銀行候補は集計外で、既存明細との照合と明示確認後�
  page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:'共通家計',exact:true}).click();
  await expect(panel.locator('#bankStore')).toHaveValue('入力中');
 });
+
+test('銀行支出は確定時に費目を指定でき、振替や精算には費目を計上しない',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="review"]').click();
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await panel.getByRole('button',{name:'銀行通知を読み込む'}).click();
+ await panel.getByRole('button',{name:/口座出金/}).click();
+ const category=panel.locator('#bankCategory');
+ await expect(category).toBeHidden();
+ await panel.locator('#bankKind').selectOption('expense');
+ await expect(category).toBeVisible();await category.selectOption('utilities');
+ await panel.locator('#bankKind').selectOption('settlement');
+ await expect(category).toBeHidden();await expect(category).toBeDisabled();
+ await panel.locator('#bankKind').selectOption('expense');
+ await expect(category).toHaveValue('utilities');
+ await panel.locator('#bankStore').fill('架空光熱費');
+ await panel.locator('[name="confirmed"]').check();
+ page.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'取引に登録'}).click();
+ await expect(panel.getByText(/取引に登録しました/)).toBeVisible();
+ await page.locator('#nav [data-tab="list"]').click();
+ const entry=page.getByRole('button',{name:/架空光熱費/});await expect(entry).toContainText('光熱費');
+ await entry.click();await expect(page.locator('#entry [name="p_utilities"]')).toHaveValue('4280');
+});

@@ -1,5 +1,5 @@
 // Independent review queue: a bank notice never belongs to ledger totals.
-import {emptyParts,singleParts,validate} from './core.mjs';
+import {categories,emptyParts,singleParts,validate} from './core.mjs';
 const kinds=['incoming','outgoing','debitPlanned','debitFailed','transferReceipt'];
 const dates=s=>typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
 export function validateBankCandidate(row){
@@ -18,7 +18,9 @@ export function bankCandidateDraft(row,decision,scope,uid){
  if(row.scope!==scope||(scope==='personal'&&row.ownerUid!==uid)||row.review!=='unreviewed')throw Error('未確認の候補を開き直してください。');
  const allowed=row.kind==='incoming'?['income','transfer','contribution']:row.kind==='outgoing'?['expense','transfer','contribution','settlement']:[];
  if(!decision||decision.confirmedActual!==true||!allowed.includes(decision.kind))throw Error('銀行の確定明細と取引区分を確認してください。');
- const draft={date:row.date,store:String(decision.store??'').trim(),amount:row.amount,kind:decision.kind,paymentMethod:decision.paymentMethod??'bank',parts:decision.kind==='expense'?singleParts('unknown',row.amount):emptyParts(),source:'manual',status:'confirmed',note:'銀行通知を確定明細と照合',...(scope==='personal'?{ownerUid:uid,visibility:'private'}:{})};
+ const category=decision.category??'unknown';
+ if(decision.kind==='expense'&&!categories.some(([key])=>key===category))throw Error('費目を確認してください。');
+ const draft={date:row.date,store:String(decision.store??'').trim(),amount:row.amount,kind:decision.kind,paymentMethod:decision.paymentMethod??'bank',parts:decision.kind==='expense'?singleParts(category,row.amount):emptyParts(),source:'manual',status:'confirmed',note:'銀行通知を確定明細と照合',...(scope==='personal'?{ownerUid:uid,visibility:'private'}:{})};
  validate(draft);
  return {id:row.id,draft};
 }
