@@ -204,7 +204,7 @@ test('表示月の明細を金額・メモ・支払い方法で検索できる',
  if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await page.locator('#filter').selectOption('food');
  await expect(page.locator('#results')).toContainText('食費内訳：1,357円');
- const clear=page.getByRole('button',{name:'絞り込みを解除'});
+ const clear=page.locator('#clearFilters');
  await expect(clear).toBeEnabled();
  await search.fill('存在しない明細');
  await expect(entries).toHaveCount(0);
@@ -212,12 +212,14 @@ test('表示月の明細を金額・メモ・支払い方法で検索できる',
  await expect(search).toHaveValue('');
  await expect(page.locator('#filter')).toHaveValue('');
  await expect(clear).toBeDisabled();
+ await expect(clear).toBeHidden();
  await expect(entries.filter({hasText:'架空検索店舗'})).toHaveCount(1);
  if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await page.locator('#filter').selectOption('food');
  await expect(clear).toBeEnabled();
  await clear.click();
  await expect(clear).toBeDisabled();
+ await expect(clear).toBeHidden();
 });
 
 test('認識候補で入力済みの日付と金額を置換する前に確認する',async({page})=>{
