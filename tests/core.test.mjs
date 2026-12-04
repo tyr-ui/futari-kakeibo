@@ -476,3 +476,13 @@ test('個人専用Gmailプレビューは共通解析器を再利用し、DB権�
  assert.throws(()=>sandbox.previewPersonalImport(),/必須プロパティ/);
  assert.equal(calls.length,5);
 });
+
+import {buildPersonalNoticeDraft} from '../scripts/build-personal-mail-preview.mjs';
+import {personalNoticeDraft} from '../public/personal-notice-draft.mjs';
+test('個人通知の入力補助は共通解析器から生成し、買物通知だけを候補にする',()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+ assert.equal(read('../public/personal-notice-draft.mjs'),buildPersonalNoticeDraft(read('../gas/Code.gs')));
+ const notice='利用カード：個人カード\n利用取引：買物\n利用日：2026/12/04\n利用店名：架空店舗\n利用金額：1,234円';
+ assert.deepEqual(personalNoticeDraft(notice),{date:'2026-12-04',store:'架空店舗',amount:1234});
+ for(const bad of [notice+'\n認証コード：123456',notice+'\n利用金額：999円',notice.replace('買物','取消'),notice.replace('2026/12/04','2026/02/30')])assert.throws(()=>personalNoticeDraft(bad));
+});
