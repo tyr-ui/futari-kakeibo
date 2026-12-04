@@ -39,3 +39,6 @@ experiments/personal-mail-routing.mjs は架空ヘッダーによる純粋関数
 
 ## 専用受信箱方式への変更（2026-12-04）
 個人用 `gas-personal-sync` は PERSONAL_RECIPIENT、OWNER_UID、START_DATE、ENABLE_PERSONAL_SYNC の4項目のみ。旧設定は不要、共用GASと旧read-only試作は変更しない。Gmail実行アカウントと単一Toを照合し、既知のVpass送信元ドメイン・利用通知件名のパターン・既存の厳格な本文解析を組み合わせる。カード名は本文の単一値を利用し設定固定しない。ラベル不要。From/Toは真正性を保証せず、実通知の検証が必要。銀行の公式送信元からの通知は件数(bankReview)のみで本文を読まず、明細を作成しない。入金・出金・引落予定と実績の区別は実通知の書式を確認後に別途対応。公式: https://faq-mem.smbc-card.com/--69969bafe82cffc80f61ff40 および https://qa.smbc.co.jp/faq/show/5490 。初回は ENABLE_PERSONAL_SYNC=NO のまま previewPersonalImport を実行し、件数を確認する。旧カード通知IDと同じIDで作成し重複を上書きしない。カーソルのみ新方式に分離。銀行取込は未実装、共用は既存方式維持。実GAS・認可・通知は未検証。
+
+## 共用専用受信箱（追加方式）
+既存の共用GASは SHARED_RECIPIENT が未設定なら従来方式のまま。専用方式は SHARED_RECIPIENT と START_DATE を使用し、実行アカウントと単一Toを照合する。既存の LAST_SUCCESS_MS と mail_ ID は維持。切替前に既存設定を控え、previewImport で件数を確認する。銀行通知は件数のみ、明細登録なし。実メール・GAS認可は未検証。既存トリガーが稼働中の場合は本人が停止してから切り替えること。
