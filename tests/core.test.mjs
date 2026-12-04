@@ -284,3 +284,14 @@ test('家計別JSONは除外明細、返金、固定費、予算と本人の共�
  assert.throws(()=>parseLedgerBackup('broken'));
  assert.throws(()=>parseLedgerBackup(JSON.stringify({...shared,transactions:[{...shared.transactions[0],parts:singleParts('food',1)}]})));
 });
+
+import {transferValuesMatch} from '../public/core.mjs';
+test('連携内容の一致は日付・店舗・総額・費目の一致だけを示す',()=>{
+ const receipt={date:'2026-12-02',store:'架空店',receiptTotal:36000,category:'furniture'};
+ const row={...base,date:receipt.date,store:receipt.store,amount:36000,parts:singleParts('furniture',36000)};
+ assert.equal(transferValuesMatch(receipt,row),true);
+ for(const change of [{date:'2026-12-01'},{store:'別店舗'},{amount:35999},{parts:singleParts('unknown',36000)},{status:'excluded'},{kind:'refund'}])assert.equal(transferValuesMatch(receipt,{...row,...change}),false);
+ const food={date:receipt.date,store:receipt.store,receiptTotal:36000,foodSubtotal:30000};
+ assert.equal(transferValuesMatch(food,{...row,parts:{...emptyParts(),food:30000,daily:6000}}),true);
+ assert.equal(transferValuesMatch(food,{...row,parts:{...emptyParts(),food:29000,unknown:7000}}),false);
+});
