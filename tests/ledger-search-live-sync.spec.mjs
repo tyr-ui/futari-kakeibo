@@ -1,0 +1,57 @@
+import {expect,test} from '@playwright/test';
+
+async function mockFirebase(page){
+ const scripts={
+  'firebase-app.js':'export const initializeApp=()=>({});',
+  'firebase-auth.js':"const auth={currentUser:{uid:'sample-a'}};export const getAuth=()=>auth;export const setPersistence=async()=>{};export const browserSessionPersistence={};export const getRedirectResult=async()=>null;export const onAuthStateChanged=(a,cb)=>queueMicrotask(()=>cb(a.currentUser));",
+  'firebase-firestore.js':`
+   export const initializeFirestore=()=>({});
+   export const memoryLocalCache=()=>({});
+   export const doc=(db,...path)=>({path:path.join('/')});
+   export const collection=doc;
+   export const where=(...args)=>args;
+   export const orderBy=(...args)=>args;
+   export const query=(ref,...args)=>({...ref,args});
+   const snap=(data,docs=[])=>({metadata:{fromCache:false},exists:()=>data!==undefined,data:()=>data,docs});
+   export const getDocFromServer=async()=>snap({enabled:true});
+   const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7)+'-15';
+   window.ledgerTestSnapshots=new Map();
+   export const onSnapshot=(ref,opts,next,error)=>{
+    if(ref.path==='transactions'||ref.path==='personalTransactions'){
+     const emit=stores=>next(snap(undefined,stores.map((store,i)=>({id:String(i),data:()=>({ownerUid:'sample-a',store,date,amount:900,parts:{food:900},status:'confirmed',kind:'expense',source:'manual',note:''})}))));
+     window.ledgerTestSnapshots.set(ref.path,emit);
+     queueMicrotask(()=>emit(['架空スーパー本店','架空の文房具店']));
+    }else queueMicrotask(()=>next(snap(ref.path.startsWith('members/')?{enabled:true}:undefined)));
+    return ()=>window.ledgerTestSnapshots.delete(ref.path);
+   };
+  `
+ };
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin==='http://127.0.0.1:4178'){
+   if(url.pathname==='/__/firebase/init.json')return route.fulfill({json:{projectId:'demo-test'}});
+   return route.continue();
+  }
+  const script=scripts[url.pathname.split('/').at(-1)];
+  return url.hostname==='www.gstatic.com'&&script?route.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:script}):route.abort();
+ });
+}
+
+for(const source of ['transactions','personalTransactions'])test(source+'の同期中も明細検索の入力・カーソルを保持する',async({page})=>{
+ await mockFirebase(page);
+ await page.goto('/');
+ if(source==='personalTransactions')await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="list"]').click();
+ const search=page.locator('#search'),entries=page.locator('#results [data-edit]');
+ await search.fill('スーパー');
+ await search.evaluate(el=>el.setSelectionRange(1,3));
+ await expect(entries).toHaveCount(1);
+ await expect(entries).toContainText('架空スーパー本店');
+ const input=await search.elementHandle();
+ await page.evaluate(key=>window.ledgerTestSnapshots.get(key)(['架空スーパー支店','架空の文房具店']),source);
+ await expect(entries).toHaveCount(1);
+ await expect(entries).toContainText('架空スーパー支店');
+ expect(await input.evaluate(el=>el.isConnected)).toBe(true);
+ await expect(search).toBeFocused();
+ expect(await search.evaluate(el=>[el.selectionStart,el.selectionEnd])).toEqual([1,3]);
+});
