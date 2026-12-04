@@ -67,9 +67,26 @@ for(const source of ['transactions','personalTransactions'])test(source+'の同�
   await expect(entries).toHaveCount(0);
   await page.locator('#advancedFilters summary').click();
   await expect(page.locator('#activeFilterSummary')).toContainText('未確定');
+  // A snapshot must not reopen an intentionally collapsed active filter.
+  const disclosure=await page.locator('#advancedFilters').elementHandle();
+  await page.evaluate(key=>window.ledgerTestSnapshots.get(key)(['架空スーパー仮店舗','架空の文房具店']),source);
+  await expect(entries).toHaveCount(0);
+  await expect(page.locator('#advancedFilters')).not.toHaveAttribute('open','');
+  expect(await disclosure.evaluate(el=>el.isConnected)).toBe(true);
   await page.locator('#clearFilters').click();
   await expect(entries).toHaveCount(2);
+  await expect(entries.filter({hasText:'架空スーパー仮店舗'})).toHaveCount(1);
   await expect(page.locator('#activeFilterSummary')).toHaveText('');
+  await page.locator('#advancedFilters summary').click();
+  await page.locator('#statusFilter').focus();
+  await page.locator('.ledger-subtotal summary').click();
+  await page.locator('#statusFilter').focus();
+  await page.evaluate(key=>window.ledgerTestSnapshots.get(key)(['架空スーパー本店','架空の文房具店']),source);
+  await expect(entries.filter({hasText:'架空スーパー本店'})).toHaveCount(1);
+  await expect(page.locator('#advancedFilters')).toHaveAttribute('open','');
+  await expect(page.locator('#statusFilter')).toBeFocused();
+  await expect(page.locator('.ledger-subtotal')).toHaveAttribute('open','');
+  await page.locator('#advancedFilters summary').click();
  }
  await search.fill('スーパー');
  await search.evaluate(el=>el.setSelectionRange(1,3));
