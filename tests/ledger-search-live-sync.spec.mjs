@@ -99,3 +99,35 @@ test('個人家計の登録画面は共通カード通知を待つ案内を出�
  await page.getByRole('button',{name:'既存明細を探す',exact:true}).click();
  await expect(page.locator('#search')).toBeVisible();
 });
+
+
+test('費目の詳細を閉じたままでも合計変更後の差額が分かり、修正すれば消える',async({page})=>{
+ await mockFirebase(page);
+ await page.goto('/');
+ await page.locator('#nav [data-tab="add"]').click();
+ const amount=page.locator('#entryAmount'),split=page.locator('#splitDetails'),notice=page.locator('#collapsedDifference');
+ await expect(notice).toBeHidden();
+ await amount.fill('1000');
+ await expect(notice).toContainText('内訳の差額');
+ await expect(notice).toBeVisible();
+ await page.locator('[data-quick-category="food"]').click();
+ await expect(notice).toBeHidden();
+ await split.locator('summary').click();
+ await page.locator('#p_food').fill('600');
+ await page.locator('#p_daily').fill('400');
+ await expect(notice).toBeHidden();
+ await split.locator('summary').click();
+ await amount.fill('1100');
+ await expect(notice).toBeVisible();
+ await expect(notice).toContainText(/100/);
+ await split.locator('summary').click();
+ await expect(notice).toBeHidden();
+ await expect(page.locator('#difference')).toContainText(/100/);
+ await page.locator('#p_daily').fill('500');
+ await split.locator('summary').click();
+ await expect(notice).toBeHidden();
+ await amount.fill('1200');
+ await expect(notice).toBeVisible();
+ await page.locator('#entryKind').selectOption('income');
+ await expect(notice).toBeHidden();
+});
