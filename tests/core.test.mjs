@@ -268,3 +268,19 @@ test('後着メールと手入力の候補は取得済み明細から識別し�
  const manual2={...manual,id:'manual2'};
  assert.equal(hasMailManualCandidate(manual,candidateIndex([manual,manual2])(manual)),false);
 });
+
+import {createLedgerBackup,parseLedgerBackup} from '../public/ledger-backup.mjs';
+test('家計別JSONは除外明細、返金、固定費、予算と本人の共有設定を保持し、相手の明細を拒否する',()=>{
+ const budget={amount:100000,housingSupport:50000};const fixed=[{id:'p',name:'家賃',amount:100000,day:31,category:'housing',active:false}];
+ const refund={...base,id:'refund',amount:-200,parts:singleParts('food',-200),status:'excluded'};
+ const shared=parseLedgerBackup(createLedgerBackup('shared',[base,refund],fixed,budget,'a'));
+ assert.equal(shared.transactions[1].kind,'refund');assert.equal(shared.transactions[1].status,'excluded');assert.deepEqual(shared.fixedCosts,fixed);assert.deepEqual(shared.budget,budget);
+ const own={...base,source:'manual',ownerUid:'a',visibility:'private'};
+ const personal=parseLedgerBackup(createLedgerBackup('personal',[own],[],budget,'a'));
+ assert.equal(personal.transactions[0].visibility,'private');assert.equal(Object.hasOwn(personal.transactions[0],'ownerUid'),false);
+ assert.throws(()=>createLedgerBackup('personal',[{...own,ownerUid:'b'}],[],budget,'a'));
+ assert.throws(()=>createLedgerBackup('shared',[own],[],budget,'a'));
+ assert.throws(()=>parseLedgerBackup(JSON.stringify({...shared,transactions:[shared.transactions[0],shared.transactions[0]]})));
+ assert.throws(()=>parseLedgerBackup('broken'));
+ assert.throws(()=>parseLedgerBackup(JSON.stringify({...shared,transactions:[{...shared.transactions[0],parts:singleParts('food',1)}]})));
+});

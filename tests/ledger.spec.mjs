@@ -634,3 +634,19 @@ test('既存明細の金額修正で重複候補が生じた場合は確認し�
  await page.locator('#save').click();
  await expect(page.locator('#results')).toContainText('4,280円');
 });
+
+test('家計のJSONを保存し、別内容のファイルを確認しても明細は変更されない',async({page})=>{
+ await tab(page,'review').click();
+ page.once('dialog',d=>d.accept());
+ const download=page.waitForEvent('download');
+ await page.getByRole('button',{name:'この家計のJSONを保存'}).click();
+ const saved=JSON.parse(await (await import('node:fs/promises')).readFile(await (await download).path(),'utf8'));
+ expect(saved.scope).toBe('shared');expect(saved.transactions.length).toBe(6);
+ const file=page.getByLabel('保存したJSONの形式を確認');
+ await file.setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('broken')});
+ await expect(page.locator('#backupLedgerStatus')).toContainText('JSONの書式');
+ await file.setInputFiles({name:'check.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...saved,transactions:[]}))});
+ await expect(page.locator('#backupLedgerStatus')).toContainText('明細 0件');
+ page.once('dialog',d=>d.accept());const again=page.waitForEvent('download');await page.getByRole('button',{name:'この家計のJSONを保存'}).click();
+ expect(JSON.parse(await (await import('node:fs/promises')).readFile(await (await again).path(),'utf8'))).toEqual(saved);
+});
