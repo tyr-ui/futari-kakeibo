@@ -55,3 +55,47 @@ for(const source of ['transactions','personalTransactions'])test(source+'の同�
  await expect(search).toBeFocused();
  expect(await search.evaluate(el=>[el.selectionStart,el.selectionEnd])).toEqual([1,3]);
 });
+
+
+for(const source of ['transactions','personalTransactions'])test(source+'の同期中も編集中の明細を保持し、明示破棄後に最新明細を開ける',async({page})=>{
+ await mockFirebase(page);
+ await page.goto('/');
+ if(source==='personalTransactions')await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="list"]').click();
+ const entries=page.locator('#results [data-edit]');
+ await entries.filter({hasText:'架空スーパー本店'}).click();
+ const store=page.locator('#entryStore'),note=page.locator('#entryNote');
+ await expect(store).toHaveValue('架空スーパー本店');
+ await note.fill('未保存の架空メモ');
+ const form=await page.locator('#entry').elementHandle();
+ await page.evaluate(key=>window.ledgerTestSnapshots.get(key)(['架空スーパー支店','架空の文房具店']),source);
+ await expect(store).toHaveValue('架空スーパー本店');
+ await expect(note).toHaveValue('未保存の架空メモ');
+ expect(await form.evaluate(el=>el.isConnected)).toBe(true);
+ page.once('dialog',dialog=>dialog.dismiss());
+ await page.locator('#nav [data-tab="list"]').click();
+ await expect(note).toHaveValue('未保存の架空メモ');
+ page.once('dialog',dialog=>dialog.accept());
+ await page.locator('#nav [data-tab="list"]').click();
+ await expect(entries.filter({hasText:'架空スーパー支店'})).toHaveCount(1);
+ await entries.filter({hasText:'架空スーパー支店'}).click();
+ await expect(store).toHaveValue('架空スーパー支店');
+ await expect(note).toHaveValue('');
+});
+
+
+test('個人家計の登録画面は共通カード通知を待つ案内を出さず、金額入力を優先する',async({page})=>{
+ await mockFirebase(page);
+ await page.goto('/');
+ await page.locator('#nav [data-tab="add"]').click();
+ await expect(page.getByText('カード利用のレシート',{exact:true})).toBeVisible();
+ await expect(page.getByText('カード通知の明細を優先し、未着の場合は待つか確定明細で欠落を確認してください。',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="add"]').click();
+ await expect(page.getByText('個人の取引を登録します。',{exact:true})).toBeVisible();
+ await expect(page.getByText('カード利用のレシート',{exact:true})).toHaveCount(0);
+ await expect(page.locator('#entryAmount')).toBeInViewport({ratio:1});
+ await expect(page.locator('#entryVisibility')).toHaveValue('private');
+ await page.getByRole('button',{name:'既存明細を探す',exact:true}).click();
+ await expect(page.locator('#search')).toBeVisible();
+});
