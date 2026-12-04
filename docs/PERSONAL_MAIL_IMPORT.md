@@ -18,3 +18,15 @@ OAuth: https://developers.google.com/workspace/gmail/api/auth/scopes
 
 ## 今回の実装
 experiments/personal-mail-routing.mjs は架空ヘッダーによる純粋関数。単一のTo/Fromの完全一致、共通宛先除外、件名、既に解析済みのカード識別の完全一致だけでプレビュー候補を判定する。X-Original-To/Delivered-Toだけで採用しない。件名は設定した文字列との完全一致に限定する。既存GASの通知解析器を渡すプレビュー試験では、単一のカード識別と買物区分を照合し、認証・取消等の文字列や複数金額を拒否する。候補は日付・店舗・金額だけで、原文・ヘッダーを含めない。現行の共通GASの挙動は変更しない。実Gmail取得・送信者真正性・DB書込・自動同期は未実装。本番public/GASには含めない。実メールで条件を確認できなければ自動取込しない。
+
+## 専用Gmailで直接受信する場合（2026-12-04）
+利用者が個人専用Gmailを通知先に指定済み。仮アドレスの転送判定は必須ではない。実通知の到着・書式は未確認。専用受信箱は本人管理とし、既存ログイン・共通GASを変更しない。
+
+試験用 `gas-personal/Code.gs` は、共通GASの金額解析と個人識別関数から生成する読み取り専用コード。共通用GASを置き換えない。Firestore、外部HTTP、トリガーの権限なし。セットアップは本人が実通知を確認してから行う。
+1. 専用Gmailで利用通知のみに `personal-card` ラベルを付ける。OTP・本人確認等には付けない。
+2. 専用Gmailで新規Apps Scriptを作り、gas-personal/Code.gs と gas-personal/appsscript.json を使用。Gmail Advanced Serviceを確認し、既存共通用スクリプトとは分離する。
+3. スクリプトプロパティに PERSONAL_RECIPIENT（専用Gmail宛先）、SHARED_RECIPIENTS（共通宛先のカンマ区切り）、ALLOWED_SENDERS（実際の送信元）、SUBJECT_TEXT（実際の件名と完全一致）、CARD_TEXT（本文のカード識別と完全一致）を本人が設定。実値はGitHub・チャットに貼らない。
+4. previewPersonalImport のみ手動実行。OAuthのGmail読み取り専用権限を確認する。この権限はラベル内だけに限定されない。直近30日・最大30件を調べ、件数だけをログ出力する。truncated=trueなら全件確認ではない。宛先不一致は本文を取得しない。正常候補があっても実明細との照合は別途必要。
+5. 既存の共通連携には影響させない。自動同期、個人明細の保存、実メールでの検証、GAS認可は未実施。今後の本番連携はFirebaseの本人権限による保存経路を検証してから。Gmail読み取りの撤回はGoogleアカウントの連携管理から行う。
+
+共通解析器や個人識別を変更した際は `node scripts/build-personal-mail-preview.mjs` を実行し生成結果を更新する。CIで生成物一致と架空メールでの動作を確認する。
