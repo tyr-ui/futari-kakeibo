@@ -34,7 +34,15 @@
    allow create: if member() && validReceiptLink(id,request.resource.data) &&
     !exists(/databases/$(database)/documents/transferLocks/$(request.resource.data.transactionId)) &&
     getAfter(/databases/$(database)/documents/transferLocks/$(request.resource.data.transactionId)).data.linkId==id;
-   allow list, update, delete: if false;
+   // A hold is irreversible in this prototype. It preserves both identity reservations.
+   allow update: if member() && !resource.data.keys().hasAny(['reviewHold']) &&
+    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reviewHold']) &&
+    request.resource.data.reviewHold is map &&
+    request.resource.data.reviewHold.keys().hasAll(['reason','by','at']) &&
+    request.resource.data.reviewHold.keys().hasOnly(['reason','by','at']) &&
+    request.resource.data.reviewHold.reason in ['wrong-receipt','wrong-transaction','changed-receipt','other'] &&
+    request.resource.data.reviewHold.by==request.auth.uid && request.resource.data.reviewHold.at==request.time;
+   allow list, delete: if false;
   }
   match /transferLocks/{transactionId} {
    allow get: if member();
