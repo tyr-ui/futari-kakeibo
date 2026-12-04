@@ -64,3 +64,57 @@ function sharedNoticeDraft(body){
  if(!p)throw Error('日付・店舗・利用金額を一意に確認できません。');
  return {date:p.date,store:p.store,amount:p.amount};
 }
+
+// Bank notices are classified for review, never converted to ledger rows here.
+function bankNoticeKind(headers,alias){
+ if(!Array.isArray(headers)||!alias||mailbox(singleHeader(headers,'to'))!==alias)return null;
+ const from=mailbox(singleHeader(headers,'from')),raw=singleHeader(headers,'subject');
+ if(typeof raw!=='string'||/[\r\n]/.test(raw))return null;
+ const s=raw.normalize('NFKC').trim().replace(/^[【〖\[]三井住友銀行[】〗\]]\s*/,'');
+ if(from==='smbc_service@dn.smbc.co.jp'&&s==='振込受付完了のお知らせ')return 'receipt';
+ if(from!=='smbc_kakunin@dn.smbc.co.jp')return null;
+ return {'振込入金のお知らせ':'deposit','口座出金通知のお知らせ':'withdrawal','口座引き落としの事前お知らせ':'scheduled','口座引き落とし未済のお知らせ':'failed'}[s]||null;
+}
+function bankNoticeDraft(kind,body){
+ if(!['deposit','withdrawal','scheduled','failed','receipt'].includes(kind)||typeof body!=='string'||body.length>20000)return null;
+ if(/本人確認|認証コード|ワンタイムパスワード|取引取消/.test(body))return null;
+ // A scheduled debit, failed debit, or transfer acceptance is not a booked transaction.
+ if(!['deposit','withdrawal'].includes(kind))return {kind};
+ const lines=body.normalize('NFKC').split(/\r?\n/).map(s=>s.trim());
+ const one=re=>{const v=lines.map(s=>s.match(re)).filter(Boolean);return v.length===1?v[0][1].trim():null};
+ const date=one(kind==='deposit'?/^入金日\s*:\s*(.+)$/:/^出金日\s*:\s*(.+)$/);
+ const amount=one(kind==='deposit'?/^金額\s*:\s*(.+)$/:/^出金額\s*:\s*(.+)$/);
+ const m=date?.match(/^(20\d{2})年(\d{1,2})月(\d{1,2})日$/),a=amount?.match(/^(\d{1,3}(?:,\d{3})+|\d+)\s*円$/);
+ if(!m||!a)return null;
+ const day=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'),dt=new Date(day+'T00:00:00Z'),n=Number(a[1].replace(/,/g,''));
+ if(isNaN(dt)||dt.toISOString().slice(0,10)!==day||!Number.isSafeInteger(n)||n<1||n>100000000)return null;
+ // Keep only fields required to review a transaction; never return names or account details.
+ return {kind,date:day,amount:n};
+}
+function bankPreview(c,alias){
+ if(!alias||mailbox(Gmail.Users.getProfile('me').emailAddress)!==alias)throw Error('専用Gmailの設定を確認してください。');
+ const start=Date.parse(c.start+'T00:00:00+09:00');
+ if(!Number.isFinite(start)||start>Date.now())throw Error('開始日を確認してください。');
+ const ids=[];let token,truncated=false;
+ do{
+  const page=Gmail.Users.Messages.list('me',{q:'after:'+Math.floor(start/1000)+' {from:smbc_kakunin@dn.smbc.co.jp from:smbc_service@dn.smbc.co.jp}',maxResults:100,pageToken:token});
+  for(const m of page.messages||[]){if(ids.length>=100){truncated=true;break}ids.push(m.id)}
+  token=page.nextPageToken;if(ids.length>=100&&token)truncated=true;
+ }while(token&&!truncated);
+ const counts={checked:ids.length,deposit:0,withdrawal:0,scheduled:0,failed:0,receipt:0,missingDetails:0,excluded:0,truncated};
+ for(const id of ids){
+  const meta=Gmail.Users.Messages.get('me',id,{format:'metadata',metadataHeaders:['To','From','Subject']});
+  const kind=bankNoticeKind(meta.payload?.headers,alias);
+  if(!kind){counts.excluded++;continue}
+  if(!['deposit','withdrawal'].includes(kind)){counts[kind]++;continue}
+  const full=Gmail.Users.Messages.get('me',id,{format:'full'});
+  if(bankNoticeKind(full.payload?.headers,alias)!==kind){counts.excluded++;continue}
+  const draft=bankNoticeDraft(kind,plain(full.payload));
+  if(!draft){counts.missingDetails++;continue}
+  if(draft.date<c.start){counts.excluded++;continue}
+  counts[kind]++;
+ }
+ console.log(JSON.stringify(counts));return counts;
+}
+
+function previewBankNotices(){const c=config();return bankPreview(c,c.sharedAlias)}

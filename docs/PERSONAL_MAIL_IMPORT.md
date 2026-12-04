@@ -42,3 +42,6 @@ experiments/personal-mail-routing.mjs は架空ヘッダーによる純粋関数
 
 ## 共用専用受信箱（追加方式）
 既存の共用GASは SHARED_RECIPIENT が未設定なら従来方式のまま。専用方式は SHARED_RECIPIENT と START_DATE を使用し、実行アカウントと単一Toを照合する。既存の LAST_SUCCESS_MS と mail_ ID は維持。切替前に既存設定を控え、previewImport で件数を確認する。銀行通知は件数のみ、明細登録なし。実メール・GAS認可は未検証。既存トリガーが稼働中の場合は本人が停止してから切り替えること。
+
+## 銀行通知の読み取り試験（2026-12-05）
+個人・共用専用GASに共通の previewBankNotices を追加。公式メールサンプル（[入金](https://www.smbc.co.jp/kojin/mailannai/mailinfo/sample_1.html)、[詳細なし](https://www.smbc.co.jp/kojin/mailannai/mailinfo/sample_2.html)、[引落予定・未済](https://www.smbc.co.jp/kojin/mailannai/mailinfo/sample_3.html)、[出金](https://www.smbc.co.jp/kojin/mailannai/mailinfo/sample_5.html)、[受付](https://www.smbc.co.jp/kojin/direct/securi/mail_sample.html)）に基づく。専用受信箱・単一To・公式送信元・件名を照合し、入出金のみ本文を読み、日付と正の金額を一意に抽出。明細なしや複数額は missingDetails。引落予定・未済・受付は件数のみ。口座出金はATM以外も含むため費目や振替を推定しない。ログは件数のみ、100件上限。Firestore書き込み・カーソル変更・トリガー作成なし。実際の銀行メール・認証・取引への自動登録は未検証/未実装。共用旧方式の同期・個人カード同期は変更しない。

@@ -540,3 +540,32 @@ test('共用専用受信箱は旧設定不要、宛先不一致と銀行通知�
  assert.equal(ctx.sharedNoticeType(m(props.SHARED_RECIPIENT,'notice@vpass.ne.jp','ご利用通知 本人確認'),c),'excluded');
  props.SHARED_RECIPIENT='personal@example.invalid';assert.throws(()=>ctx.config(),/共用専用Gmail/);
 });
+
+test('銀行通知プレビューは共用・個人で同じ判定を使用し、予定・受付・未済を取引にしない',()=>{
+ for(const [path,props,alias] of [
+  ['../gas/Code.gs',{SHARED_RECIPIENT:'shared@example.invalid',START_DATE:'2026-12-04'},'shared@example.invalid'],
+  ['../gas-personal-sync/Code.gs',{PERSONAL_RECIPIENT:'personal@example.invalid',OWNER_UID:'a',START_DATE:'2026-12-04',ENABLE_PERSONAL_SYNC:'NO'},'personal@example.invalid']
+ ]){
+  const sample=(s,body,from='smbc_kakunin@dn.smbc.co.jp',to=alias)=>({s,body,from,to});
+  const rows=[
+   sample('振込入金のお知らせ','入金口座：架空口座\n入金日：2026年12月4日\n金額：12,345円\n内容：振込 架空名'),
+   sample('口座出金通知のお知らせ','出金日：2026年12月4日\n出金額：1,000円\n内容：カード'),
+   sample('口座引き落としの事前お知らせ','引落金額：5,000円'),
+   sample('口座引き落とし未済のお知らせ','引落金額：5,000円'),
+   sample('振込受付完了のお知らせ','受付番号：架空','smbc_service@dn.smbc.co.jp'),
+   sample('振込入金のお知らせ','詳細はアプリで確認'),
+   sample('振込入金のお知らせ','入金日：2026年12月4日\n金額：100円\n金額：200円'),
+   sample('振込入金のお知らせ','入金日：2026年2月30日\n金額：100円'),
+   sample('振込入金のお知らせ','入金日：2026年12月4日\n金額：100円','smbc_kakunin@dn.smbc.co.jp.example.invalid'),
+   sample('振込入金のお知らせ','入金日：2026年12月4日\n金額：100円','smbc_kakunin@dn.smbc.co.jp','other@example.invalid'),
+   sample('本人確認','認証コード：123456')
+  ];
+  const logs=[],reads=[];
+  const ctx=vm.createContext({Date:class extends Date{static now(){return Date.parse('2026-12-05T00:00:00+09:00')}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:()=>{throw Error('unexpected write')}})},Gmail:{Users:{getProfile:()=>({emailAddress:alias}),Messages:{list:(_,opt)=>{assert.match(opt.q,/from:smbc_service/);return {messages:rows.map((_,i)=>({id:String(i)}))}},get:(_,id,opt)=>{const row=rows[Number(id)];if(opt.format==='full')reads.push(Number(id));return {payload:{headers:[{name:'To',value:row.to},{name:'From',value:row.from},{name:'Subject',value:'【三井住友銀行】'+row.s}],mimeType:'text/plain',body:{data:Buffer.from(row.body).toString('base64url')}}}}}}},Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:v=>({getDataAsString:()=>v.toString('utf8')})},UrlFetchApp:{fetch:()=>{throw Error('unexpected Firestore access')}},console:{log:s=>logs.push(s)}});
+  vm.runInContext(readFileSync(new URL(path,import.meta.url),'utf8'),ctx);
+  const result=JSON.parse(JSON.stringify(ctx.previewBankNotices()));
+  assert.deepEqual(result,{checked:11,deposit:1,withdrawal:1,scheduled:1,failed:1,receipt:1,missingDetails:3,excluded:3,truncated:false});
+  assert.deepEqual(reads,[0,1,5,6,7]);assert.equal(logs.length,1);assert.ok(!logs[0].includes('12345')&&!logs[0].includes('架空')&&!logs[0].includes(alias));
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.bankNoticeDraft('deposit',rows[0].body))),{kind:'deposit',date:'2026-12-04',amount:12345});
+ }
+});
