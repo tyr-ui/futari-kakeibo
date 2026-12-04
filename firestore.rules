@@ -34,7 +34,7 @@ service cloud.firestore {
    allow read: if member();
    allow create: if member() && fixedCreate();
    allow update: if member() && fixedUpdate();
-   allow delete: if false;
+   allow delete: if member();
   }
   match /personalSettings/{uid}/fixedCosts/{id} {
    allow read: if member() && request.auth.uid==uid;
