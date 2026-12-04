@@ -16,3 +16,31 @@ test('要確認明細を確認理由で絞り込める',async({page})=>{
  await filter.selectOption('');
  await expect(section.locator('[data-edit]')).toHaveCount(2);
 });
+
+test('メールと手入力の重複候補だけを絞り込んで確認できる',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="add"]').click();
+ const field=name=>page.locator('#entry [name="'+name+'"]');
+ await field('date').fill((await field('date').inputValue()).slice(0,7)+'-24');
+ await field('store').fill('架空手入力レシート');
+ await field('amount').fill('4280');
+ await page.locator('#single').selectOption('food');
+ page.once('dialog',dialog=>dialog.accept());
+ await page.locator('#save').click();
+ await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+ await page.locator('#nav [data-tab="review"]').click();
+ const filter=page.locator('#reviewFilter');
+ await expect(filter.locator('option[value="mailManual"]')).toContainText('2件');
+ await filter.selectOption('mailManual');
+ const section=filter.locator('xpath=ancestor::section[1]');
+ await expect(section.locator('[data-edit]')).toHaveCount(2);
+ await section.getByRole('button',{name:/架空手入力レシート/}).click();
+ const duplicates=page.getByRole('region',{name:'重複候補の確認'});
+ await expect(duplicates).toContainText('確認が終わるまでは両方とも集計されます');
+ await expect(duplicates.getByRole('button',{name:/西友/})).toBeVisible();
+ await expect(field('p_food')).toHaveValue('4280');
+ await page.getByRole('button',{name:'‹ 要確認一覧に戻る'}).click();
+ await expect(filter).toHaveValue('mailManual');
+ await expect(section.locator('[data-edit]')).toHaveCount(2);
+});
