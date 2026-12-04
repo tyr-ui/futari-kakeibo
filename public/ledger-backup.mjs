@@ -12,7 +12,7 @@ export function parseLedgerBackup(text){
  validateBudget(value.budget);
  const personal=value.scope==='personal',ids=new Set();
  for(const row of value.transactions){
-  requireFormat(keys(row,personal?[...commonKeys,'visibility']:commonKeys)&&validId(row.id)&&!ids.has(row.id)&&typeof row.store==='string'&&typeof row.date==='string'&&typeof row.note==='string'&&row.parts&&typeof row.parts==='object'&&!Array.isArray(row.parts)&&typeof row.kind==='string'&&typeof row.paymentMethod==='string'&&typeof row.housingSupport==='boolean'&&['pending','confirmed','excluded'].includes(row.status)&&(personal?row.source==='manual'&&['private','shared'].includes(row.visibility):['manual','mail'].includes(row.source)));
+  requireFormat(keys(row,personal?[...commonKeys,'visibility']:commonKeys)&&validId(row.id)&&!ids.has(row.id)&&typeof row.store==='string'&&typeof row.date==='string'&&typeof row.note==='string'&&row.parts&&typeof row.parts==='object'&&!Array.isArray(row.parts)&&typeof row.kind==='string'&&typeof row.paymentMethod==='string'&&typeof row.housingSupport==='boolean'&&['pending','confirmed','excluded'].includes(row.status)&&(['manual','mail'].includes(row.source)&&(!personal||['private','shared'].includes(row.visibility))));
   validate(row);ids.add(row.id);
  }
  ids.clear();
