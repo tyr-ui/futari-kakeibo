@@ -657,3 +657,26 @@ test('家計のJSONを保存し、別内容のファイルを確認しても明�
  page.once('dialog',d=>d.accept());const again=page.waitForEvent('download');await page.getByRole('button',{name:'この家計のJSONを保存'}).click();
  expect(JSON.parse(await (await import('node:fs/promises')).readFile(await (await again).path(),'utf8'))).toEqual(saved);
 });
+
+test('個人カード通知は本人の新規入力だけに使い、確認後も保存前は未登録',async({page})=>{
+ await tab(page,'add').click();
+ await expect(page.locator('#personalNoticeImport')).toHaveCount(0);
+ await scope(page,'personal').click();await tab(page,'add').click();
+ await page.locator('#receipt-tools summary').click();
+ const date=await field(page,'date').inputValue();
+ await page.locator('#ocr').fill('利用カード：個人カード\n利用取引：買物\n利用日：'+date.replaceAll('-','/')+'\n利用店名：架空個人通知店舗\n利用金額：1,234円');
+ await field(page,'amount').fill('567');
+ page.once('dialog',dialog=>dialog.dismiss());await page.locator('#personalNoticeImport').click();
+ await expect(field(page,'amount')).toHaveValue('567');
+ page.once('dialog',dialog=>dialog.accept());await page.locator('#personalNoticeImport').click();
+ await expect(field(page,'amount')).toHaveValue('1234');
+ await expect(field(page,'store')).toHaveValue('架空個人通知店舗');
+ await expect(field(page,'visibility')).toHaveValue('private');
+ await expect(field(page,'status')).toHaveValue('pending');
+ await expect(field(page,'p_unknown')).toHaveValue('1234');
+ await expect(page.locator('#formError')).toContainText('未保存');
+ await page.locator('#save').click();
+ await expect(page.locator('#results')).toContainText('架空個人通知店舗');
+ await scope(page,'shared').click();await tab(page,'list').click();
+ await page.locator('#search').fill('架空個人通知店舗');await expect(page.locator('#results [data-edit]')).toHaveCount(0);
+});

@@ -7,7 +7,12 @@ export function buildPersonalMailPreview(common,routing){
  const pick=(a,b)=>{const x=common.indexOf(a),y=common.indexOf(b,x+1);if(x<0||y<=x)throw Error('parser boundary');return common.slice(x,y)}
  return "// GENERATED: node scripts/build-personal-mail-preview.mjs\n"+pick("function norm(","function hash(")+pick("function plain(","function config(")+"\n"+routing.replace(/^export function /gm,"function ")+"\n"+runner
 }
+export function buildPersonalNoticeDraft(common){
+ const pick=(a,b)=>{const x=common.indexOf(a),y=common.indexOf(b,x+1);if(x<0||y<=x)throw Error('parser boundary');return common.slice(x,y)}
+ return "// GENERATED: node scripts/build-personal-mail-preview.mjs\n"+pick("function norm(","function hash(")+pick("function parseNotice(","function config(")+"\nexport function personalNoticeDraft(body){\n if(typeof body!=='string'||body.length>20000)throw Error('利用通知の文字を確認してください。');\n const lines=body.normalize('NFKC').split(/\\r?\\n/).map(l=>l.trim().replace(/^[◇◆■●・*]+\\s*/,''));\n const values=re=>lines.flatMap(l=>{const m=l.match(re);return m?[m[1].trim()]:[]});\n const cards=values(/^(?:ご?利用カード|カード名)\\s*:\\s*(.+)$/),kinds=values(/^(?:ご?利用取引|取引区分)\\s*:\\s*(.*)$/);\n if(cards.length!==1||kinds.length!==1||!['買物','買い物','ショッピング'].includes(kinds[0])||lines.some(l=>/本人確認|認証コード|ワンタイムパスワード|利用取消|取引取消/.test(l)))throw Error('買物の利用通知を一意に確認できません。');\n const p=parseNotice(body,cards[0]);\n if(!p)throw Error('日付・店舗・利用金額を一意に確認できません。');\n return {date:p.date,store:p.store,amount:p.amount};\n}\n"
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
  writeFileSync(new URL('../gas-personal/Code.gs',import.meta.url),buildPersonalMailPreview(read('../gas/Code.gs'),read('../experiments/personal-mail-routing.mjs')))
+ writeFileSync(new URL('../public/personal-notice-draft.mjs',import.meta.url),buildPersonalNoticeDraft(read('../gas/Code.gs')))
 }
