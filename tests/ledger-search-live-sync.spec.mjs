@@ -41,8 +41,21 @@ for(const source of ['transactions','personalTransactions'])test(source+'の同�
  await mockFirebase(page);
  await page.goto('/');
  if(source==='personalTransactions')await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ // Capture the default home with loaded synthetic data, before any search or edit.
+ if(source==='transactions'){
+  await expect(page.locator('[data-home-section]').first()).toBeVisible();
+  await expect(page.locator('[data-home-section]').filter({hasText:'1,800円'}).first()).toBeVisible();
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await page.screenshot({path:'test-results/ui-review/home-shared.png',animations:'disabled'});
+ }
  await page.locator('#nav [data-tab="list"]').click();
  const search=page.locator('#search'),entries=page.locator('#results [data-edit]');
+ await expect(entries).toHaveCount(2);
+ if(source==='transactions'){
+  await page.evaluate(()=>window.scrollTo(0,0));
+  console.log('LEDGER_LIST_UI_EVIDENCE '+JSON.stringify({viewport:page.viewportSize(),search:await search.boundingBox(),first:await entries.first().boundingBox(),nav:await page.locator('#nav').boundingBox()}));
+  await page.screenshot({path:'test-results/ui-review/list-shared.png',animations:'disabled'});
+ }
  await search.fill('スーパー');
  await search.evaluate(el=>el.setSelectionRange(1,3));
  await expect(entries).toHaveCount(1);
