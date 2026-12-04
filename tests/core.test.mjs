@@ -526,3 +526,17 @@ test('共用GASは500件超過時に明細を取得・登録せず、開始日�
  props.START_DATE='2026-02-30';assert.throws(()=>ctx.previewImport(),/開始日/);assert.equal(pages,6);
  props.START_DATE='2026-11-01';props.LAST_SUCCESS_MS='invalid';assert.throws(()=>ctx.previewImport(),/同期時刻/);assert.equal(pages,6);
 });
+
+test('共用専用受信箱は旧設定不要、宛先不一致と銀行通知の本文取得を拒否する',()=>{
+ const props={SHARED_RECIPIENT:'shared@example.invalid',START_DATE:'2026-11-01'};
+ const ctx=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]})},Gmail:{Users:{getProfile:()=>({emailAddress:'shared@example.invalid'})}}});
+ vm.runInContext(readFileSync(new URL('../gas/Code.gs',import.meta.url),'utf8'),ctx);
+ const c=ctx.config();assert.equal(c.project,'futarikakeibo-f281b');
+ const m=(to,from,subject)=>({payload:{headers:[{name:'To',value:to},{name:'From',value:from},{name:'Subject',value:subject}]}});
+ assert.equal(ctx.sharedNoticeType(m(props.SHARED_RECIPIENT,'notice@vpass.ne.jp','ご利用通知'),c),'card');
+ assert.equal(ctx.sharedNoticeType(m('personal@example.invalid','notice@vpass.ne.jp','ご利用通知'),c),'excluded');
+ assert.equal(ctx.sharedNoticeType(m(props.SHARED_RECIPIENT,'smbc_kakunin@dn.smbc.co.jp','振込入金通知'),c),'bank-review');
+ assert.equal(ctx.sharedNoticeType(m(props.SHARED_RECIPIENT,'notice@vpass.ne.jp.example.invalid','ご利用通知'),c),'excluded');
+ assert.equal(ctx.sharedNoticeType(m(props.SHARED_RECIPIENT,'notice@vpass.ne.jp','ご利用通知 本人確認'),c),'excluded');
+ props.SHARED_RECIPIENT='personal@example.invalid';assert.throws(()=>ctx.config(),/共用専用Gmail/);
+});
