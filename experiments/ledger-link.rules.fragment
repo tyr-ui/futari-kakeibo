@@ -1,0 +1,39 @@
+
+  // Test-only rules fragment. Never deploy; inserted into current rules by the emulator test.
+  function validReceiptLink(id, d) {
+   let p=d.receipt;
+   let t=getAfter(/databases/$(database)/documents/transactions/$(d.transactionId)).data;
+   return d.keys().hasOnly(['receipt','transactionId','createdBy','createdAt']) &&
+    d.keys().hasAll(['receipt','transactionId','createdBy','createdAt']) &&
+    d.transactionId is string && d.transactionId.matches('[A-Za-z0-9_-]{1,120}') &&
+    d.createdBy==request.auth.uid && d.createdAt==request.time &&
+    p is map && p.keys().hasAll(['version','source','receiptId','currency','date','store','receiptTotal']) &&
+    p.version==2 && p.currency=='JPY' &&
+    p.receiptId is string && p.receiptId.matches('[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}') &&
+    id==p.source+'_'+p.receiptId &&
+    p.date is string && p.date.matches('20[0-9]{2}-[0-9]{2}-[0-9]{2}') &&
+    p.store is string && p.store.size()>0 && p.store.size()<=50 &&
+    p.receiptTotal is int && p.receiptTotal>0 && p.receiptTotal<=100000000 &&
+    t.date==p.date && t.store==p.store && t.amount==p.receiptTotal && kind(t)=='expense' && t.status in ['pending','confirmed'] && parts(t.parts,t.amount) &&
+    ((p.source=='mealLife' && p.keys().hasOnly(['version','source','receiptId','currency','date','store','receiptTotal','foodSubtotal']) &&
+      p.foodSubtotal is int && p.foodSubtotal>0 && p.foodSubtotal<=p.receiptTotal && t.parts.food==p.foodSubtotal) ||
+     (p.source=='newLife' && p.keys().hasOnly(['version','source','receiptId','currency','date','store','receiptTotal','category']) &&
+      p.category in ['furniture','moving','daily','other'] && t.parts[p.category]==p.receiptTotal));
+  }
+  match /transferLinks/{id} {
+   allow get: if member();
+   allow create: if member() && validReceiptLink(id,request.resource.data) &&
+    !exists(/databases/$(database)/documents/transferLocks/$(request.resource.data.transactionId)) &&
+    getAfter(/databases/$(database)/documents/transferLocks/$(request.resource.data.transactionId)).data.linkId==id;
+   allow list, update, delete: if false;
+  }
+  match /transferLocks/{transactionId} {
+   allow get: if member();
+   allow create: if member() && request.resource.data.keys().hasOnly(['linkId','createdBy','createdAt']) &&
+    request.resource.data.keys().hasAll(['linkId','createdBy','createdAt']) &&
+    request.resource.data.linkId is string && request.resource.data.linkId.matches('(newLife|mealLife)_[0-9a-f-]{36}') &&
+    request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time &&
+    !exists(/databases/$(database)/documents/transferLinks/$(request.resource.data.linkId)) &&
+    getAfter(/databases/$(database)/documents/transferLinks/$(request.resource.data.linkId)).data.transactionId==transactionId;
+   allow list, update, delete: if false;
+  }

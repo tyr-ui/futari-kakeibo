@@ -85,3 +85,6 @@ test('本人の明細取得はownerUidで限定し、別年を含む全期間の
  await assertFails(own(b,'a'));
  await assertFails(own(member('disabled'),'a'));
 });
+
+// Isolated experiment uses a separate demo project and test-only rules.
+import './ledger-link-experiment.test.mjs';
