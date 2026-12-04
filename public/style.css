@@ -54,3 +54,5 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .fixed-inactive>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.3rem;font-weight:650;}
 .fixed-inactive>summary::before{content:'▸';}.fixed-inactive[open]>summary::before{content:'▾';}
 .budget-settings .scope-indicator{margin:.4rem 0 .75rem;}
+
+.fixed-delete{min-height:44px;margin-top:.8rem;width:100%;color:var(--danger,#9b2226);border-color:currentColor;}

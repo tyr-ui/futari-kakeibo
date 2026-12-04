@@ -34,13 +34,13 @@ service cloud.firestore {
    allow read: if member();
    allow create: if member() && fixedCreate();
    allow update: if member() && fixedUpdate();
-   allow delete: if false;
+   allow delete: if member();
   }
   match /personalSettings/{uid}/fixedCosts/{id} {
    allow read: if member() && request.auth.uid==uid;
    allow create: if member() && request.auth.uid==uid && fixedCreate();
    allow update: if member() && request.auth.uid==uid && fixedUpdate();
-   allow delete: if false;
+   allow delete: if member() && request.auth.uid==uid;
   }
   match /members/{uid} { allow get: if signed() && request.auth.uid==uid; allow list, write: if false; }
   match /transactions/{id} {
