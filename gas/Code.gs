@@ -24,11 +24,12 @@ function fields(o){return Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v
 function lookup(c,store){const r=firestore(c,'merchantRules/'+hash(norm(store)),'get',undefined,[200,404]);const k=r.data?.fields?.category?.stringValue;if(KEYS.includes(k))return k;const s=norm(store);if(/家賃|賃貸管理/.test(s))return 'housing';if(/電力|東京ガス|水道局/.test(s))return 'utilities';if(/ニトリ|ikea/.test(s))return 'furniture';if(/マクドナルド|すき家|松屋|吉野家|サイゼリヤ/.test(s))return 'dining';return 'unknown'}
 function status(c,msg,success){const now=new Date().toISOString();const data={message:msg,lastRun:now};if(success)data.lastSuccess=now;const mask=Object.keys(data).map(k=>'updateMask.fieldPaths='+k).join('&');firestore(c,'sync/status?'+mask,'patch',{fields:fields(data)},[200]);}
 function sharedNoticeType(m,c){if(c.sharedAlias)return sharedDedicatedNoticeType(m.payload?.headers||[],c);return c.senders.includes(address(header(m,'From')))&&norm(header(m,'Subject')).includes(norm(c.subject))?'card':'excluded'}
-function runImport(dryRun){const lock=LockService.getScriptLock();if(!lock.tryLock(1000))return;let c;try{c=config();const p=PropertiesService.getScriptProperties(),now=Date.now(),start=Date.parse(c.start+'T00:00:00+09:00'),last=Number(p.getProperty('LAST_SUCCESS_MS')||0),after=Math.floor(Math.max(start,last?last-24*3600000:start)/1000);if(!Number.isFinite(last)||last<0||last>now||start>now)throw Error('開始日または同期時刻を確認してください');let token,added=0,skip=0,unknown=0,bankReview=0;const messages=[];do{const page=Gmail.Users.Messages.list('me',{q:'('+c.query+') after:'+after,maxResults:100,pageToken:token});for(const x of page.messages||[]){if(messages.length>=500)throw Error('対象が500件超。開始日を絞って再実行してください');messages.push(x)}token=page.nextPageToken}while(token);for(const x of messages){const meta=Gmail.Users.Messages.get('me',x.id,{format:'metadata',metadataHeaders:['From','Subject','To']});const type=sharedNoticeType(meta,c);if(type==='bank-review'){bankReview++;continue}if(type!=='card'){skip++;continue}const m=Gmail.Users.Messages.get('me',x.id,{format:'full'});if(sharedNoticeType(m,c)!=='card'){skip++;continue}const id='mail_'+hash(header(m,'Message-ID').trim()||m.id);if(!dryRun&&firestore(c,'transactions/'+id,'get',undefined,[200,404]).code===200){skip++;continue}let t;try{t=c.sharedAlias?sharedNoticeDraft(plain(m.payload)):parseNotice(plain(m.payload),c.card)}catch(_){t=null}if(!t||t.date<c.start){unknown++;continue}if(dryRun){added++;continue}const cat=lookup(c,t.store),parts=Object.fromEntries(KEYS.map(k=>[k,k===cat?t.amount:0])),stamp=new Date();const doc={...t,parts,source:'mail',status:'pending',note:'利用通知（正式明細で要確認）',createdBy:'importer',updatedBy:'importer',createdAt:stamp,updatedAt:stamp};const result=firestore(c,'transactions?documentId='+id,'post',{fields:fields(doc)},[200,409]);if(result.code===200)added++;else skip++}const msg=(dryRun?'テスト: 登録候補 ':'新規 ')+added+'件／スキップ '+skip+'件／解析対象外 '+unknown+'件'+(c.sharedAlias?'／銀行確認候補 '+bankReview+'件':'');console.log(msg);if(!dryRun){status(c,msg,true);p.setProperty('LAST_SUCCESS_MS',String(now))}return msg}catch(e){if(c&&!dryRun)try{status(c,'同期失敗（Apps Scriptの実行履歴を確認）',false)}catch(_){}throw e}finally{lock.releaseLock()}}
+function sharedCardCursor(c){return c.sharedAlias?'SHARED_LAST_'+hash(JSON.stringify([c.sharedAlias,c.start,'dedicated-v1'])):'LAST_SUCCESS_MS'}
+function runImport(dryRun){const lock=LockService.getScriptLock();if(!lock.tryLock(1000))return;let c;try{c=config();const p=PropertiesService.getScriptProperties(),now=Date.now(),start=Date.parse(c.start+'T00:00:00+09:00'),cursor=sharedCardCursor(c),last=Number(p.getProperty(cursor)||0),after=Math.floor(Math.max(start,last?last-24*3600000:start)/1000);if(!Number.isFinite(last)||last<0||last>now||start>now)throw Error('開始日または同期時刻を確認してください');let token,added=0,skip=0,unknown=0,bankReview=0;const messages=[];do{const page=Gmail.Users.Messages.list('me',{q:'('+c.query+') after:'+after,maxResults:100,pageToken:token});for(const x of page.messages||[]){if(messages.length>=500)throw Error('対象が500件超。開始日を絞って再実行してください');messages.push(x)}token=page.nextPageToken}while(token);for(const x of messages){const meta=Gmail.Users.Messages.get('me',x.id,{format:'metadata',metadataHeaders:['From','Subject','To']});const type=sharedNoticeType(meta,c);if(type==='bank-review'){bankReview++;continue}if(type!=='card'){skip++;continue}const m=Gmail.Users.Messages.get('me',x.id,{format:'full'});if(sharedNoticeType(m,c)!=='card'){skip++;continue}const id='mail_'+hash(header(m,'Message-ID').trim()||m.id);if(!dryRun&&firestore(c,'transactions/'+id,'get',undefined,[200,404]).code===200){skip++;continue}let t;try{t=c.sharedAlias?sharedNoticeDraft(plain(m.payload)):parseNotice(plain(m.payload),c.card)}catch(_){t=null}if(!t||t.date<c.start){unknown++;continue}if(dryRun){added++;continue}const cat=lookup(c,t.store),parts=Object.fromEntries(KEYS.map(k=>[k,k===cat?t.amount:0])),stamp=new Date();const doc={...t,parts,source:'mail',status:'pending',note:'利用通知（正式明細で要確認）',createdBy:'importer',updatedBy:'importer',createdAt:stamp,updatedAt:stamp};const result=firestore(c,'transactions?documentId='+id,'post',{fields:fields(doc)},[200,409]);if(result.code===200)added++;else skip++}const msg=(dryRun?'テスト: 登録候補 ':'新規 ')+added+'件／スキップ '+skip+'件／解析対象外 '+unknown+'件'+(c.sharedAlias?'／銀行確認候補 '+bankReview+'件':'');console.log(msg);if(!dryRun){status(c,msg,true);p.setProperty(cursor,String(now))}return msg}catch(e){if(c&&!dryRun)try{status(c,'同期失敗（Apps Scriptの実行履歴を確認）',false)}catch(_){}throw e}finally{lock.releaseLock()}}
 function previewImport(){return runImport(true)}
 function syncMail(){return runImport(false)}
-function installTrigger(){config();syncMail();for(const t of ScriptApp.getProjectTriggers())if(t.getHandlerFunction()==='syncMail')ScriptApp.deleteTrigger(t);ScriptApp.newTrigger('syncMail').timeBased().everyMinutes(30).create()}
-function stopTrigger(){for(const t of ScriptApp.getProjectTriggers())if(t.getHandlerFunction()==='syncMail')ScriptApp.deleteTrigger(t)}
+function installTrigger(){const c=config();if(c.sharedAlias)throw Error('専用Gmail方式ではinstallCombinedTriggerを使ってください。');syncMail();for(const t of ScriptApp.getProjectTriggers())if(t.getHandlerFunction()==='syncMail')ScriptApp.deleteTrigger(t);ScriptApp.newTrigger('syncMail').timeBased().everyMinutes(30).create()}
+function stopTrigger(){stopCombinedMailTrigger('syncMail')}
 
 const addr=/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
 function mailbox(value){
@@ -133,7 +134,7 @@ function syncBankCandidatesForMailbox(c,scope,alias){
    if(member.code!==200||member.data?.fields?.enabled?.booleanValue!==true)throw Error('本人UIDは有効なメンバーではありません。');
   }
   const start=Date.parse(c.start+'T00:00:00+09:00'),now=Date.now();
-  const cursor='BANK_LAST_'+hash(JSON.stringify([scope,alias,scope==='personal'?c.uid:'',c.start,'v1']));
+  const cursor=bankCursorKey(c,scope,alias);
   const last=Number(p.getProperty(cursor)||0);
   if(!Number.isFinite(start)||start>now||!Number.isFinite(last)||last<0||last>now)throw Error('開始日または同期時刻を確認してください。');
   const after=Math.floor(Math.max(start,last?last-86400000:start)/1000),ids=[];
@@ -171,6 +172,35 @@ function syncBankCandidatesForMailbox(c,scope,alias){
  }finally{lock.releaseLock()}
 }
 
+function bankCursorKey(c,scope,alias){return 'BANK_LAST_'+hash(JSON.stringify([scope,alias,scope==='personal'?c.uid:'',c.start,'v1']))}
+function runCombinedMail(card,bank){
+ const result={card:'failed',bank:'failed'};
+ try{if(card()!==undefined)result.card='ok'}catch(_){}
+ try{if(bank()!==undefined)result.bank='ok'}catch(_){}
+ console.log(JSON.stringify(result));
+ if(result.card!=='ok'||result.bank!=='ok')throw Error('メール同期の一部に失敗しました。カード・銀行の各手動同期で原因を確認してください。');
+ return result;
+}
+function installCombinedMailTrigger(cardKey,bankKey,legacy){
+ const p=PropertiesService.getScriptProperties(),now=Date.now();
+ for(const key of [cardKey,bankKey]){
+  const value=Number(p.getProperty(key)||0);
+  if(!Number.isFinite(value)||value<=0||value>now)throw Error('先にカード・銀行の両方の手動同期と結果を確認してください。');
+ }
+ const triggers=ScriptApp.getProjectTriggers().filter(t=>['syncAllMail',legacy].includes(t.getHandlerFunction()));
+ if(triggers.length===1&&triggers[0].getHandlerFunction()==='syncAllMail')return 'already-installed';
+ if(triggers.length)throw Error('先に旧同期トリガーを停止してください。');
+ ScriptApp.newTrigger('syncAllMail').timeBased().everyMinutes(30).create();
+ return 'installed';
+}
+function stopCombinedMailTrigger(legacy){
+ for(const t of ScriptApp.getProjectTriggers())if(['syncAllMail',legacy].includes(t.getHandlerFunction()))ScriptApp.deleteTrigger(t);
+}
+
 function previewBankNotices(){const c=config();if(!c.sharedAlias)throw Error('共用専用Gmailを設定してください。');return previewBankNoticesForMailbox(c.sharedAlias,c.start)}
 
 function syncBankCandidates(){const c=config();if(!c.sharedAlias)throw Error('共用専用Gmailを設定してください。');return syncBankCandidatesForMailbox(c,'shared',c.sharedAlias)}
+
+function syncAllMail(){const c=config();if(!c.sharedAlias)throw Error('共用専用Gmailを設定してください。');return runCombinedMail(syncMail,syncBankCandidates)}
+function installCombinedTrigger(){const c=config();if(!c.sharedAlias)throw Error('共用専用Gmailを設定してください。');return installCombinedMailTrigger(sharedCardCursor(c),bankCursorKey(c,'shared',c.sharedAlias),'syncMail')}
+function stopCombinedTrigger(){stopCombinedMailTrigger('syncMail')}

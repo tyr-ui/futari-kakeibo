@@ -642,3 +642,31 @@ test('銀行候補同期は独立パスにcreate-onlyで保存し、再実行・
   assert.equal(Object.keys(props).filter(k=>k.startsWith('BANK_LAST_')).length,1);
  }
 });
+
+test('専用GASは両方の手動同期後だけ統合トリガーを作成し、片方の失敗も独立して扱う',()=>{
+ for(const scope of ['shared','personal']){
+  const alias=scope+'@example.invalid',now=Date.parse('2026-12-05T01:00:00Z'),props={SHARED_RECIPIENT:alias,PERSONAL_RECIPIENT:alias,OWNER_UID:'a',START_DATE:'2026-12-01',ENABLE_PERSONAL_SYNC:'NO',LAST_SUCCESS_MS:String(now-1000)};
+  const legacy=scope==='personal'?'syncPersonalMail':'syncMail',logs=[],calls=[],triggers=[];
+  const trigger=name=>({getHandlerFunction:()=>name});
+  const ctx=vm.createContext({Date:class extends Date{static now(){return now}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]})},Gmail:{Users:{getProfile:()=>({emailAddress:alias})}},Utilities:{computeDigest:(_,s)=>[...createHash('sha256').update(s).digest()],DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'}},ScriptApp:{getProjectTriggers:()=>[...triggers],deleteTrigger:t=>triggers.splice(triggers.indexOf(t),1),newTrigger:name=>({timeBased:()=>({everyMinutes:n=>({create:()=>{assert.equal(n,30);triggers.push(trigger(name))}})})})},console:{log:s=>logs.push(s)}});
+  vm.runInContext(readFileSync(new URL(scope==='shared'?'../gas/Code.gs':'../gas-personal-sync/Code.gs',import.meta.url),'utf8'),ctx);
+  ctx[legacy]=()=>{calls.push('card');return 'ok'};
+  ctx.syncBankCandidates=()=>{calls.push('bank');return {}};
+  if(scope==='personal'){assert.throws(()=>ctx.syncAllMail(),/無効/);assert.throws(()=>ctx.installCombinedTrigger(),/無効/);assert.equal(calls.length,0);props.ENABLE_PERSONAL_SYNC='YES'}
+  const c=scope==='personal'?ctx.personalSyncConfig():ctx.config();
+  const key=scope==='personal'?ctx.personalCursor(c):ctx.sharedCardCursor(c);
+  if(scope==='shared'){assert.notEqual(key,'LAST_SUCCESS_MS');assert.notEqual(key,ctx.sharedCardCursor({...c,start:'2026-12-02'}));assert.equal(ctx.sharedCardCursor({}),'LAST_SUCCESS_MS')}
+  const bankKey=ctx.bankCursorKey(c,scope,alias);
+  assert.throws(()=>ctx.installCombinedTrigger(),/手動同期/);props[key]=String(now);assert.throws(()=>ctx.installCombinedTrigger(),/手動同期/);
+  props[bankKey]=String(now);
+  triggers.push(trigger('unrelated'),trigger(legacy));assert.throws(()=>ctx.installCombinedTrigger(),/旧同期/);
+  ctx.stopCombinedTrigger();assert.deepEqual(triggers.map(t=>t.getHandlerFunction()),['unrelated']);
+  assert.equal(ctx.installCombinedTrigger(),'installed');assert.equal(ctx.installCombinedTrigger(),'already-installed');assert.equal(calls.length,0);
+  assert.deepEqual(triggers.map(t=>t.getHandlerFunction()),['unrelated','syncAllMail']);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.syncAllMail())),{card:'ok',bank:'ok'});assert.deepEqual(calls,['card','bank']);
+  ctx[legacy]=()=>{calls.push('card-failed');throw Error('secret body')};
+  assert.throws(()=>ctx.syncAllMail(),/一部に失敗/);assert.deepEqual(calls.slice(-2),['card-failed','bank']);assert.ok(!logs.join('').includes('secret body'));
+  ctx[legacy]=()=>undefined;assert.throws(()=>ctx.syncAllMail(),/一部に失敗/);
+  ctx[scope==='personal'?'stopPersonalTrigger':'stopTrigger']();assert.deepEqual(triggers.map(t=>t.getHandlerFunction()),['unrelated']);
+ }
+});
