@@ -9,6 +9,7 @@ test.beforeEach(async({page})=>{
 test('検索に合わなくなった編集結果も保存先の月に表示し、費目は保持する',async({page})=>{
  const search=page.locator('#search'),filter=page.locator('#filter');
  await search.fill('ニトリ');
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await filter.selectOption('furniture');
  await page.locator('#results [data-edit]').click();
  const date=page.locator('#entry [name="date"]');
@@ -27,6 +28,7 @@ test('検索に合わなくなった編集結果も保存先の月に表示し�
 test('費目を修正した明細を表示し、まだ合う店舗名検索は保持する',async({page})=>{
  const search=page.locator('#search'),filter=page.locator('#filter');
  await search.fill('ニトリ');
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await filter.selectOption('furniture');
  await page.locator('#results [data-edit]').click();
  await page.locator('#single').selectOption('daily');
