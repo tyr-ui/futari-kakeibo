@@ -133,7 +133,7 @@ test('予算の整数範囲と別端末変更の競合を検証する',()=>{
 });
 
 
-import {matchesLedgerSearch} from '../public/core.mjs';
+import {matchesLedgerSearch,ledgerSearchPredicate} from '../public/core.mjs';
 test('明細検索は金額完全一致・メモ・支払方法・複数語を扱う',()=>{
  const row={...base,amount:1234,note:'架空の引越準備',paymentMethod:'card'};
  for(const q of ['１，２３４円','1234','西友 食費','引越準備','クレジットカード','2026-11-24',''])assert.equal(matchesLedgerSearch(row,q),true,q);
@@ -364,4 +364,31 @@ test('実験v2バックアップ: 双方向の会計参照を保持し、変更�
  for(const reviewHold of [null,{reason:'bad',at:held.reviewHold.at},{reason:'other',at:'invalid'},{...held.reviewHold,by:'private-uid'}])assert.throws(()=>createLinkedBackup(make([row]),[{...link,reviewHold}],[lock]));
  assert.throws(()=>createLinkedBackup(make([]),[link],[lock]));
  assert.throws(()=>createLinkedBackup(createLedgerBackup('personal',[{...row,source:'manual',ownerUid:'a',visibility:'private'}],[],{amount:0,housingSupport:0},'a'),[],[]));
+});
+
+test('同じ検索条件を複数明細に使い、金額・日付・店舗・費目を判定する',()=>{
+ const row=(id,day,store,amount,category)=>({...base,id,date:'2026-12-'+day,store,amount,parts:singleParts(category,amount)});
+ const items=[row('early','02','西友',4200,'food'),row('late','20','西友',4200,'food'),row('daily','20','西友',4200,'daily'),row('other','20','ローソン 100',4200,'food'),row('otherSum','20','西友',420,'food'),row('refund','20','西友',-500,'food')];
+ const cases=[
+  ['',items.map(r=>r.id)],
+  ['12/2',['early']],
+  ['１２月２０日 西友 ￥４，２００ 食費',['late']],
+  ['2026/12/20 4,200円',['late','daily','other']],
+  ['2025/12/20',[]],
+  ['4,200円',['early','late','daily','other']],
+  ['-500円',['refund']],
+  ['西友 420円 4,200円',[]],
+  ['ローソン 100',['other']]
+ ];
+ for(const [query,expected] of cases)assert.deepEqual(items.filter(ledgerSearchPredicate(query)).map(r=>r.id),expected,query);
+});
+
+test('日付や金額だけで判定できる場合は店舗・メモ・費目の検索用テキストを組み立てない',()=>{
+ let reads=0;
+ const row={...base,get store(){reads++;return '西友'},get note(){reads++;return ''}};
+ assert.equal(ledgerSearchPredicate('11/24 4,200円')(row),true);
+ assert.equal(ledgerSearchPredicate('11/2 西友')(row),false);
+ assert.equal(reads,0);
+ assert.equal(ledgerSearchPredicate('11/24 西友')(row),true);
+ assert.equal(reads,2);
 });
