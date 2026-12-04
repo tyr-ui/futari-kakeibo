@@ -24,17 +24,20 @@ test('実験v2: 同時受信・逆方向一意性・原子性・既存明細・�
   });
   const member=uid=>env.authenticatedContext(uid,google).firestore();
   const a=member('a'),b=member('b'),out=member('outside');
+  const initial=await linkReceiptExperiment(a,'a',receipt('00'),{mode:'new'});
+  assert.equal(initial.state,'created','single receipt registration must succeed before testing contention');
+  assert.equal((await getDocs(collection(a,'transactions'))).size,1);
   const p=receipt('01'),key=transferLinkKey(p);
   const results=await Promise.all([linkReceiptExperiment(a,'a',p,{mode:'new'}),linkReceiptExperiment(b,'b',p,{mode:'new'})]);
   assert.deepEqual(results.map(r=>r.state).sort(),['created','linked']);
   assert.equal(results[0].transactionId,results[1].transactionId);
   const id=results[0].transactionId;
-  assert.equal((await getDocs(collection(a,'transactions'))).size,1);
+  assert.equal((await getDocs(collection(a,'transactions'))).size,2);
   assert.equal((await getDoc(doc(a,'transferLocks',id))).data().linkId,key);
   assert.equal((await linkReceiptExperiment(b,'b',p,{mode:'new'})).transactionId,id);
   await assert.rejects(linkReceiptExperiment(a,'a',{...p,receiptTotal:101},{mode:'new'}),/review/);
   await assert.rejects(linkReceiptExperiment(b,'b',receipt('02'),{mode:'existing',transactionId:id}),/already linked/);
-  assert.equal((await getDocs(collection(a,'transactions'))).size,1);
+  assert.equal((await getDocs(collection(a,'transactions'))).size,2);
   assert.equal((await getDoc(doc(a,'transferLinks',transferLinkKey(receipt('02'))))).exists(),false);
   // A distinct real receipt may have identical values.
   const distinct=await linkReceiptExperiment(a,'a',receipt('02'),{mode:'new'});
@@ -72,8 +75,8 @@ test('実験v2: 同時受信・逆方向一意性・原子性・既存明細・�
   await assertFails(deleteDoc(doc(a,'transferLocks',id)));
   await env.withSecurityRulesDisabled(async ctx=>{
    const db=ctx.firestore();
-   assert.equal((await getDocs(collection(db,'transferLinks'))).size,4);
-   assert.equal((await getDocs(collection(db,'transferLocks'))).size,4);
+   assert.equal((await getDocs(collection(db,'transferLinks'))).size,5);
+   assert.equal((await getDocs(collection(db,'transferLocks'))).size,5);
   });
  }finally{await env.cleanup()}
 });
