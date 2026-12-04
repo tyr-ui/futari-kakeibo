@@ -411,3 +411,22 @@ test('同じ店舗の固定費が複数あっても照合順は変えず、取�
  ]);
  assert.equal(reads,5);
 });
+
+import {classifyPersonalMail} from '../experiments/personal-mail-routing.mjs';
+test('仮メール宛先の完全一致と送信者・件名・カード識別が揃うときだけ個人プレビュー',()=>{
+ const config={personalAlias:'private@example.invalid',sharedAliases:['shared@example.invalid'],allowedSenders:['notice@card.example.invalid'],subjectText:'利用通知',expectedCard:'架空カード個人'};
+ const header=(to='private@example.invalid',from='notice@card.example.invalid',subject='利用通知')=>[{name:'To',value:to},{name:'From',value:from},{name:'Subject',value:subject}];
+ const check=(h,c=config,card='架空カード個人')=>classifyPersonalMail(h,c,card);
+ assert.equal(check(header('名前 <PRIVATE@example.invalid>')),'personal-preview');
+ assert.equal(check(header('shared@example.invalid')),'shared-excluded');
+ assert.equal(check(header('private@example.invalid.other.invalid')),'recipient-mismatch');
+ assert.equal(check(header('private@example.invalid, shared@example.invalid')),'unverified');
+ assert.equal(check(header('private@example.invalid','relay@apple.example.invalid')),'sender-mismatch');
+ assert.equal(check(header('private@example.invalid','notice@card.example.invalid','本人確認')),'subject-mismatch');
+ assert.equal(check(header(),config,'架空カード個人追加'),'card-mismatch');
+ assert.equal(check(header(),{...config,sharedAliases:[]}),'invalid-config');
+ assert.equal(check(header(),{...config,sharedAliases:['PRIVATE@example.invalid']}),'invalid-config');
+ assert.equal(check(header().concat({name:'to',value:'shared@example.invalid'})),'unverified');
+ assert.equal(check(header('receiver@gmail.example.invalid').concat({name:'X-Original-To',value:config.personalAlias})),'recipient-mismatch');
+ assert.equal(check(header('receiver@gmail.example.invalid').concat({name:'Delivered-To',value:config.personalAlias})),'recipient-mismatch');
+});
