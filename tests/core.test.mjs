@@ -540,3 +540,34 @@ test('共用専用受信箱は旧設定不要、宛先不一致と銀行通知�
  assert.equal(ctx.sharedNoticeType(m(props.SHARED_RECIPIENT,'notice@vpass.ne.jp','ご利用通知 本人確認'),c),'excluded');
  props.SHARED_RECIPIENT='personal@example.invalid';assert.throws(()=>ctx.config(),/共用専用Gmail/);
 });
+
+test('銀行通知は公式件名と送信元・宛先の組で分類し、金額と日付だけを抽出する',()=>{
+ const ctx=vm.createContext({});vm.runInContext(readFileSync(new URL('../gas/Code.gs',import.meta.url),'utf8'),ctx);
+ const alias='shared@example.invalid',headers=(s,from='SMBC_kakunin@dn.smbc.co.jp',to=alias)=>[{name:'To',value:to},{name:'From',value:from},{name:'Subject',value:'〖三井住友銀行〗'+s}];
+ for(const [s,k] of [['振込入金のお知らせ','incoming'],['口座出金通知のお知らせ','outgoing'],['口座引き落としの事前お知らせ','debitPlanned'],['口座引き落とし未済のお知らせ','debitFailed']])assert.equal(ctx.bankNoticeKind(headers(s),alias),k);
+ assert.equal(ctx.bankNoticeKind(headers('振込受付完了のお知らせ','SMBC_service@dn.smbc.co.jp'),alias),'transferReceipt');
+ assert.equal(ctx.bankNoticeKind(headers('振込受付完了のお知らせ'),alias),'unknown');
+ assert.equal(ctx.bankNoticeKind(headers('振込入金のお知らせ','SMBC_kakunin@dn.smbc.co.jp.evil.example'),alias),'excluded');
+ assert.equal(ctx.bankNoticeKind(headers('振込入金のお知らせ',undefined,'personal@example.invalid'),alias),'excluded');
+ assert.equal(ctx.bankNoticeKind(headers('認証コードのお知らせ'),alias),'excluded');
+ assert.equal(ctx.bankNoticeKind(headers('constructor'),alias),'unknown');
+ const incoming='入金口座：架空口座1234567\n入金日：2026年12月4日\n金額：12,345円\n内容：振込 架空依頼人';
+ const plainResult=(k,s)=>JSON.parse(JSON.stringify(ctx.bankNoticeDetails(k,s)));
+ assert.deepEqual(plainResult('incoming',incoming),{kind:'incoming',date:'2026-12-04',amounts:[12345]});
+ assert.deepEqual(plainResult('outgoing','出金日：2026年12月4日\n出金額：1,000円\n内容：カード'),{kind:'outgoing',date:'2026-12-04',amounts:[1000]});
+ assert.deepEqual(plainResult('debitPlanned','口座引落予定日：2026年12月7日\n引落金額：1,000円\n内容：架空カード\n引落金額：2,000円\n内容：架空電話'),{kind:'debitPlanned',date:'2026-12-07',amounts:[1000,2000]});
+ assert.deepEqual(plainResult('debitFailed','口座引落日：2026年12月4日\n引落金額：1,000円\n再引落日：2026年12月7日'),{kind:'debitFailed',date:'2026-12-04',amounts:[1000]});
+ for(const bad of ['入金がありました',incoming+'\n金額：1円',incoming.replace('12月4日','2月30日'),incoming.replace('12,345円','12,34円'),incoming+'\n認証コード：123456'])assert.equal(ctx.bankNoticeDetails('incoming',bad),null);
+ assert.equal(ctx.bankNoticeDetails('transferReceipt',incoming),null);
+});
+test('共用・個人の銀行プレビューは同一解析器で件数のみ返し、DB書込やカーソル更新なし',()=>{
+ for(const mode of ['shared','personal']){
+  const alias=mode+'@example.invalid',props={SHARED_RECIPIENT:alias,PERSONAL_RECIPIENT:alias,OWNER_UID:'a',START_DATE:'2026-12-01',ENABLE_PERSONAL_SYNC:'NO'};
+  const logs=[],gets=[];
+  const ctx=vm.createContext({Date:class extends Date{static now(){return Date.parse('2026-12-05T00:00:00Z')}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:()=>{throw Error('unexpected write')}})},Gmail:{Users:{getProfile:()=>({emailAddress:alias}),Messages:{list:(_,args)=>{assert.match(args.q,/from:smbc_service@dn.smbc.co.jp/);return {messages:['good','receipt','unknown','other','missing'].map(id=>({id}))}},get:(_,id,args)=>{gets.push([id,args.format]);const subject={good:'振込入金のお知らせ',receipt:'振込受付完了のお知らせ',unknown:'別の通知',other:'振込入金のお知らせ',missing:'口座出金通知のお知らせ'}[id];const headers=[{name:'To',value:id==='other'?'wrong@example.invalid':alias},{name:'From',value:id==='receipt'?'SMBC_service@dn.smbc.co.jp':'SMBC_kakunin@dn.smbc.co.jp'},{name:'Subject',value:'【三井住友銀行】'+subject}];return {payload:{headers,mimeType:'text/plain',body:{data:Buffer.from(id==='good'?'入金日：2026年12月4日\n金額：1,234円\n入金口座：秘密の架空番号':'詳細なし').toString('base64url')}}}}}}},Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:b=>({getDataAsString:()=>b.toString('utf8')})},console:{log:s=>logs.push(s)}});
+  vm.runInContext(readFileSync(new URL(mode==='shared'?'../gas/Code.gs':'../gas-personal-sync/Code.gs',import.meta.url),'utf8'),ctx);
+  const result=JSON.parse(JSON.stringify(ctx.previewBankNotices()));
+  assert.deepEqual(result,{checked:5,incoming:1,outgoing:1,debitPlanned:0,debitFailed:0,transferReceipt:1,unknown:1,excluded:1,detailsAvailable:1,detailsMissing:1,truncated:false});
+  assert.deepEqual(gets.filter(x=>x[1]==='full').map(x=>x[0]),['good','missing']);assert.deepEqual(logs,[JSON.stringify(result)]);
+ }
+});
