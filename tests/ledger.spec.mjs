@@ -680,3 +680,20 @@ test('個人カード通知は本人の新規入力だけに使い、確認後�
  await scope(page,'shared').click();await tab(page,'list').click();
  await page.locator('#search').fill('架空個人通知店舗');await expect(page.locator('#results [data-edit]')).toHaveCount(0);
 });
+
+test('明細・固定費・予算の画面を保ち個人と共通を分離する',async({page})=>{
+ await expect(page.locator('[data-home-section="budget"]')).not.toContainText('家具・家電／引っ越し');
+ await tab(page,'list').click();const month=await page.locator('#month').inputValue();
+ await scope(page,'personal').click();await expect(page.getByRole('heading',{name:'取引明細',exact:true})).toBeVisible();await expect(page.locator('#month')).toHaveValue(month);
+ await scope(page,'shared').click();await expect(page.getByRole('heading',{name:'取引明細',exact:true})).toBeVisible();
+ await tab(page,'review').click();await expect(page.getByRole('heading',{name:'予算設定：共通家計'})).toBeVisible();
+ await scope(page,'personal').click();await expect(page.getByRole('heading',{name:'予算設定：個人家計'})).toBeVisible();await expect(page.locator('#budgetSave')).toHaveText('個人家計の予算を保存');
+ await scope(page,'shared').click();await page.getByRole('button',{name:'固定費を管理'}).click();
+ const add=async(name,amount)=>{await page.locator('#fixedNew').click();const f=page.locator('#fixedForm');await f.locator('[name=name]').fill(name);await f.locator('[name=amount]').fill(amount);await f.locator('#fixedSave').click();await expect(f).toHaveCount(0)};
+ await add('架空共通固定費','1000');await scope(page,'personal').click();await expect(page.getByRole('heading',{name:'個人家計の固定費',exact:true})).toBeVisible();await expect(page.getByText('架空共通固定費',{exact:true})).toHaveCount(0);
+ await add('架空個人固定費','2000');const item=page.locator('article.item').filter({hasText:'架空個人固定費'});await item.getByRole('button',{name:'編集',exact:true}).click();
+ page.once('dialog',d=>d.dismiss());await page.locator('#fixedStop').click();await expect(page.locator('#fixedForm')).toBeVisible();
+ page.once('dialog',d=>d.accept());await page.locator('#fixedStop').click();await expect(item).toHaveCount(0);await expect(page.getByRole('heading',{name:'現在の月額予定 0円'})).toBeVisible();
+ await page.locator('.fixed-inactive summary').click();await expect(page.locator('.fixed-inactive')).toContainText('架空個人固定費');
+ await scope(page,'shared').click();await expect(page.getByRole('heading',{name:'共通家計の固定費',exact:true})).toBeVisible();await expect(page.getByText('架空共通固定費',{exact:true})).toBeVisible();await expect(page.getByText('架空個人固定費',{exact:true})).toHaveCount(0);
+});

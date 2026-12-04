@@ -10,7 +10,7 @@ test('予算設定と固定費の入力欄をラベルから操作し保存で�
  await expect(amount).toHaveAttribute('inputmode','numeric');
  await amount.fill('230000');
  await budget.getByLabel('家賃補助の予定額（参考表示）').fill('40000');
- await budget.getByRole('button',{name:'保存',exact:true}).click();
+ await budget.getByRole('button',{name:'共通家計の予算を保存',exact:true}).click();
  await expect(budget.getByRole('status')).toContainText('予算を保存しました');
  await expect(amount).toHaveValue('230000');
  await page.getByRole('button',{name:'固定費を管理'}).click();
