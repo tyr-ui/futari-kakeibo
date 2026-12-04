@@ -201,6 +201,7 @@ test('表示月の明細を金額・メモ・支払い方法で検索できる',
  await expect(entries).toHaveCount(0);
  await expect(page.locator('#results')).not.toContainText('表示明細の純支出');
  await search.fill('架空検索店舗');
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await page.locator('#filter').selectOption('food');
  await expect(page.locator('#results')).toContainText('食費内訳：1,357円');
  const clear=page.getByRole('button',{name:'絞り込みを解除'});
@@ -212,6 +213,7 @@ test('表示月の明細を金額・メモ・支払い方法で検索できる',
  await expect(page.locator('#filter')).toHaveValue('');
  await expect(clear).toBeDisabled();
  await expect(entries.filter({hasText:'架空検索店舗'})).toHaveCount(1);
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await page.locator('#filter').selectOption('food');
  await expect(clear).toBeEnabled();
  await clear.click();
@@ -372,6 +374,7 @@ test('要確認一覧から開いた明細を保存すると一覧に戻り続�
 test('新規登録直後は保存した明細を隠す古い絞り込みだけ解除する',async({page})=>{
  await tab(page,'list').click();
  await page.locator('#search').fill('架空の過去検索');
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await page.locator('#filter').selectOption('daily');
  await tab(page,'home').click();
  await tab(page,'list').click();
@@ -386,6 +389,7 @@ test('新規登録直後は保存した明細を隠す古い絞り込みだけ�
  await expect(page.locator('#filter')).toHaveValue('');
  await expect(page.locator('#results')).toContainText('架空新規食費');
  await page.locator('#search').fill('架空新規');
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await page.locator('#filter').selectOption('food');
  await tab(page,'add').click();
  await field(page,'store').fill('架空新規2');
@@ -437,6 +441,7 @@ test('過去月から今月に1タップで戻り絞り込みと未保存の予�
  await expect(goCurrent).toHaveCount(0);
  await tab(page,'list').click();
  await page.locator('#search').fill('サミット');
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await page.locator('#filter').selectOption('food');
  await expect(page.locator('#results')).toContainText('サミット');
  await prev.click();
