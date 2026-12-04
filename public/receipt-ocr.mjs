@@ -72,7 +72,19 @@ export async function recognizeReceiptImage(file, signal) {
     worker = await bounded(initialization, signal, 60000)
     if (signal.aborted) throw Error('読み取りを中止しました。')
     const result = await bounded(worker.recognize(image), signal, 90000)
-    const text = result.data.text.trim()
+    let text = result.data.text.trim()
+    // A sparse layout can recover receipts with widely separated text.
+    // Retry once only on an empty result; never replace recognized text.
+    if (!text && typeof worker.setParameters === 'function') {
+      try {
+        await bounded(worker.setParameters({tessedit_pageseg_mode:'11'}), signal, 5000)
+        const retry = await bounded(worker.recognize(image), signal, 35000)
+        text = retry.data.text.trim()
+      } catch (error) {
+        if (signal.aborted) throw error
+      }
+    }
+    if (signal.aborted) throw Error('読み取りを中止しました。')
     if (!text) throw Error('文字が認識できませんでした。')
     if (text.length > 20000) throw Error('認識結果が長すぎます。画像を分けてください。')
     return text
