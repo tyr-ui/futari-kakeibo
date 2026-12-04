@@ -6,13 +6,17 @@ test('確認状態と費目を同時に指定し、状態を編集しても費�
  await page.locator('#nav [data-tab="list"]').click();
  const status=page.locator('#statusFilter'),category=page.locator('#filter'),search=page.locator('#search');
  const results=page.locator('#results'),entries=results.locator('[data-edit]');
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await status.selectOption('confirmed');
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await category.selectOption('food');
  await expect(entries).toHaveCount(1);
  await expect(entries).toContainText('サミット');
  await expect(results).toContainText('食費内訳：42,000円');
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await status.selectOption('pending');
  await expect(entries).toHaveCount(0);
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await category.selectOption('unknown');
  await expect(entries).toHaveCount(2);
  await search.fill('西友');
@@ -24,8 +28,10 @@ test('確認状態と費目を同時に指定し、状態を編集しても費�
  await expect(category).toHaveValue('unknown');
  await expect(search).toHaveValue('西友');
  await expect(entries).toHaveCount(1);
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await status.selectOption('confirmed');
  await expect(entries).toHaveCount(1);
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await status.selectOption('excluded');
  await expect(entries).toHaveCount(0);
  await page.getByRole('button',{name:'絞り込みを解除'}).click();
