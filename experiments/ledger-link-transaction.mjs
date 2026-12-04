@@ -8,16 +8,17 @@ export async function linkReceiptExperiment(db,uid,receipt,choice){
  if(choice.mode==='existing'&&(typeof choice.transactionId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(choice.transactionId)))throw Error('invalid transaction id');
  const candidate=choice.mode==='new'?doc(collection(db,'transactions')):doc(db,'transactions',choice.transactionId);
  const linkRef=doc(db,'transferLinks',key);
- return runTransaction(db,async tx=>{
-  const prior=await tx.get(linkRef);
-  if(prior.exists()){
+ async function readLinked(tx,prior){
    const link=prior.data();
    if(!sameTransferV2(receipt,link.receipt)||typeof link.transactionId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(link.transactionId))throw Error('linked receipt requires review');
    const row=await tx.get(doc(db,'transactions',link.transactionId));
    const lock=await tx.get(doc(db,'transferLocks',link.transactionId));
    if(!row.exists()||!lock.exists()||lock.data().linkId!==key||inspectTransferLink(receipt,{...link,id:key},{...row.data(),id:row.id})!=='linked')throw Error('linked receipt requires review');
    return {state:'linked',transactionId:row.id};
-  }
+ }
+ try{return await runTransaction(db,async tx=>{
+  const prior=await tx.get(linkRef);
+  if(prior.exists())return readLinked(tx,prior);
   const row=await tx.get(candidate),lockRef=doc(db,'transferLocks',candidate.id),lock=await tx.get(lockRef);
   if(lock.exists())throw Error('transaction already linked');
   const link={receipt,transactionId:candidate.id,createdBy:uid,createdAt:serverTimestamp()};
@@ -30,5 +31,15 @@ export async function linkReceiptExperiment(db,uid,receipt,choice){
   }
   tx.set(linkRef,link);tx.set(lockRef,{linkId:key,createdBy:uid,createdAt:serverTimestamp()});
   return {state:'created',transactionId:candidate.id};
- });
+  });
+ }catch(err){
+  // Rules can reject a competing creation before the SDK retries its transaction.
+  // Recover only by verifying an already committed identical link, without writes.
+  if(!['permission-denied','aborted','already-exists','unavailable','deadline-exceeded'].includes(err?.code))throw err;
+  return runTransaction(db,async tx=>{
+   const prior=await tx.get(linkRef);
+   if(!prior.exists())throw err;
+   return readLinked(tx,prior);
+  });
+ }
 }
