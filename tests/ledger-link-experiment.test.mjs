@@ -77,6 +77,24 @@ test('実験v2: 同時受信・逆方向一意性・原子性・既存明細・�
   await assert.rejects(linkReceiptExperiment(a,'a',blockedReceipt,{mode:'existing',transactionId:blocked.id,applyParts:true,expectedUpdatedAt:blockedBefore.updatedAt}),/classified/);
   assert.deepEqual((await getDoc(blocked)).data().parts,blockedBefore.parts);
   assert.equal((await getDoc(doc(a,'transferLinks',transferLinkKey(blockedReceipt)))).exists(),false);
+  // Bypass the experimental client: Rules must reject destructive allocations themselves.
+  const direct=async(target,receipt,patch)=>{
+   const key=transferLinkKey(receipt),batch=writeBatch(a);
+   batch.update(target,{...patch,updatedBy:'a',updatedAt:serverTimestamp()});
+   batch.set(doc(a,'transferLinks',key),{receipt,transactionId:target.id,createdBy:'a',createdAt:serverTimestamp()});
+   batch.set(doc(a,'transferLocks',target.id),{linkId:key,createdBy:'a',createdAt:serverTimestamp()});
+   await assertFails(batch.commit());
+   assert.equal((await getDoc(doc(a,'transferLinks',key))).exists(),false);
+   assert.equal((await getDoc(doc(a,'transferLocks',target.id))).exists(),false);
+  };
+  await direct(blocked,receipt('08','mealLife'),{parts:{...singleParts('unknown',100),unknown:20,food:80}});
+  assert.deepEqual((await getDoc(blocked)).data().parts,blockedBefore.parts);
+  const directTarget=doc(a,'transactions','direct-attack-sample');
+  await assertSucceeds(setDoc(directTarget,{date:p.date,store:p.store,amount:100,parts:singleParts('unknown',100),source:'manual',status:'confirmed',note:'keep',createdBy:'a',updatedBy:'a',createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await direct(directTarget,receipt('09','mealLife'),{parts:{...singleParts('unknown',100),unknown:20,food:80},note:'overwrite'});
+  await direct(directTarget,receipt('10','mealLife'),{parts:{...singleParts('unknown',100),unknown:10,food:80,daily:10}});
+  assert.equal((await getDoc(directTarget)).data().note,'keep');
+  assert.deepEqual((await getDoc(directTarget)).data().parts,singleParts('unknown',100));
   // Reject orphan links, orphan reverse locks and out-of-scope access.
   const orphan=receipt('04'),orphanKey=transferLinkKey(orphan);
   await assertFails(setDoc(doc(a,'transferLinks',orphanKey),{receipt:orphan,transactionId:existing.id,createdBy:'a',createdAt:serverTimestamp()}));
