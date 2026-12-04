@@ -392,3 +392,22 @@ test('日付や金額だけで判定できる場合は店舗・メモ・費目�
  assert.equal(ledgerSearchPredicate('11/24 西友')(row),true);
  assert.equal(reads,2);
 });
+
+test('同じ店舗の固定費が複数あっても照合順は変えず、取引を店舗ごとに一度だけ分類する',()=>{
+ const plan=(id,name,day,amount)=>({id,name,day,amount,category:'utilities',active:true});
+ const row=(id,day,amount,extra={})=>({...base,id,date:'2026-12-'+day,store:'架空 Ａガス',amount,parts:singleParts('utilities',amount),...extra});
+ let reads=0;
+ const rows=[
+  row('late','26',810),row('exact-late','24',900),row('exact-early','07',900),row('early','03',820),
+  row('excluded','02',900,{status:'excluded'}),row('refund','03',-900,{kind:'refund'}),
+  row('other-month','20',900,{date:'2026-11-20'}),row('other-store','03',900,{store:'別のガス'})
+ ];
+ for(const r of rows){const value=r.store;Object.defineProperty(r,'store',{enumerable:true,get(){reads++;return value}})}
+ const result=fixedSummary([plan('early','架空 aガス',3,1000),plan('exact','架空 Ａガス',15,900),plan('late','架空 Aガス',26,1000)],rows,'2026-12');
+ assert.deepEqual(result.items.map(p=>[p.id,p.matches.map(r=>r.id),p.references.map(r=>r.id)]),[
+  ['early',[],['early','exact-early','exact-late']],
+  ['exact',['exact-late','exact-early'],[]],
+  ['late',[],['late','exact-late','exact-early']]
+ ]);
+ assert.equal(reads,5);
+});
