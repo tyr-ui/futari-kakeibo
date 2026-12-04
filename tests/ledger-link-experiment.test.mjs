@@ -6,6 +6,7 @@ import {collection,doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,serverTimestamp
 import {singleParts} from '../public/core.mjs';
 import {parseTransferV2,transferLinkKey} from '../experiments/ledger-transfer-v2.mjs';
 import {linkReceiptExperiment} from '../experiments/ledger-link-transaction.mjs';
+import {holdReceiptLinkExperiment} from '../experiments/ledger-link-hold.mjs';
 const google={email_verified:true,firebase:{sign_in_provider:'google.com'}};
 const receipt=(suffix,source='newLife')=>{
  const p={version:2,currency:'JPY',date:'2026-12-02',store:'架空店',receiptTotal:100,receiptId:'12345678-1234-4123-8123-123456789a'+suffix,...(source==='newLife'?{category:'furniture'}:{foodSubtotal:80})};
@@ -49,6 +50,21 @@ test('実験v2: 同時受信・逆方向一意性・原子性・既存明細・�
   assert.equal((await linkReceiptExperiment(b,'b',receipt('03'),{mode:'existing',transactionId:existing.id})).transactionId,existing.id);
   assert.equal((await getDocs(collection(a,'transactions'))).size,before);
   assert.equal((await getDoc(existing)).data().note,'keep');
+  const priorExisting=(await getDoc(existing)).data(),holdReceipt=receipt('03'),holdKey=transferLinkKey(holdReceipt);
+  await assert.rejects(holdReceiptLinkExperiment(out,'outside',holdReceipt,existing.id,'wrong-receipt'));
+  await assert.rejects(holdReceiptLinkExperiment(a,'a',holdReceipt,id,'wrong-receipt'),/changed/);
+  assert.equal(await holdReceiptLinkExperiment(b,'b',holdReceipt,existing.id,'wrong-receipt'),'held');
+  assert.equal(await holdReceiptLinkExperiment(a,'a',holdReceipt,existing.id,'other'),'already-held');
+  assert.deepEqual((await getDoc(existing)).data(),priorExisting);
+  assert.equal((await getDoc(doc(a,'transferLocks',existing.id))).data().linkId,holdKey);
+  const heldRef=doc(a,'transferLinks',holdKey);
+  assert.equal((await getDoc(heldRef)).data().reviewHold.reason,'wrong-receipt');
+  assert.equal((await getDoc(heldRef)).data().reviewHold.by,'b');
+  await assert.rejects(linkReceiptExperiment(a,'a',holdReceipt,{mode:'new'}),/review hold/);
+  await assert.rejects(linkReceiptExperiment(a,'a',receipt('11'),{mode:'existing',transactionId:existing.id}),/already linked/);
+  await assertFails(updateDoc(heldRef,{reviewHold:{reason:'other',by:'a',at:serverTimestamp()}}));
+  await assertFails(deleteDoc(heldRef));
+  assert.equal((await getDocs(collection(a,'transactions'))).size,before);
   // Excluded or changed transactions remain linked historically, but must not be treated as valid.
   await assertSucceeds(updateDoc(doc(a,'transactions',id),{status:'excluded',updatedBy:'a',updatedAt:serverTimestamp()}));
   await assert.rejects(linkReceiptExperiment(b,'b',p,{mode:'new'}),/review/);
