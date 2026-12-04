@@ -516,3 +516,13 @@ test('本人のメール由来明細も個人JSONバックアップで保持で�
  const row={...base,id:'personal-mail-test',ownerUid:'a',visibility:'private',source:'mail'};
  assert.equal(parseLedgerBackup(createLedgerBackup('personal',[row],[],{amount:0,housingSupport:0},'a')).transactions[0].source,'mail');
 });
+
+test('共用GASは500件超過時に明細を取得・登録せず、開始日も検証する',()=>{
+ const props={PROJECT_ID:'test-project',MAIL_QUERY:'label:card',ALLOWED_SENDERS:'notice@example.invalid',SUBJECT_TEXT:'利用通知',CARD_TEXT:'Olive',START_DATE:'2026-11-01'};
+ let pages=0,gets=0,writes=0;
+ const ctx=vm.createContext({Date:class extends Date{static now(){return Date.parse('2026-12-04T12:00:00Z')}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:()=>{throw Error('cursor advanced')}})},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},Gmail:{Users:{Messages:{list:()=>{pages++;return {messages:Array.from({length:100},(_,i)=>({id:pages+'-'+i})),nextPageToken:String(pages)}},get:()=>{gets++;throw Error('unexpected get')}}}},ScriptApp:{getOAuthToken:()=> 'test'},UrlFetchApp:{fetch:(url,opt)=>{assert.match(url,/sync\/status/);assert.equal(opt.method,'patch');writes++;return {getResponseCode:()=>200,getContentText:()=> '{}'}}},console:{log:()=>{}}});
+ vm.runInContext(readFileSync(new URL('../gas/Code.gs',import.meta.url),'utf8'),ctx);
+ assert.throws(()=>ctx.syncMail(),/500件超/);assert.equal(pages,6);assert.equal(gets,0);assert.equal(writes,1);
+ props.START_DATE='2026-02-30';assert.throws(()=>ctx.previewImport(),/開始日/);assert.equal(pages,6);
+ props.START_DATE='2026-11-01';props.LAST_SUCCESS_MS='invalid';assert.throws(()=>ctx.previewImport(),/同期時刻/);assert.equal(pages,6);
+});
