@@ -90,6 +90,14 @@ test('個人家計の登録画面は共通カード通知を待つ案内を出�
  await page.locator('#nav [data-tab="add"]').click();
  await expect(page.getByText('カード利用のレシート',{exact:true})).toBeVisible();
  await expect(page.getByText('カード通知の明細を優先し、未着の場合は待つか確定明細で欠落を確認してください。',{exact:true})).toBeVisible();
+ // Baseline #93: amount top 446.77 CSS px at 390×664; require at least 20 px improvement.
+ const sharedAmount=await page.locator('#entryAmount').boundingBox();
+ const sharedNav=await page.locator('#nav').boundingBox();
+ expect(sharedAmount).not.toBeNull();
+ expect(sharedNav).not.toBeNull();
+ expect(sharedAmount.y).toBeLessThanOrEqual(426);
+ expect(sharedAmount.y+sharedAmount.height).toBeLessThanOrEqual(sharedNav.y);
+ await expect(page.getByRole('button',{name:'既存明細を探す',exact:true})).toBeVisible();
  // Firebase is intercepted by mockFirebase; all values are synthetic.
  console.log('ENTRY_UI_EVIDENCE '+JSON.stringify({scope:'shared',viewport:page.viewportSize(),amount:await page.locator('#entryAmount').boundingBox()}));
  await page.screenshot({path:'test-results/ui-review/entry-shared.png',animations:'disabled'});
