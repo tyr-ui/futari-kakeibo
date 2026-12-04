@@ -330,3 +330,32 @@ test('実験v2: 同額別会計・変更・欠落・除外・個人明細を区�
  for(const changed of [null,{...row,id:'another'},{...row,status:'excluded'},{...row,store:'別店舗'},{...row,date:'2026-12-01'},{...row,parts:singleParts('unknown',36000)},{...row,ownerUid:'sample'}])assert.equal(inspectTransferLink(n,link,changed),'review');
  assert.equal(inspectTransferLink(n,{...link,receipt:{...n,extra:true}},row),'review');
 });
+
+import {createLinkedBackup,parseLinkedBackup} from '../experiments/linked-backup-v2.mjs';
+test('実験v2バックアップ: 双方向の会計参照を保持し、変更済み明細を要確認として残す',()=>{
+ const receipt=parseTransferV2(v2Text(newV2)),id=transferLinkKey(receipt);
+ const row={...base,id:'backup-row',date:receipt.date,store:receipt.store,amount:receipt.receiptTotal,parts:singleParts('furniture',receipt.receiptTotal)};
+ const link={id,transactionId:row.id,receipt},lock={id:row.id,linkId:id};
+ const make=rows=>createLedgerBackup('shared',rows,[],{amount:0,housingSupport:0},'a');
+ const text=createLinkedBackup(make([row]),[link],[lock]);
+ const result=parseLinkedBackup(text);
+ assert.deepEqual(result.backup.links,[link]);assert.deepEqual(result.backup.locks,[lock]);assert.deepEqual(result.reviewLinkIds,[]);
+ assert.deepEqual(result.backup.ledger,parseLedgerBackup(make([row])));
+ for(const changed of [{...row,status:'excluded'},{...row,store:'別店舗'},{...row,parts:singleParts('unknown',row.amount)}]){
+  const saved=parseLinkedBackup(createLinkedBackup(make([changed]),[link],[lock]));
+  assert.deepEqual(saved.reviewLinkIds,[id]);assert.deepEqual(saved.backup.links,[link]);
+ }
+ // Existing v1 reader is intentionally unchanged; no assumption that v1 means zero links.
+ assert.throws(()=>parseLinkedBackup(make([row])));assert.throws(()=>parseLedgerBackup(text));
+ const otherReceipt={...receipt,receiptId:'12345678-1234-4123-8123-123456789abd'},other={...link,id:transferLinkKey(otherReceipt),receipt:otherReceipt};
+ for(const changes of [
+  {links:[link,link],locks:[lock,lock]},
+  {links:[link,other],locks:[lock,{id:row.id,linkId:other.id}]},
+  {locks:[]},{links:[]},{locks:[{...lock,linkId:'missing'}]},
+  {links:[{...link,transactionId:'missing'}]},{links:[{...link,id:'bad'}]},
+  {links:[{...link,createdBy:'private-uid'}]},{locks:[{...lock,createdAt:0}]},
+  {ledger:{...result.backup.ledger,scope:'personal'}},
+ ])assert.throws(()=>parseLinkedBackup(JSON.stringify({...result.backup,...changes})));
+ assert.throws(()=>createLinkedBackup(make([]),[link],[lock]));
+ assert.throws(()=>createLinkedBackup(createLedgerBackup('personal',[{...row,source:'manual',ownerUid:'a',visibility:'private'}],[],{amount:0,housingSupport:0},'a'),[],[]));
+});
