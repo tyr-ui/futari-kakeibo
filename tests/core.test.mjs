@@ -450,3 +450,29 @@ test('個人通知プレビューは既存金額解析を再利用し、宛先�
  assert.equal(check(notice+'\n利用金額：100円').status,'unsupported-notice');
  assert.equal(calls,2);
 });
+
+import {buildPersonalMailPreview} from '../scripts/build-personal-mail-preview.mjs';
+test('個人専用Gmailプレビューは共通解析器を再利用し、DB権限やトリガーなしで件数だけ返す',()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+ const code=read('../gas-personal/Code.gs');
+ assert.equal(code,buildPersonalMailPreview(read('../gas/Code.gs'),read('../experiments/personal-mail-routing.mjs')));
+ assert.deepEqual(JSON.parse(read('../gas-personal/appsscript.json')).oauthScopes,['https://www.googleapis.com/auth/gmail.readonly']);
+ const props={PERSONAL_RECIPIENT:'personal@example.invalid',SHARED_RECIPIENTS:'shared@example.invalid',ALLOWED_SENDERS:'notice@example.invalid',SUBJECT_TEXT:'利用通知',CARD_TEXT:'Olive'};
+ const calls=[],logs=[];
+ const message=(id,format)=>{
+  calls.push([id,format]);
+  const headers=[{name:'To',value:id==='shared'?'shared@example.invalid':props.PERSONAL_RECIPIENT},{name:'From',value:props.ALLOWED_SENDERS},{name:'Subject',value:props.SUBJECT_TEXT}];
+  return {payload:{headers,mimeType:'text/plain',body:{data:Buffer.from(id==='bad'?notice+'\n認証コード：123456':notice).toString('base64url')}}};
+ };
+ const sandbox=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:key=>props[key]})},
+  Gmail:{Users:{Messages:{list:(owner,args)=>{assert.equal(owner,'me');assert.equal(args.q,'label:personal-card newer_than:30d');assert.equal(args.maxResults,30);return {messages:[{id:'good'},{id:'shared'},{id:'bad'}],nextPageToken:'more'}},get:(_,id,args)=>message(id,args.format)}}},
+  Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:b=>({getDataAsString:()=>b.toString('utf8')})},
+  console:{log:s=>logs.push(s)}});
+ vm.runInContext(code,sandbox);
+ assert.deepEqual(JSON.parse(JSON.stringify(sandbox.previewPersonalImport())),{checked:3,candidates:1,excluded:1,unsupported:1,truncated:true});
+ assert.deepEqual(calls,[['good','metadata'],['good','full'],['shared','metadata'],['bad','metadata'],['bad','full']]);
+ assert.deepEqual(logs,['{"checked":3,"candidates":1,"excluded":1,"unsupported":1,"truncated":true}']);
+ props.SHARED_RECIPIENTS=props.PERSONAL_RECIPIENT;
+ assert.throws(()=>sandbox.previewPersonalImport(),/必須プロパティ/);
+ assert.equal(calls.length,5);
+});
