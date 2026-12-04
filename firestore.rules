@@ -63,6 +63,17 @@ service cloud.firestore {
   match /settings/{id} { allow read: if member() && id=='budget'; allow create,update: if member() && id=='budget' && request.resource.data.keys().hasOnly(['amount','housingSupport']) && request.resource.data.amount is int && request.resource.data.amount>=0 && request.resource.data.amount<=100000000 && request.resource.data.housingSupport is int && request.resource.data.housingSupport>=0 && request.resource.data.housingSupport<=100000000; }
   match /merchantRules/{id} { allow read: if member(); allow create,update: if member() && request.resource.data.keys().hasOnly(['key','category']) && request.resource.data.key is string && request.resource.data.key.size()<=120 && request.resource.data.category in ['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']; }
   match /sync/{id} { allow read: if member() && id=='status'; allow write: if false; }
+
+  // Bank notice candidates are separate from every transaction and never shared by visibility.
+  // Only the trusted importer may create them. The app may read them after explicit deployment.
+  match /bankCandidates/{id} {
+    allow read: if member();
+    allow write: if false;
+  }
+  match /personalSettings/{uid}/bankCandidates/{id} {
+    allow read: if member() && request.auth.uid==uid;
+    allow write: if false;
+  }
   match /{doc=**} { allow read,write: if false; }
  }
 }

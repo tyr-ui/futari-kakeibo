@@ -99,3 +99,20 @@ test('管理者取込済みの個人メールは本人だけ編集でき、一�
  await assertFails(updateDoc(doc(b,path),{status:'excluded',updatedBy:'b',updatedAt:serverTimestamp()}));
  await assertFails(setDoc(doc(a,'personalTransactions/client-mail'),{...tx('a'),source:'mail',ownerUid:'a',visibility:'private'}));
 });
+
+test('銀行通知候補は取引と別のコレクションに隔離し、個人は本人のみ、クライアント書込は拒否',async()=>{
+ const shared='bankCandidates/bank-test',personal='personalSettings/a/bankCandidates/bank-test';
+ await env.withSecurityRulesDisabled(async ctx=>{for(const path of [shared,personal])await setDoc(doc(ctx.firestore(),path),{kind:'incoming',date:'2026-12-04',amount:1234,review:'unreviewed'})});
+ const a=member('a'),b=member('b');
+ await assertSucceeds(getDoc(doc(a,shared)));await assertSucceeds(getDoc(doc(b,shared)));
+ await assertSucceeds(getDocs(collection(a,'bankCandidates')));await assertSucceeds(getDoc(doc(a,personal)));
+ await assertSucceeds(getDocs(collection(a,'personalSettings/a/bankCandidates')));
+ await assertFails(getDoc(doc(b,personal)));await assertFails(getDocs(collection(b,'personalSettings/a/bankCandidates')));
+ for(const db of [member('disabled'),member('outside'),env.unauthenticatedContext().firestore()]){
+  await assertFails(getDoc(doc(db,shared)));await assertFails(getDoc(doc(db,personal)));
+ }
+ for(const [db,path] of [[a,shared],[b,shared],[a,personal]]){
+  await assertFails(updateDoc(doc(db,path),{review:'registered'}));await assertFails(deleteDoc(doc(db,path)));await assertFails(setDoc(doc(db,path+'-forged'),{review:'unreviewed'}));
+ }
+ assert.equal((await getDoc(doc(a,'transactions/bank-test'))).exists(),false);
+});

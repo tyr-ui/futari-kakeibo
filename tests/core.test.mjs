@@ -571,3 +571,20 @@ test('共用・個人の銀行プレビューは同一解析器で件数のみ�
   assert.deepEqual(gets.filter(x=>x[1]==='full').map(x=>x[0]),['good','missing']);assert.deepEqual(logs,[JSON.stringify(result)]);
  }
 });
+
+import {validateBankCandidate,bankCandidateMatches,bankCandidateDraft} from '../public/bank-candidates.mjs';
+test('銀行通知候補は明示確認前に取引に変換せず、収入・支出・振替・精算を区別する',()=>{
+ const row={id:'bank_'+'a'.repeat(64),scope:'personal',ownerUid:'a',kind:'incoming',date:'2026-12-04',amount:4200,review:'unreviewed'};
+ const confirm={confirmedActual:true,store:'架空銀行',kind:'income'};
+ assert.equal(validateBankCandidate(row),row);
+ const {draft}=bankCandidateDraft(row,confirm,'personal','a');assert.equal(draft.visibility,'private');assert.equal(draft.source,'manual');assert.equal(draft.kind,'income');assert.deepEqual(draft.parts,emptyParts());
+ const out={...row,kind:'outgoing'};
+ for(const kind of ['transfer','contribution','settlement'])assert.deepEqual(bankCandidateDraft(out,{...confirm,kind},'personal','a').draft.parts,emptyParts());
+ assert.equal(bankCandidateDraft(out,{...confirm,kind:'expense'},'personal','a').draft.parts.unknown,4200);
+ for(const bad of [{...row,kind:'debitPlanned'},{...row,kind:'debitFailed'},{...row,kind:'transferReceipt'},{...row,review:'registered'},{...row,date:'2026-02-30'}])assert.throws(()=>bankCandidateDraft(bad,confirm,'personal','a'));
+ assert.throws(()=>bankCandidateDraft(row,{...confirm,confirmedActual:false},'personal','a'));
+ assert.throws(()=>bankCandidateDraft(row,confirm,'personal','b'));assert.throws(()=>bankCandidateDraft(row,confirm,'shared','a'));
+ const rows=[{...draft,id:'same'},{...draft,id:'card',kind:'expense',paymentMethod:'card'},{...draft,id:'other',ownerUid:'b'},{...draft,id:'late',date:'2026-12-08'},{...draft,id:'excluded',status:'excluded'}];
+ assert.deepEqual(bankCandidateMatches(row,rows,'personal','a').map(r=>r.id),['same','card']);
+ assert.deepEqual(totals([]),totals([ {...draft,status:'excluded'} ]));
+});
