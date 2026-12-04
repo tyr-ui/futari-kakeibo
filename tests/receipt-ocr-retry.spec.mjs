@@ -26,3 +26,46 @@ test('文字認識の一時失敗後、同じ画像を選び直さず再試行�
  await expect(page.locator('#ocr')).toHaveValue('テスト用レシート\n合計 900円');
  expect(await image.evaluate(el=>el.files.length)).toBe(0);
 });
+
+test('空の認識結果だけ別の文字配置で一度再試行し、入力は自動確定しない',async({page})=>{
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!=='http://127.0.0.1:4178')return route.abort();
+  if(url.pathname==='/ocr/tesseract.min.js')return route.fulfill({contentType:'text/javascript',body:`
+   let workers=0;
+   window.receiptPasses=[];
+   window.Tesseract={createWorker:async()=>{
+    const id=++workers;let mode='default';
+    return {setParameters:async p=>{mode=p.tessedit_pageseg_mode},
+      recognize:async()=>{window.receiptPasses.push([id,mode]);return {data:{text:id===1&&mode==='default'?'   ':id===3?'':'架空レシート\\n合計 900円'}}},
+      terminate:async()=>{}};
+   }};
+  `});
+  return route.continue();
+ });
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="add"]').click();
+ await page.locator('#receipt-tools summary').click();
+ const image=page.locator('#receiptImage'),read=page.locator('#readImage'),status=page.locator('#imageStatus'),ocr=page.locator('#ocr');
+ const amount=page.locator('#entryAmount');
+ const fake={name:'receipt.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgo=','base64')};
+ await amount.fill('1200');
+ await image.setInputFiles(fake);
+ await read.click();
+ await expect(ocr).toHaveValue('架空レシート\n合計 900円');
+ await expect(amount).toHaveValue('1200');
+ expect(await page.evaluate(()=>window.receiptPasses)).toEqual([[1,'default'],[1,'11']]);
+ await ocr.fill('');
+ await image.setInputFiles(fake);
+ await read.click();
+ await expect(ocr).toHaveValue('架空レシート\n合計 900円');
+ expect(await page.evaluate(()=>window.receiptPasses)).toEqual([[1,'default'],[1,'11'],[2,'default']]);
+ await ocr.fill('');
+ await image.setInputFiles(fake);
+ await read.click();
+ await expect(status).toHaveText('文字が認識できませんでした。');
+ await expect(read).toBeEnabled();
+ expect(await image.evaluate(el=>el.files.length)).toBe(1);
+ expect(await page.evaluate(()=>window.receiptPasses)).toEqual([[1,'default'],[1,'11'],[2,'default'],[3,'default'],[3,'11']]);
+ await expect(amount).toHaveValue('1200');
+});
