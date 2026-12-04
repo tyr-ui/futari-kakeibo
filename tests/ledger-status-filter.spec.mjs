@@ -1,0 +1,36 @@
+import {expect,test} from '@playwright/test';
+
+test('確認状態と費目を同時に指定し、状態を編集しても費目と検索を保持する',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="list"]').click();
+ const status=page.locator('#statusFilter'),category=page.locator('#filter'),search=page.locator('#search');
+ const results=page.locator('#results'),entries=results.locator('[data-edit]');
+ await status.selectOption('confirmed');
+ await category.selectOption('food');
+ await expect(entries).toHaveCount(1);
+ await expect(entries).toContainText('サミット');
+ await expect(results).toContainText('食費内訳：42,000円');
+ await status.selectOption('pending');
+ await expect(entries).toHaveCount(0);
+ await category.selectOption('unknown');
+ await expect(entries).toHaveCount(2);
+ await search.fill('西友');
+ await expect(entries).toHaveCount(1);
+ await entries.click();
+ await page.locator('#entry [name="status"]').selectOption('confirmed');
+ await page.locator('#save').click();
+ await expect(status).toHaveValue('');
+ await expect(category).toHaveValue('unknown');
+ await expect(search).toHaveValue('西友');
+ await expect(entries).toHaveCount(1);
+ await status.selectOption('confirmed');
+ await expect(entries).toHaveCount(1);
+ await status.selectOption('excluded');
+ await expect(entries).toHaveCount(0);
+ await page.getByRole('button',{name:'絞り込みを解除'}).click();
+ await expect(status).toHaveValue('');
+ await expect(category).toHaveValue('');
+ await expect(search).toHaveValue('');
+ await expect(entries).toHaveCount(6);
+});
