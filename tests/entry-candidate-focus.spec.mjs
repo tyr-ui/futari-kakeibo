@@ -10,6 +10,7 @@ test('入力欄を離れるだけで候補ボタンが差し替わらず、1回�
  await field('store').fill('西友');
  await amount.pressSequentially('4280');
  await expect(candidate).toBeVisible();
+ await expect(candidate).toContainText('クレジットカード');
  await amount.evaluate(el=>el.addEventListener('change',()=>{el.dataset.committed='yes'},{once:true}));
  const first=await candidate.elementHandle();
  await candidate.focus();
