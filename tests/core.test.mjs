@@ -1,4 +1,4 @@
-import {duplicateConfirmation,previousMonthExpense} from '../public/core.mjs';
+import {duplicateConfirmation,needsDuplicateCheck,previousMonthExpense} from '../public/core.mjs';
 import {checkReceiptImage,receiptImageType,recognizeReceiptImage,receiptImageAccept,maxOcrBytes} from '../public/receipt-ocr.mjs';
 import {mailSyncHealth} from '../public/core.mjs';
 import {normalizeLayout,moveLayoutItem} from '../public/core.mjs';
@@ -238,4 +238,16 @@ test('固定費は同額候補がない場合のみ同月同名の異額支出�
  const exact=fixedSummary([plan],[...entries,row('exact','2026-11-23',10000)],'2026-11').items[0];
  assert.deepEqual(exact.matches.map(r=>r.id),['exact']);
  assert.deepEqual(exact.references,[]);
+});
+
+
+test('重複照合は新規・照合キーの変更・除外からの復活時に行う',()=>{
+ assert.equal(needsDuplicateCheck(base,null),true);
+ assert.equal(needsDuplicateCheck({...base,note:'修正',status:'confirmed'},base),false);
+ assert.equal(needsDuplicateCheck({...base,status:'excluded'},base),false);
+ for(const change of [{date:'2026-11-25'},{amount:4201},{kind:'transfer'},{store:'別店舗'}])assert.equal(needsDuplicateCheck({...base,...change},base),true);
+ assert.equal(needsDuplicateCheck(base,{...base,status:'excluded'}),true);
+ assert.match(duplicateConfirmation([base],true),/変更を保存しますか/);
+ assert.doesNotMatch(duplicateConfirmation([base],true),/新規登録/);
+ assert.equal(candidates({...base},[base]).length,0);
 });

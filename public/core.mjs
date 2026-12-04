@@ -78,7 +78,10 @@ export function entryCandidates(input,rows){
  return candidates({...input,source:'manual',id:input.id??''},rows).sort((a,b)=>Number(b.date===input.date)-Number(a.date===input.date)||b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
 }
 // A fresh server lookup can find notices that were absent from the entry preview.
-export function duplicateConfirmation(rows){
+export function needsDuplicateCheck(next,previous){
+ return next.status!=='excluded'&&(!previous||previous.status==='excluded'||next.date!==previous.date||next.amount!==previous.amount||transactionType(next)!==transactionType(previous)||normalize(next.store)!==normalize(previous.store));
+}
+export function duplicateConfirmation(rows,editing=false){
  const clean=value=>String(value??'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,120);
  const status={pending:'未確定',confirmed:'確認済',excluded:'除外'};
  const lines=rows.slice(0,5).map(row=>[
@@ -87,7 +90,7 @@ export function duplicateConfirmation(rows){
   paymentMethods[row.paymentMethod??(row.source==='mail'?'card':'unknown')]??'未指定',
   status[row.status]??'状態不明'
  ].join(' ／ '));
- return ['同額の既存明細候補 '+rows.length+'件があります。',...lines,...(rows.length>5?['ほか '+(rows.length-5)+'件']:[]),'同じ取引なら取消して既存明細を確認してください。','別の取引として新規登録しますか？'].join('\n');
+ return ['同額の既存明細候補 '+rows.length+'件があります。',...lines,...(rows.length>5?['ほか '+(rows.length-5)+'件']:[]),'同じ取引なら取消して既存明細を確認してください。',editing?'別の取引として変更を保存しますか？':'別の取引として新規登録しますか？'].join('\n');
 }
 export function csv(rows){const cell=v=>'"'+(typeof v==='number'?String(v):String(v??'').replace(/^[\s]*[=+@-]/,m=>"'"+m)).replaceAll('"','""')+'"';return '\ufeff'+[['ID','日付','店舗','金額','取引区分','支払い方法','家賃補助','取得元','状態',...categories.map(c=>c[1]),'メモ'],...rows.map(r=>[r.id,r.date,r.store,r.amount,transactionTypes[transactionType(r)],paymentMethods[r.paymentMethod??'unknown'],r.housingSupport===true?'はい':'',r.source,r.status,...categories.map(([k])=>r.parts[k]),r.note])].map(r=>r.map(cell).join(',')).join('\r\n')}
 
