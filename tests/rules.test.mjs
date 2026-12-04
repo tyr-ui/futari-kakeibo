@@ -88,3 +88,14 @@ test('本人の明細取得はownerUidで限定し、別年を含む全期間の
 
 // Isolated experiment uses a separate demo project and test-only rules.
 import './ledger-link-experiment.test.mjs';
+
+test('管理者取込済みの個人メールは本人だけ編集でき、一般クライアントは作成や取得元変更不可',async()=>{
+ const a=member('a'),b=member('b'),path='personalTransactions/admin-import-test';
+ await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),path),{...tx('a'),source:'mail',ownerUid:'a',visibility:'private',createdBy:'importer',updatedBy:'importer',kind:'expense',paymentMethod:'card'}));
+ await assertSucceeds(getDoc(doc(a,path)));await assertFails(getDoc(doc(b,path)));
+ await assertSucceeds(updateDoc(doc(a,path),{status:'confirmed',updatedBy:'a',updatedAt:serverTimestamp()}));
+ await assertFails(updateDoc(doc(a,path),{source:'manual',updatedBy:'a',updatedAt:serverTimestamp()}));
+ await assertFails(updateDoc(doc(a,path),{ownerUid:'b',updatedBy:'a',updatedAt:serverTimestamp()}));
+ await assertFails(updateDoc(doc(b,path),{status:'excluded',updatedBy:'b',updatedAt:serverTimestamp()}));
+ await assertFails(setDoc(doc(a,'personalTransactions/client-mail'),{...tx('a'),source:'mail',ownerUid:'a',visibility:'private'}));
+});

@@ -486,3 +486,32 @@ test('個人通知の入力補助は共通解析器から生成し、買物通�
  assert.deepEqual(personalNoticeDraft(notice),{date:'2026-12-04',store:'架空店舗',amount:1234});
  for(const bad of [notice+'\n認証コード：123456',notice+'\n利用金額：999円',notice.replace('買物','取消'),notice.replace('2026/12/04','2026/02/30')])assert.throws(()=>personalNoticeDraft(bad));
 });
+
+import {buildPersonalMailSync} from '../scripts/build-personal-mail-preview.mjs';
+import {createHash} from 'node:crypto';
+test('管理権限の個人同期は対象本人だけにcreate-only書込みを行い重複を上書きしない',()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8'),code=read('../gas-personal-sync/Code.gs');
+ assert.equal(code,buildPersonalMailSync(read('../gas/Code.gs'),read('../experiments/personal-mail-routing.mjs')));
+ const props={OWNER_UID:'a',START_DATE:'2026-11-01',PERSONAL_RECIPIENT:'personal@example.invalid',SHARED_RECIPIENTS:'shared@example.invalid',ALLOWED_SENDERS:'notice@example.invalid',SUBJECT_TEXT:'利用通知',CARD_TEXT:'Olive'};
+ const calls=[],stored=new Map(),logs=[];let profile=props.PERSONAL_RECIPIENT,enabled=true;
+ const message=(id,format)=>{
+  const headers=[{name:'To',value:id==='shared'?props.SHARED_RECIPIENTS:props.PERSONAL_RECIPIENT},{name:'From',value:props.ALLOWED_SENDERS},{name:'Subject',value:props.SUBJECT_TEXT},{name:'Message-ID',value:'<'+id+'> '}];
+  return {payload:{headers,mimeType:'text/plain',body:{data:Buffer.from(id==='bad'?notice+'\n認証コード：123456':notice).toString('base64url')}}};
+ };
+ const sandbox=vm.createContext({Date:class extends Date{static now(){return Date.parse('2026-12-04T12:00:00Z')}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>{props[k]=v}})},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
+  Gmail:{Users:{getProfile:()=>({emailAddress:profile}),Messages:{list:()=>({messages:['good','shared','bad'].map(id=>({id}))}),get:(_,id,args)=>message(id,args.format)}}},
+  Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:b=>({getDataAsString:()=>b.toString('utf8')}),computeDigest:(_,s)=>[...createHash('sha256').update(s).digest()],DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'}},
+  ScriptApp:{getOAuthToken:()=> 'test-only'},UrlFetchApp:{fetch:(url,opt)=>{calls.push([url,opt.method]);const response=(code,data)=>({getResponseCode:()=>code,getContentText:()=>JSON.stringify(data)});if(url.endsWith('/members/a')&&opt.method==='get')return response(200,{fields:{enabled:{booleanValue:enabled}}});assert.match(url,/\/personalTransactions\?documentId=personal_mail_[a-f0-9]{64}$/);assert.equal(opt.method,'post');if(stored.has(url))return response(409,{});stored.set(url,JSON.parse(opt.payload).fields);return response(200,{})}},console:{log:s=>logs.push(s)}});
+ vm.runInContext(code,sandbox);
+ assert.throws(()=>sandbox.syncPersonalMail(),/無効/);assert.equal(calls.length,0);
+ props.ENABLE_PERSONAL_SYNC='YES';profile='wrong@example.invalid';assert.throws(()=>sandbox.syncPersonalMail(),/一致/);assert.equal(calls.length,0);
+ profile=props.PERSONAL_RECIPIENT;enabled=false;assert.throws(()=>sandbox.syncPersonalMail(),/有効/);assert.equal(stored.size,0);
+ enabled=true;const result=()=>JSON.parse(JSON.stringify(sandbox.syncPersonalMail()));
+ assert.deepEqual(result(),{checked:3,added:1,duplicate:0,excluded:2});const v=[...stored.values()][0];
+ assert.equal(v.ownerUid.stringValue,'a');assert.equal(v.visibility.stringValue,'private');assert.equal(v.source.stringValue,'mail');assert.equal(v.parts.mapValue.fields.unknown.integerValue,'4200');
+ assert.deepEqual(result(),{checked:3,added:0,duplicate:1,excluded:2});assert.equal(stored.size,1);assert.equal(logs.length,2);
+});
+test('本人のメール由来明細も個人JSONバックアップで保持できる',()=>{
+ const row={...base,id:'personal-mail-test',ownerUid:'a',visibility:'private',source:'mail'};
+ assert.equal(parseLedgerBackup(createLedgerBackup('personal',[row],[],{amount:0,housingSupport:0},'a')).transactions[0].source,'mail');
+});
