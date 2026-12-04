@@ -47,7 +47,7 @@ test('アプリ連携の一致候補を表示しても明細を自動保存し�
  await page.locator('#receipt-tools summary').click();
  const input=page.locator('#ocr');
  const transfer=async(prefix,data)=>{
-  await input.fill(data.date+'\u005cn合計 '+data.receiptTotal+'円\u005cn'+prefix+JSON.stringify(data));
+  await input.fill(data.date+'\n合計 '+data.receiptTotal+'円\n'+prefix+JSON.stringify(data));
   page.once('dialog',d=>d.accept());
   await page.locator('#mealLifeImport').click();
  };
