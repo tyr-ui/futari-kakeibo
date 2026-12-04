@@ -30,7 +30,14 @@ function openVisible(){
  const fail=()=>{if(!current())return;closeVisible();visibleStatus='error';render()};
  visibleTimer=setTimeout(fail,12000);
  visibleUnsubscribe=api.onSnapshot(api.query(api.collection(db,'personalTransactions'),api.where('visibility','==','shared')),{includeMetadataChanges:true},s=>{
-  if(!current()||s.metadata.fromCache)return;
+  if(!current())return;
+  if(s.metadata.fromCache){
+   if(visibleStatus==='ready'){
+    visibleRows=[];visibleStatus='loading';
+    visibleTimer=setTimeout(fail,12000);render();
+   }
+   return;
+  }
   clearTimeout(visibleTimer);visibleTimer=null;
   visibleRows=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.ownerUid!==uid).sort((a,b)=>b.date.localeCompare(a.date));
   visibleStatus='ready';render();
