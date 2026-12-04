@@ -119,7 +119,7 @@ function installPersonalTrigger(){
  if(p.getProperty('ENABLE_PERSONAL_SYNC')!=='YES'||!p.getProperty(personalCursor(c)))throw Error('先に手動同期を確認してください。');
  stopPersonalTrigger();ScriptApp.newTrigger('syncPersonalMail').timeBased().everyMinutes(30).create();
 }
-function stopPersonalTrigger(){for(const t of ScriptApp.getProjectTriggers())if(t.getHandlerFunction()==='syncPersonalMail')ScriptApp.deleteTrigger(t)}
+function stopPersonalTrigger(){stopCombinedMailTrigger('syncPersonalMail')}
 
 // Bank notifications are evidence of a notice, not ledger transactions.
 function bankNoticeKind(headers,alias){
@@ -189,7 +189,7 @@ function syncBankCandidatesForMailbox(c,scope,alias){
    if(member.code!==200||member.data?.fields?.enabled?.booleanValue!==true)throw Error('本人UIDは有効なメンバーではありません。');
   }
   const start=Date.parse(c.start+'T00:00:00+09:00'),now=Date.now();
-  const cursor='BANK_LAST_'+hash(JSON.stringify([scope,alias,scope==='personal'?c.uid:'',c.start,'v1']));
+  const cursor=bankCursorKey(c,scope,alias);
   const last=Number(p.getProperty(cursor)||0);
   if(!Number.isFinite(start)||start>now||!Number.isFinite(last)||last<0||last>now)throw Error('開始日または同期時刻を確認してください。');
   const after=Math.floor(Math.max(start,last?last-86400000:start)/1000),ids=[];
@@ -227,6 +227,35 @@ function syncBankCandidatesForMailbox(c,scope,alias){
  }finally{lock.releaseLock()}
 }
 
+function bankCursorKey(c,scope,alias){return 'BANK_LAST_'+hash(JSON.stringify([scope,alias,scope==='personal'?c.uid:'',c.start,'v1']))}
+function runCombinedMail(card,bank){
+ const result={card:'failed',bank:'failed'};
+ try{if(card()!==undefined)result.card='ok'}catch(_){}
+ try{if(bank()!==undefined)result.bank='ok'}catch(_){}
+ console.log(JSON.stringify(result));
+ if(result.card!=='ok'||result.bank!=='ok')throw Error('メール同期の一部に失敗しました。カード・銀行の各手動同期で原因を確認してください。');
+ return result;
+}
+function installCombinedMailTrigger(cardKey,bankKey,legacy){
+ const p=PropertiesService.getScriptProperties(),now=Date.now();
+ for(const key of [cardKey,bankKey]){
+  const value=Number(p.getProperty(key)||0);
+  if(!Number.isFinite(value)||value<=0||value>now)throw Error('先にカード・銀行の両方の手動同期と結果を確認してください。');
+ }
+ const triggers=ScriptApp.getProjectTriggers().filter(t=>['syncAllMail',legacy].includes(t.getHandlerFunction()));
+ if(triggers.length===1&&triggers[0].getHandlerFunction()==='syncAllMail')return 'already-installed';
+ if(triggers.length)throw Error('先に旧同期トリガーを停止してください。');
+ ScriptApp.newTrigger('syncAllMail').timeBased().everyMinutes(30).create();
+ return 'installed';
+}
+function stopCombinedMailTrigger(legacy){
+ for(const t of ScriptApp.getProjectTriggers())if(['syncAllMail',legacy].includes(t.getHandlerFunction()))ScriptApp.deleteTrigger(t);
+}
+
 function previewBankNotices(){const c=personalSyncConfig();return previewBankNoticesForMailbox(c.personalAlias,c.start)}
 
 function syncBankCandidates(){const c=personalSyncConfig();return syncBankCandidatesForMailbox(c,'personal',c.personalAlias)}
+
+function syncAllMail(){const c=personalSyncConfig();if(PropertiesService.getScriptProperties().getProperty('ENABLE_PERSONAL_SYNC')!=='YES')throw Error('個人同期は無効です。');return runCombinedMail(syncPersonalMail,syncBankCandidates)}
+function installCombinedTrigger(){const c=personalSyncConfig();if(PropertiesService.getScriptProperties().getProperty('ENABLE_PERSONAL_SYNC')!=='YES')throw Error('個人同期は無効です。');return installCombinedMailTrigger(personalCursor(c),bankCursorKey(c,'personal',c.personalAlias),'syncPersonalMail')}
+function stopCombinedTrigger(){stopCombinedMailTrigger('syncPersonalMail')}
