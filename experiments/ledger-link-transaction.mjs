@@ -10,6 +10,7 @@ export async function linkReceiptExperiment(db,uid,receipt,choice){
  const linkRef=doc(db,'transferLinks',key);
  async function readLinked(tx,prior){
    const link=prior.data();
+   if(Object.hasOwn(link,'reviewHold'))throw Error('linked receipt is on review hold');
    if(!sameTransferV2(receipt,link.receipt)||typeof link.transactionId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(link.transactionId))throw Error('linked receipt requires review');
    const row=await tx.get(doc(db,'transactions',link.transactionId));
    const lock=await tx.get(doc(db,'transferLocks',link.transactionId));
