@@ -64,3 +64,60 @@ function sharedNoticeDraft(body){
  if(!p)throw Error('日付・店舗・利用金額を一意に確認できません。');
  return {date:p.date,store:p.store,amount:p.amount};
 }
+
+// Bank notifications are evidence of a notice, not ledger transactions.
+function bankNoticeKind(headers,alias){
+ if(!Array.isArray(headers)||mailbox(singleHeader(headers,'to'))!==alias)return 'excluded';
+ const from=mailbox(singleHeader(headers,'from')),subject=singleHeader(headers,'subject');
+ if(typeof subject!=='string'||/[\r\n]/.test(subject))return 'excluded';
+ const s=subject.normalize('NFKC').trim().replace(/^(?:【三井住友銀行】|〖三井住友銀行〗|\[三井住友銀行\])\s*/,'');
+ if(from==='smbc_service@dn.smbc.co.jp')return s==='振込受付完了のお知らせ'?'transferReceipt':'excluded';
+ if(from!=='smbc_kakunin@dn.smbc.co.jp')return 'excluded';
+ if(/認証|ワンタイム|パスワード|本人確認|不正/.test(s))return 'excluded';
+ return ({'振込入金のお知らせ':'incoming','口座出金通知のお知らせ':'outgoing','口座引き落としの事前お知らせ':'debitPlanned','口座引き落とし未済のお知らせ':'debitFailed'})[s]||'unknown';
+}
+function bankNoticeDetails(kind,body){
+ if(!['incoming','outgoing','debitPlanned','debitFailed'].includes(kind)||typeof body!=='string'||body.length>20000)return null;
+ const lines=body.normalize('NFKC').split(/\r?\n/).map(s=>s.trim());
+ if(lines.some(s=>/認証コード|ワンタイムパスワード|本人確認コード/.test(s)))return null;
+ const values=key=>lines.flatMap(line=>{const m=line.match(new RegExp('^'+key+'\\s*:\\s*(.+)$'));return m?[m[1].trim()]:[]});
+ const keys={incoming:['入金日','金額'],outgoing:['出金日','出金額'],debitPlanned:['口座引落予定日','引落金額'],debitFailed:['口座引落日','引落金額']}[kind];
+ const dates=values(keys[0]),amounts=values(keys[1]);
+ if(dates.length!==1||!amounts.length||amounts.length>100||(['incoming','outgoing'].includes(kind)&&amounts.length!==1))return null;
+ const m=dates[0].match(/^(20\d{2})年(\d{1,2})月(\d{1,2})日$/);
+ if(!m)return null;
+ const date=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'),dt=new Date(date+'T00:00:00Z');
+ if(isNaN(dt)||dt.toISOString().slice(0,10)!==date)return null;
+ const parsed=amounts.map(s=>{const a=s.match(/^(\d{1,3}(?:,\d{3})+|\d+)\s*円$/);return a?Number(a[1].replace(/,/g,'')):NaN});
+ if(parsed.some(n=>!Number.isSafeInteger(n)||n<=0||n>100000000))return null;
+ // Never return account numbers, names, message text, or a suggested ledger kind.
+ return {kind,date,amounts:parsed};
+}
+function previewBankNoticesForMailbox(alias,start){
+ if(!alias||mailbox(Gmail.Users.getProfile('me').emailAddress)!==alias)throw Error('専用Gmailを確認してください。');
+ const ms=Date.parse(start+'T00:00:00+09:00');
+ if(!Number.isFinite(ms)||ms>Date.now())throw Error('開始日を確認してください。');
+ const counts={checked:0,incoming:0,outgoing:0,debitPlanned:0,debitFailed:0,transferReceipt:0,unknown:0,excluded:0,detailsAvailable:0,detailsMissing:0,truncated:false};
+ let token;
+ do{
+  const page=Gmail.Users.Messages.list('me',{q:'after:'+Math.floor(ms/1000)+' {from:smbc_kakunin@dn.smbc.co.jp from:smbc_service@dn.smbc.co.jp}',maxResults:100,pageToken:token});
+  for(const item of page.messages||[]){
+   if(counts.checked>=100){counts.truncated=true;break}
+   counts.checked++;
+   const meta=Gmail.Users.Messages.get('me',item.id,{format:'metadata',metadataHeaders:['To','From','Subject']});
+   const kind=bankNoticeKind(meta.payload?.headers||[],alias);
+   if(kind==='excluded'||kind==='unknown'||kind==='transferReceipt'){counts[kind]++;continue}
+   const full=Gmail.Users.Messages.get('me',item.id,{format:'full'});
+   if(bankNoticeKind(full.payload?.headers||[],alias)!==kind){counts.excluded++;continue}
+   counts[kind]++;
+   const detail=bankNoticeDetails(kind,plain(full.payload));
+   if(detail&&detail.date>=start)counts.detailsAvailable++;else counts.detailsMissing++;
+  }
+  token=page.nextPageToken;
+  if(counts.checked>=100&&token)counts.truncated=true;
+ }while(token&&!counts.truncated);
+ // Count only, never log individual dates, amounts or bank account details.
+ console.log(JSON.stringify(counts));return counts;
+}
+
+function previewBankNotices(){const c=config();if(!c.sharedAlias)throw Error('共用専用Gmailを設定してください。');return previewBankNoticesForMailbox(c.sharedAlias,c.start)}

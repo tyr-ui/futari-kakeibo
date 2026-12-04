@@ -42,3 +42,6 @@ experiments/personal-mail-routing.mjs は架空ヘッダーによる純粋関数
 
 ## 共用専用受信箱（追加方式）
 既存の共用GASは SHARED_RECIPIENT が未設定なら従来方式のまま。専用方式は SHARED_RECIPIENT と START_DATE を使用し、実行アカウントと単一Toを照合する。既存の LAST_SUCCESS_MS と mail_ ID は維持。切替前に既存設定を控え、previewImport で件数を確認する。銀行通知は件数のみ、明細登録なし。実メール・GAS認可は未検証。既存トリガーが稼働中の場合は本人が停止してから切り替えること。
+
+## 銀行通知の確認試験（2026-12-05）
+公式見本（https://www.smbc.co.jp/kojin/mailannai/mailinfo/sample_1.html 、sample_3.html、sample_5.html、https://www.smbc.co.jp/kojin/direct/securi/mail_sample.html）と公式送信元（https://qa.smbc.co.jp/faq/show/5490）を基に、振込入金・口座出金・引落予定・引落未済・振込受付を別分類する。受付は金額確定を表さず、引落予定・未済は支出に計上しない。出金は現金・振替・デビット等があり、入金も収入とは限らない。共用/個人の専用GASに同じ `previewBankNotices` を追加。開始日から公式2送信元を最大100件、Toと件名を確認し、対応通知のみ本文から日付と円金額を抽出。口座番号・依頼人名・内容・原文は返さない。種類別件数、詳細有無だけをログ表示。複数引落額は別個の候補のまま、合算しない。詳細設定なし・曖昧な金額・不正日付は詳細なし。Gmail実行アカウント照合必須、DB/IAM/Rules/カーソル/既存カード同期は変更なし。受信メールの真正性は別問題。実通知、認可、銀行候補の保存と家計簿確認UIは未実装・未検証。
