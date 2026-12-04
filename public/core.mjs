@@ -50,6 +50,12 @@ export function candidateIndex(rows){
  };
 }
 export function candidates(row,rows){return rows.filter(r=>r.id!==row.id&&r.status!=='excluded'&&transactionType(r)===transactionType(row)&&r.amount===row.amount&&Math.abs(Date.parse(r.date)-Date.parse(row.date))<=86400000*2&&(r.source!==row.source||normalize(r.store)===normalize(row.store)))}
+// Reuse existing candidate matching; this is a review hint, not proof of identity.
+export function hasMailManualCandidate(row,matches){
+ if(row.status==='excluded'||!['mail','manual'].includes(row.source))return false;
+ return matches.some(candidate=>candidate.id!==row.id&&candidate.status!=='excluded'&&
+   ((row.source==='mail'&&candidate.source==='manual')||(row.source==='manual'&&candidate.source==='mail')));
+}
 export function receiptText(text){
  const normalized=text.normalize('NFKC');
  const lines=normalized.split(/\n/).map(s=>s.trim()).filter(Boolean);

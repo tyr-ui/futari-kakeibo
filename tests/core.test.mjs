@@ -1,4 +1,4 @@
-import {duplicateConfirmation,needsDuplicateCheck,previousMonthExpense} from '../public/core.mjs';
+import {duplicateConfirmation,needsDuplicateCheck,previousMonthExpense,hasMailManualCandidate} from '../public/core.mjs';
 import {checkReceiptImage,receiptImageType,recognizeReceiptImage,receiptImageAccept,maxOcrBytes} from '../public/receipt-ocr.mjs';
 import {mailSyncHealth} from '../public/core.mjs';
 import {normalizeLayout,moveLayoutItem} from '../public/core.mjs';
@@ -250,4 +250,21 @@ test('重複照合は新規・照合キーの変更・除外からの復活時�
  assert.match(duplicateConfirmation([base],true),/変更を保存しますか/);
  assert.doesNotMatch(duplicateConfirmation([base],true),/新規登録/);
  assert.equal(candidates({...base},[base]).length,0);
+});
+
+test('後着メールと手入力の候補は取得済み明細から識別し、自動除外しない',()=>{
+ const manual={...base,id:'manual',source:'manual',status:'confirmed'};
+ const mail={...base,id:'mail',source:'mail',status:'pending'};
+ const other={...manual,id:'other',amount:4201,parts:singleParts('food',4201)};
+ assert.equal(hasMailManualCandidate(manual,candidateIndex([manual,other])(manual)),false);
+ const rows=[manual,other,mail],match=candidateIndex(rows);
+ assert.equal(hasMailManualCandidate(manual,match(manual)),true);
+ assert.equal(hasMailManualCandidate(mail,match(mail)),true);
+ assert.equal(hasMailManualCandidate(other,match(other)),false);
+ assert.equal(totals(rows).sum,12601);
+ const excluded={...mail,status:'excluded'},next=candidateIndex([manual,excluded]);
+ assert.equal(hasMailManualCandidate(manual,next(manual)),false);
+ assert.equal(hasMailManualCandidate(excluded,next(excluded)),false);
+ const manual2={...manual,id:'manual2'};
+ assert.equal(hasMailManualCandidate(manual,candidateIndex([manual,manual2])(manual)),false);
 });
