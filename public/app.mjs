@@ -9,7 +9,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const demo=new URLSearchParams(location.search).has('demo');let api,auth,db,user,rows=[],rules=[],settings={amount:0,housingSupport:0},sync=null,month=today().slice(0,7),tab='home',edit=null,unsubs=[],filter='',statusFilter='',search='',loadError='',saving=false,ready=new Set(),loadTimer=null,mode='shared',sharedRows=[],personalRows=[],visibleRows=[],sharedBudget={amount:0,housingSupport:0},personalBudget={amount:0,housingSupport:0},sharedFixed=[],personalFixed=[],fixedEdit=null;
 const names=Object.fromEntries(categories);const stateNames={pending:'未確定',confirmed:'確認済',excluded:'除外'};const srcNames={mail:'メール',manual:'手入力'};
 const current=()=>rows.filter(r=>r.date.startsWith(month));const active=()=>current().filter(r=>r.status!=='excluded');const monthLabel=m=>m.replace('-','年')+'月';
-let ocrController=null,visibleUnsubscribe=null,visibleEpoch=0,visibleStatus='idle';
+let ocrController=null,visibleUnsubscribe=null,visibleEpoch=0,visibleStatus='idle',visibleTimer=null;
 let sharedUnsubscribe=null,sharedEpoch=0,loadSharedYear=null,loadedSharedYear='';
 function closeSharedYear(){sharedEpoch++;sharedUnsubscribe?.();sharedUnsubscribe=null}
 function changeMonth(next){if(saving||!mayLeaveDraft()){if($('#month'))$('#month').value=month;return}try{ledgerYearWindow(next)}catch(err){alert(err.message);if($('#month'))$('#month').value=month;return}const changed=month.slice(0,4)!==next.slice(0,4);month=next;if(changed&&!demo&&mode==='shared'){loadSharedYear?.();}else render()}
@@ -17,8 +17,25 @@ async function readSharedRange(range){const q=api.query(api.collection(db,'trans
 
 let indexedRows=null,indexedCandidates=()=>[];
 function matching(row){if(indexedRows!==rows){indexedRows=rows;indexedCandidates=candidateIndex(rows)}return indexedCandidates(row)}
-function closeVisible(){visibleEpoch++;if(visibleUnsubscribe)visibleUnsubscribe();visibleUnsubscribe=null;visibleRows=[];visibleStatus='idle'}
-function openVisible(){closeVisible();if(demo){visibleStatus='ready';return}const uid=user?.uid,epoch=visibleEpoch;if(!uid)return;visibleStatus='loading';const current=()=>visibleEpoch===epoch&&user?.uid===uid&&mode==='visible';visibleUnsubscribe=api.onSnapshot(api.query(api.collection(db,'personalTransactions'),api.where('visibility','==','shared')),{includeMetadataChanges:true},s=>{if(!current()||s.metadata.fromCache)return;visibleRows=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.ownerUid!==uid).sort((a,b)=>b.date.localeCompare(a.date));visibleStatus='ready';render()},()=>{if(!current())return;closeVisible();visibleStatus='error';render()})}
+function closeVisible(){
+ visibleEpoch++;clearTimeout(visibleTimer);visibleTimer=null;
+ visibleUnsubscribe?.();visibleUnsubscribe=null;visibleRows=[];visibleStatus='idle';
+}
+function openVisible(){
+ closeVisible();
+ if(demo){visibleStatus='ready';return}
+ const uid=user?.uid,epoch=visibleEpoch;if(!uid)return;
+ visibleStatus='loading';
+ const current=()=>visibleEpoch===epoch&&user?.uid===uid&&mode==='visible';
+ const fail=()=>{if(!current())return;closeVisible();visibleStatus='error';render()};
+ visibleTimer=setTimeout(fail,12000);
+ visibleUnsubscribe=api.onSnapshot(api.query(api.collection(db,'personalTransactions'),api.where('visibility','==','shared')),{includeMetadataChanges:true},s=>{
+  if(!current()||s.metadata.fromCache)return;
+  clearTimeout(visibleTimer);visibleTimer=null;
+  visibleRows=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.ownerUid!==uid).sort((a,b)=>b.date.localeCompare(a.date));
+  visibleStatus='ready';render();
+ },fail);
+}
 let personalUnsubscribe=null,personalEpoch=0,personalStatus='idle',personalTimer=null;
 function closePersonal(){
  personalEpoch++;clearTimeout(personalTimer);personalTimer=null;
@@ -90,7 +107,7 @@ function duplicateDetails(row){
  return '<p class="small">'+esc(paymentMethods[row.paymentMethod]??paymentMethods.unknown)+' ／ '+esc(parts||'費目内訳なし')+'</p>'+(row.note?'<p class="small">メモ：'+esc(row.note)+'</p>':'');
 }
 function monthPicker(){const currentMonth=today().slice(0,7);return `<div class="month"><button type="button" data-month="${adjacentMonth(month,-1)||''}" ${adjacentMonth(month,-1)?'':'disabled'} aria-label="前月">‹</button><strong>${monthLabel(month)}</strong><input aria-label="表示月" id="month" type="month" min="2000-01" max="2099-12" value="${month}"><button type="button" data-month="${adjacentMonth(month,1)||''}" ${adjacentMonth(month,1)?'':'disabled'} aria-label="翌月">›</button>${month!==currentMonth?`<button type="button" data-month="${currentMonth}">今月に戻る</button>`:''}</div>`}
-function render(){abortOcr();draftBaseline=null;if(!user)return;loadLayout();if(!demo&&ready.size!==6){nav.hidden=true;return}selectData();nav.hidden=mode==='visible';$('#logout').hidden=demo;if(mode==='personal'&&personalStatus!=='ready'&&!demo){nav.hidden=true;app.innerHTML=modeBar()+'<section class="card"><h1>個人家計</h1>'+(personalStatus==='error'?'<p role="alert">本人の明細を取得できませんでした。通信を確認してください。</p><button type="button" id="retryPersonal">再試行</button>':'<p role="status">本人の明細を同期中…</p>')+'</section>';wireMode();if($('#retryPersonal'))$('#retryPersonal').onclick=()=>{openPersonal();render()};return}if(mode==='visible'){app.innerHTML=modeBar()+'<section class="card"><h1>相手の共有明細</h1><p class="small">相手が明示的に共有した個人明細のみ表示。共通家計や自分の家計には計上しません。編集は登録した本人のみ可能です。</p>'+((visibleStatus==='loading')?'<p role="status">共有明細を取得中…</p>':visibleStatus==='error'?'<p role="alert">共有明細を取得できませんでした。</p><button type="button" id="retryVisible">再試行</button>':(visibleRows.filter(r=>r.ownerUid!==user.uid&&r.status!=='excluded').length?visibleRows.filter(r=>r.ownerUid!==user.uid&&r.status!=='excluded').map(r=>'<div class="item"><span class="grow"><strong>'+esc(r.store)+'</strong><small>'+esc(r.date)+' ・ '+esc(stateNames[r.status])+' ・ '+esc(transactionTypes[transactionType(r)])+'</small><small>'+esc(r.note)+'</small></span><span class="num">'+yen(r.amount)+'</span></div>').join(''):'<p class="small">共有明細はありません</p>'))+'</section>';wireMode();if($('#retryVisible'))$('#retryVisible').onclick=()=>{openVisible();render()};return}nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===tab;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const t=totals(current()),budget=budgetStatus(t,settings.amount),plans=mode==='personal'?personalFixed:sharedFixed,fixed=fixedSummary(plans,rows,month),support=housingSupportSummary(current(),settings.housingSupport);let body='';
+function render(){abortOcr();draftBaseline=null;if(!user)return;loadLayout();if(!demo&&ready.size!==6){nav.hidden=true;return}selectData();nav.hidden=mode==='visible';$('#logout').hidden=demo;if(mode==='personal'&&personalStatus!=='ready'&&!demo){nav.hidden=true;app.innerHTML=modeBar()+'<section class="card"><h1>個人家計</h1>'+(personalStatus==='error'?'<p role="alert">本人の明細を取得できませんでした。通信を確認してください。</p><button type="button" id="retryPersonal">再試行</button>':'<p role="status">本人の明細を同期中…</p>')+'</section>';wireMode();if($('#retryPersonal'))$('#retryPersonal').onclick=()=>{openPersonal();render()};return}if(mode==='visible'){app.innerHTML=modeBar()+'<section class="card"><h1>相手の共有明細</h1><p class="small">相手が明示的に共有した個人明細のみ表示。共通家計や自分の家計には計上しません。編集は登録した本人のみ可能です。</p>'+((visibleStatus==='loading')?'<p role="status">共有明細を取得中…</p>':visibleStatus==='error'?'<p role="alert">共有明細を取得できませんでした。通信を確認してください。</p><button type="button" id="retryVisible">再試行</button>':(visibleRows.filter(r=>r.ownerUid!==user.uid&&r.status!=='excluded').length?visibleRows.filter(r=>r.ownerUid!==user.uid&&r.status!=='excluded').map(r=>'<div class="item"><span class="grow"><strong>'+esc(r.store)+'</strong><small>'+esc(r.date)+' ・ '+esc(stateNames[r.status])+' ・ '+esc(transactionTypes[transactionType(r)])+'</small><small>'+esc(r.note)+'</small></span><span class="num">'+yen(r.amount)+'</span></div>').join(''):'<p class="small">共有明細はありません</p>'))+'</section>';wireMode();if($('#retryVisible'))$('#retryVisible').onclick=()=>{openVisible();render()};return}nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===tab;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const t=totals(current()),budget=budgetStatus(t,settings.amount),plans=mode==='personal'?personalFixed:sharedFixed,fixed=fixedSummary(plans,rows,month),support=housingSupportSummary(current(),settings.housingSupport);let body='';
 const mailHealth=mailSyncHealth(sync);
 if(tab==='home'){
  const previousExpense=previousMonthExpense(rows,month,!demo&&mode==='shared'?loadedSharedYear:null);const y=month.slice(0,4),months=Array.from({length:12},(_,i)=>({m:`${y}-${String(i+1).padStart(2,'0')}`,n:i+1})).map(o=>({...o,v:totals(rows.filter(r=>r.date.startsWith(o.m))).sum}));const max=Math.max(1,...months.map(o=>o.v));const reviews=active().filter(r=>r.status==='pending'||r.parts.unknown||matching(r).length).length;
