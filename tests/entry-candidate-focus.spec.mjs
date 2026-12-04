@@ -38,3 +38,25 @@ test('入力欄を離れるだけで候補ボタンが差し替わらず、1回�
  await expect(page.getByRole('heading',{name:'明細を確認・修正'})).toBeVisible();
  await expect(field('store')).toHaveValue('西友');
 });
+
+test('アプリ連携の一致候補を表示しても明細を自動保存しない',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="add"]').click();
+ const month=(await page.locator('#entryDate').inputValue()).slice(0,7);
+ await page.locator('#receipt-tools summary').click();
+ const input=page.locator('#ocr');
+ const transfer=async(prefix,data)=>{
+  await input.fill(data.date+'\u005cn合計 '+data.receiptTotal+'円\u005cn'+prefix+JSON.stringify(data));
+  page.once('dialog',d=>d.accept());
+  await page.locator('#mealLifeImport').click();
+ };
+ await transfer('NewLife purchase v1 ',{version:1,currency:'JPY',date:month+'-12',store:'ニトリ',receiptTotal:9500,category:'furniture'});
+ await expect(page.locator('#entryCandidates button').filter({hasText:'ニトリ'})).toContainText('連携内容と一致（同じ取引か要確認）');
+ await transfer('MealLife receipt v1 ',{version:1,currency:'JPY',date:month+'-20',store:'サミット',receiptTotal:42000,foodSubtotal:42000});
+ await expect(page.locator('#entryCandidates button').filter({hasText:'サミット'})).toContainText('連携内容と一致（同じ取引か要確認）');
+ await transfer('MealLife receipt v1 ',{version:1,currency:'JPY',date:month+'-24',store:'西友',receiptTotal:4280,foodSubtotal:4280});
+ const candidate=page.locator('#entryCandidates button').filter({hasText:'西友'});
+ await expect(candidate).toBeVisible();await expect(candidate).not.toContainText('連携内容と一致');
+ await expect(page.locator('#formError')).toContainText('未保存');
+});
