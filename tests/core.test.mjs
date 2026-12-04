@@ -53,6 +53,8 @@ test('MealLife内訳反映は他費目と総額を維持、競合・除外・金
  assert.deepEqual(mealLifeParts(transfer,row),{...emptyParts(),food:3000,daily:1000,unknown:200});
  assert.equal(JSON.stringify(row),before);
  assert.throws(()=>mealLifeParts({...transfer,foodSubtotal:3300},row));
+ assert.throws(()=>mealLifeParts({...transfer,foodSubtotal:1999},row),/食費を減額/);
+ assert.deepEqual(mealLifeParts({...transfer,foodSubtotal:2000},row),row.parts);
  assert.throws(()=>mealLifeParts(transfer,{...row,status:'excluded'}));
  assert.throws(()=>mealLifeParts(transfer,{...row,amount:4300}));
 });
