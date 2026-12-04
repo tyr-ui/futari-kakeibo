@@ -39,6 +39,13 @@ test('メールと手入力の重複候補だけを絞り込んで確認でき�
  const duplicates=page.getByRole('region',{name:'重複候補の確認'});
  await expect(duplicates).toContainText('確認が終わるまでは両方とも集計されます');
  await expect(duplicates.getByRole('button',{name:/西友/})).toBeVisible();
+ await expect(duplicates.getByText('開いている明細（保存済み）',{exact:true})).toBeVisible();
+ await expect(duplicates.getByText(/食費 4,280円/)).toBeVisible();
+ await expect(duplicates.getByText(/未分類 4,280円/)).toBeVisible();
+ const before=await field('status').inputValue();
+ await duplicates.getByRole('button',{name:'この明細の確認状態へ移動'}).click();
+ await expect(field('status')).toBeFocused();
+ await expect(field('status')).toHaveValue(before);
  await expect(field('p_food')).toHaveValue('4280');
  await page.getByRole('button',{name:'‹ 要確認一覧に戻る'}).click();
  await expect(filter).toHaveValue('mailManual');
