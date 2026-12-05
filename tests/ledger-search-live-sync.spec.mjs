@@ -16,6 +16,10 @@ async function mockFirebase(page){
    export const getDocFromServer=async()=>snap({enabled:true});
    const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7)+'-15';
    window.ledgerTestSnapshots=new Map();
+   export const getDocsFromServer=ref=>new Promise(resolve=>{
+    window.ledgerTestExportReads=(window.ledgerTestExportReads||0)+1;
+    window.finishLedgerExport=()=>resolve(snap(undefined,[{id:'export-test',data:()=>({store:'架空CSV店舗',date,amount:1200,parts:{food:1200},status:'confirmed',kind:'expense',source:'manual',note:''})}]));
+   });
    export const onSnapshot=(ref,opts,next,error)=>{
     if(ref.path==='transactions'||ref.path==='personalTransactions'){
      const emit=stores=>next(snap(undefined,stores.map((store,i)=>({id:String(i),data:()=>({ownerUid:'sample-a',store,date,amount:900,parts:{food:900},status:'confirmed',kind:'expense',source:'manual',note:''})}))));
@@ -228,4 +232,37 @@ for(const source of ['transactions','personalTransactions'])test(source+'の同�
  await expect(status).toHaveText('');
  await expect(save).toBeEnabled();
  await expect(file).toBeEnabled();
+});
+
+
+test('全期間CSV取得中の同期では操作を維持し、家計切替後の遅延結果は保存しない',async({page})=>{
+ await mockFirebase(page);
+ await page.goto('/');
+ await page.locator('#nav [data-tab="review"]').click();
+ const panel=page.locator('#ledgerExportPanel'),all=panel.locator('#exportAll'),month=panel.locator('#export'),status=panel.getByRole('status');
+ page.once('dialog',d=>d.accept());await all.click();
+ await expect(status).toHaveText('CSVを準備中…');
+ await expect(all).toBeDisabled();await expect(month).toBeDisabled();
+ const original=await panel.elementHandle();
+ await page.evaluate(()=>window.ledgerTestSnapshots.get('transactions')(['架空スーパー支店','架空の文房具店']));
+ expect(await original.evaluate(el=>el.isConnected)).toBe(true);
+ await expect(all).toBeDisabled();await expect(month).toBeDisabled();
+ expect(await page.evaluate(()=>window.ledgerTestExportReads)).toBe(1);
+ const download=page.waitForEvent('download');
+ await page.evaluate(()=>window.finishLedgerExport());
+ const result=await download;
+ expect(result.suggestedFilename()).toBe('kakeibo-shared-all.csv');
+ const csvText=await (await import('node:fs/promises')).readFile(await result.path(),'utf8');
+ expect(csvText).toContain('架空CSV店舗');
+ await expect(status).toContainText('CSVの保存を開始');
+ await expect(all).toBeEnabled();await expect(month).toBeEnabled();
+ page.once('dialog',d=>d.accept());await all.click();
+ await expect(status).toHaveText('CSVを準備中…');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await expect(status).toHaveText('');
+ const lateDownloads=[];page.on('download',d=>lateDownloads.push(d));
+ await page.evaluate(async()=>{window.finishLedgerExport();await Promise.resolve();await Promise.resolve()});
+ await expect(status).toHaveText('');
+ await expect(all).toBeEnabled();await expect(month).toBeEnabled();
+ expect(lateDownloads).toHaveLength(0);
 });
