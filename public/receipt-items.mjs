@@ -11,6 +11,9 @@ export function receiptItems(text){
  for(const raw of text.normalize('NFKC').split(/\r?\n/)){
   const line=raw.trim();
   if(!line||line.length>160||/合計|小計|税|値引|割引|クーポン|釣銭|お預|お釣|お支払|ポイント|レジ|領収|電話|TEL|カード|現金|MealLife receipt|返品|返金|数量|単価|[×*]/i.test(line))continue;
+  // Shipping and service charges are not purchased products. Keep these
+  // amounts in the unallocated remainder for manual classification.
+  if(/^(?:送料|配送料|配送費|決済手数料|取扱手数料|サービス手数料|手数料)(?:\(税込\))?(?=[:¥0-9]|$)/u.test(line.replace(/\s/g,'')))continue;
   // A yen prefix separates a price even when OCR removes adjacent whitespace.
   const m=line.match(/^(.+?)(?:\s*[¥￥]\s*(\d+|\d{1,3}(?:,\d{3})+)(?:円)?|\s+(\d+|\d{1,3}(?:,\d{3})+)円)$/);
   if(!m)continue;
