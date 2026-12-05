@@ -107,6 +107,8 @@ test('固定の連携受付リンクで共通家計のレシート欄だけを�
  await expect(page.locator('[data-mode="shared"]')).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('#receipt-tools')).toHaveAttribute('open','');
  await expect(page.locator('#ocr')).toHaveValue('');
+ const order=await page.locator('#receipt-tools').evaluate(el=>Array.from(el.querySelectorAll('button,textarea,input')).map(node=>node.id));
+ expect(order.slice(0,4)).toEqual(['pasteHandoff','ocr','mealLifeImport','receiptImage']);
  expect(await page.evaluate(()=>window.clipboardReads)).toBe(0);
  expect(new URL(page.url()).hash).toBe('');
  await page.locator('#nav [data-tab="home"]').click();
@@ -174,4 +176,7 @@ test('明示操作の連携貼り付けは確認前の明細を変更せず、�
  await page.locator('[data-mode="personal"]').click();
  await page.locator('#nav [data-tab="add"]').click();
  await expect(button).toHaveCount(0);
+ await expect(page.locator('#mealLifeImport')).toHaveCount(0);
+ const personalOrder=await page.locator('#receipt-tools').evaluate(el=>Array.from(el.querySelectorAll('button,textarea,input')).map(node=>node.id));
+ expect(personalOrder.indexOf('receiptImage')).toBeLessThan(personalOrder.indexOf('ocr'));
 });
