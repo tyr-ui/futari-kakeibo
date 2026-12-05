@@ -97,3 +97,22 @@ test('献立連携では分類済み食費を勝手に未分類へ戻さない',
  await expect(food).toHaveValue(beforeFood);
  await expect(unknown).toHaveValue(beforeUnknown);
 });
+
+
+test('固定の連携受付リンクで共通家計のレシート欄だけを開く',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.addInitScript(()=>{window.clipboardReads=0;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>{window.clipboardReads++;return 'unexpected'}}})});
+ await page.goto('/?demo#receipt-import');
+ await expect(page.getByRole('heading',{name:'取引を登録',exact:true})).toBeVisible();
+ await expect(page.locator('[data-mode="shared"]')).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#receipt-tools')).toHaveAttribute('open','');
+ await expect(page.locator('#ocr')).toHaveValue('');
+ expect(await page.evaluate(()=>window.clipboardReads)).toBe(0);
+ expect(new URL(page.url()).hash).toBe('');
+ await page.locator('#nav [data-tab="home"]').click();
+ await page.locator('#nav [data-tab="add"]').click();
+ await expect(page.locator('#receipt-tools')).not.toHaveAttribute('open','');
+ await page.goto('/?demo#receipt-import-extra');
+ await expect(page.locator('#nav [data-tab="home"]')).toHaveAttribute('aria-current','page');
+ await expect(page.locator('#entry')).toHaveCount(0);
+});
