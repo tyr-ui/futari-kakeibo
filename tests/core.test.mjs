@@ -680,3 +680,34 @@ test('レシートの商品候補から明示された送料・手数料と不�
  assert.deepEqual(receiptItems(text),[{name:'豆腐',amount:98,category:'food'},{name:'牛乳 200ml',amount:198,category:'food'},{name:'送料込み洗剤',amount:420,category:'daily'}]);
  for(const raw of ['合計 12.5円','合計 1,20円','合計\n￥12.5'])assert.equal(receiptText(raw).amount,null);
 });
+
+
+test('個人Oliveの利用通知は単一の明示された買物だけを解析し、HTMLのみは診断する',()=>{
+ const code=readFileSync(new URL('../gas-personal-sync/Code.gs',import.meta.url),'utf8');
+ const props={OWNER_UID:'a',START_DATE:'2026-12-01',PERSONAL_RECIPIENT:'personal@example.invalid',ENABLE_PERSONAL_SYNC:'YES'};
+ const sample='Ｏｌｉｖｅ／クレジットについてカードの利用内容をお知らせします。\nご利用内容\nご利用日時：2026/12/05 12:34\n架空店舗（\n買物）\n1,234円\n正式明細をご確認ください。';
+ const invalid=[sample.replace('買物','返金'),sample.replace('12/05','02/30'),sample.replace('12:34','24:34'),sample+'\n利用金額：500円',sample+'\nご利用日時：2026/12/05 12:35',sample.replace('1,234円','1,23円'),sample.replace('1,234円','0円'),sample.replace('Ｏｌｉｖｅ','別カード'),sample.replace('買物','買物） 999円（買物')];
+ const ids=['olive','html','noPlain','ambiguous','wrongSender',...invalid.map((_,i)=>'bad'+i)];
+ const calls=[],logs=[],stored=new Map(),queries=[];
+ const part=(mimeType,body)=>({mimeType,body:{data:Buffer.from(body).toString('base64url')}});
+ const ctx=vm.createContext({Date:class extends Date{static now(){return Date.parse('2026-12-06T12:00:00Z')}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>{props[k]=v}})},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
+ Gmail:{Users:{getProfile:()=>({emailAddress:props.PERSONAL_RECIPIENT}),Messages:{list:(_,args)=>{queries.push(args.q);return {messages:ids.map(id=>({id}))}},get:(_,id,args)=>{
+  const headers=[{name:'To',value:props.PERSONAL_RECIPIENT},{name:'From',value:id==='wrongSender'?'other@vpass.ne.jp':'statement@vpass.ne.jp'},{name:'Subject',value:'ご利用のお知らせ'},{name:'Message-ID',value:'<'+id+'>'}];
+  const payload=id==='html'?part('text/html','<p>架空</p>'):id==='noPlain'?part('text/plain',''):id==='ambiguous'?{mimeType:'multipart/alternative',parts:[part('text/plain',sample),part('text/plain',sample)]}:part('text/plain',id.startsWith('bad')?invalid[Number(id.slice(3))]:sample);
+  return {payload:{...payload,headers}};
+ }}}},
+ Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:b=>({getDataAsString:()=>b.toString('utf8')}),computeDigest:(_,s)=>[...createHash('sha256').update(s).digest()],DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'}},
+ ScriptApp:{getOAuthToken:()=> 'test-only'},UrlFetchApp:{fetch:(url,opt)=>{calls.push([url,opt.method]);const response=(code,data)=>({getResponseCode:()=>code,getContentText:()=>JSON.stringify(data)});if(url.endsWith('/members/a'))return response(200,{fields:{enabled:{booleanValue:true}}});assert.match(url,/\/personalTransactions\?documentId=personal_mail_[a-f0-9]{64}$/);assert.equal(opt.method,'post');if(stored.has(url))return response(409,{});stored.set(url,JSON.parse(opt.payload).fields);return response(200,{})}},console:{log:s=>logs.push(s)}});
+ vm.runInContext(code,ctx);
+ const json=x=>JSON.parse(JSON.stringify(x));
+ assert.deepEqual(json(ctx.previewPersonalImport()),{checked:ids.length,candidates:1,bankReview:0,excluded:0,unsupported:ids.length-1,truncated:false});
+ assert.deepEqual(json(ctx.diagnosePersonalMail()),{checked:ids.length,candidates:1,excluded:0,bankReview:0,htmlOnly:1,noPlain:1,plainUnsupported:invalid.length+1,ambiguous:1,decodeFailed:0,truncated:false});
+ assert.equal(calls.length,0);assert.equal(Object.keys(props).length,4);
+ const result=json(ctx.syncPersonalMail());
+ assert.equal(result.added,1);assert.equal(stored.size,1);
+ const entry=[...stored.values()][0];
+ assert.equal(entry.amount.integerValue,'1234');assert.equal(entry.ownerUid.stringValue,'a');assert.equal(entry.visibility.stringValue,'private');
+ assert.deepEqual(json(ctx.recoverPersonalMail()),{checked:ids.length,added:0,duplicate:1,excluded:0,bankReview:0,unsupported:ids.length-1});
+ assert.equal(stored.size,1);assert.match(queries.at(-1),new RegExp('after:'+Date.parse('2026-12-01T00:00:00+09:00')/1000));
+ assert.ok(logs.every(line=>!line.includes('架空店舗')&&!line.includes('personal@example.invalid')));
+});

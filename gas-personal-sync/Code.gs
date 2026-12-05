@@ -41,6 +41,62 @@ function firestore(c,path,method,body,ok){const url='https://firestore.googleapi
 function val(v){if(typeof v==='number')return {integerValue:String(v)};if(typeof v==='string')return {stringValue:v};if(v instanceof Date)return {timestampValue:v.toISOString()};return {mapValue:{fields:fields(v)}}}
 function fields(o){return Object.fromEntries(Object.entries(o).map(([k,v])=>[k,val(v)]))}
 
+// Narrow parser for the Olive credit purchase notification layout.
+// Only the dedicated personal importer may use this fallback.
+function olivePurchaseDraft(body){
+ if(typeof body!=='string'||body.length>20000)throw Error('未対応の通知形式');
+ const text=body.normalize('NFKC').replace(/\r\n?/g,'\n');
+ if(/本人確認|認証コード|ワンタイムパスワード|利用取消|取引取消|キャンセル|返金|キャッシング|転送されたメッセージ|Forwarded message|^>/im.test(text))throw Error('対象外の通知');
+ const lines=text.split('\n').map(v=>v.trim()).filter(Boolean);
+ const headings=lines.flatMap((v,i)=>v==='ご利用内容'?[i]:[]);
+ const cards=lines.filter(v=>/^Olive\s*\/\s*クレジットについてカードの利用内容をお知らせします。$/i.test(v.replace(/[ \t]/g,'')));
+ const dates=lines.flatMap((v,i)=>/^ご利用日時\s*:/.test(v)?[i]:[]);
+ if(cards.length!==1||headings.length!==1||dates.length!==1||dates[0]!==headings[0]+1||lines.indexOf(cards[0])>=headings[0])throw Error('単一の利用内容を確認できません');
+ const d=lines[dates[0]].match(/^ご利用日時\s*:\s*(20\d{2})\/(\d{1,2})\/(\d{1,2})\s+([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);
+ if(!d)throw Error('利用日時を確認できません');
+ // Accept a single store line with an explicit purchase type, optionally wrapped.
+ // Do not infer an amount from an unrelated number or a second transaction.
+ const block=lines.slice(dates[0]+1).join('\n');
+ const m=block.match(/^([^\n()：:]{1,120}?)\s*\(\s*(買物|買い物|ショッピング)\s*\)\s+(\d{1,3}(?:,\d{3})+|\d+)\s*円(?=\s|$)/);
+ if(!m)throw Error('店舗・取引区分・利用金額を確認できません');
+ const remaining=block.slice(m[0].length);
+ if(/(?:\d[\d,.]*\s*円|ご?利用日|ご?利用金額|ご?利用内容|ご?利用取引|(?:買物|買い物|ショッピング)\s*\))/.test(remaining))throw Error('複数または曖昧な取引');
+ const store=m[1].trim(),amount=Number(m[3].replace(/,/g,''));
+ const date=d[1]+'-'+d[2].padStart(2,'0')+'-'+d[3].padStart(2,'0'),dt=new Date(date+'T00:00:00Z');
+ if(!store||isNaN(dt)||dt.toISOString().slice(0,10)!==date||!Number.isSafeInteger(amount)||amount<=0||amount>100000000)throw Error('利用内容を確認できません');
+ return {date,store,amount};
+}
+// Inspect MIME parts without fetching attachments or running HTML. Do not
+// turn arbitrary HTML into financial transactions. Reject multiple bodies.
+function personalBodyParts(payload){
+ const out={plain:[],html:[],other:false};
+ let seen=0;
+ function visit(p,depth){
+  if(!p||depth>12||++seen>100){out.other=true;return}
+  if(p.filename||p.mimeType==='message/rfc822')return;
+  if(p.mimeType==='text/plain'||p.mimeType==='text/html'){
+   if(!p.body?.data){if(p.body?.attachmentId)out.other=true;return}
+   if(typeof p.body.data!=='string'||p.body.data.length>300000){out.other=true;return}
+   const text=Utilities.newBlob(Utilities.base64DecodeWebSafe(p.body.data)).getDataAsString('UTF-8');
+   if(text.trim())out[p.mimeType==='text/plain'?'plain':'html'].push(text);
+   return;
+  }
+  if(Array.isArray(p.parts))for(const child of p.parts)visit(child,depth+1);
+ }
+ visit(payload,0);return out;
+}
+function personalCardBody(payload,headers){
+ const parts=personalBodyParts(payload);
+ if(parts.other||parts.plain.length>1||parts.html.length>1)return {reason:'ambiguous'};
+ if(!parts.plain.length)return {reason:parts.html.length?'htmlOnly':'noPlain'};
+ const body=parts.plain[0];
+ try{return {candidate:personalNoticeDraft(body)}}catch(_){}
+ if(mailbox(singleHeader(headers,'from'))==='statement@vpass.ne.jp'){
+  try{return {candidate:olivePurchaseDraft(body)}}catch(_){}
+ }
+ return {reason:'plainUnsupported'};
+}
+
 function personalSyncConfig(){
  const p=PropertiesService.getScriptProperties(),c={project:'futarikakeibo-f281b',personalAlias:mailbox(p.getProperty('PERSONAL_RECIPIENT')),uid:String(p.getProperty('OWNER_UID')||''),start:String(p.getProperty('START_DATE')||'')};
  if(!c.personalAlias||!(/^[A-Za-z0-9_-]{1,128}$/).test(c.uid)||!(/^20\d{2}-\d{2}-\d{2}$/).test(c.start))throw Error('個人用設定を確認してください。');
@@ -78,7 +134,9 @@ function personalCandidate(c,id){
  if(type!=='card')return {type};
  const full=Gmail.Users.Messages.get('me',id,{format:'full'}),headers=full.payload?.headers||[];
  if(dedicatedNoticeType(headers,c)!=='card')return {type:'excluded'};
- let candidate;try{candidate=personalNoticeDraft(plain(full.payload))}catch(_){return {type:'unsupported'}}
+ let parsed;try{parsed=personalCardBody(full.payload,headers)}catch(_){return {type:'unsupported',reason:'decodeFailed'}}
+ if(!parsed.candidate)return {type:'unsupported',reason:parsed.reason};
+ const candidate=parsed.candidate;
  if(candidate.date<c.start)return {type:'excluded'};
  const msgId=singleHeader(headers,'message-id');
  const key='personal_mail_'+hash(JSON.stringify([c.uid,c.personalAlias,typeof msgId==='string'&&msgId.trim()?msgId.trim():id]));
@@ -90,14 +148,24 @@ function previewPersonalImport(){
  for(const id of page.ids){const result=personalCandidate(c,id);if(result.type==='card')counts.candidates++;else if(result.type==='bank-review')counts.bankReview++;else if(result.type==='unsupported')counts.unsupported++;else counts.excluded++}
  console.log(JSON.stringify(counts));return counts;
 }
-function syncPersonalMail(){
- const lock=LockService.getScriptLock();if(!lock.tryLock(1000))return;
+// Read-only format counts; no raw body, sender, subject, amount, ID, or DB access.
+function diagnosePersonalMail(){
+ const c=personalSyncConfig(),page=personalMessageIds(c,0,100);
+ const counts={checked:page.ids.length,candidates:0,excluded:0,bankReview:0,htmlOnly:0,noPlain:0,plainUnsupported:0,ambiguous:0,decodeFailed:0,truncated:page.truncated};
+ for(const id of page.ids){const r=personalCandidate(c,id);if(r.type==='card')counts.candidates++;else if(r.type==='bank-review')counts.bankReview++;else if(r.type==='unsupported')counts[r.reason]++;else counts.excluded++}
+ console.log(JSON.stringify(counts));return counts;
+}
+function syncPersonalMail(){return syncPersonalMailRange(false)}
+// Explicit recovery uses START_DATE; the same immutable notification IDs prevent overwrites.
+function recoverPersonalMail(){return syncPersonalMailRange(true)}
+function syncPersonalMailRange(recover){
+ const lock=LockService.getScriptLock();if(!lock.tryLock(1000))throw Error('同期中です。');
  try{
   const c=personalSyncConfig(),p=PropertiesService.getScriptProperties();
   if(p.getProperty('ENABLE_PERSONAL_SYNC')!=='YES')throw Error('自動登録は無効です。');
   const member=firestore(c,'members/'+c.uid,'get',undefined,[200,404]);
   if(member.code!==200||member.data?.fields?.enabled?.booleanValue!==true)throw Error('本人UIDは有効なメンバーではありません。');
-  const cursor=personalCursor(c),now=Date.now(),page=personalMessageIds(c,Number(p.getProperty(cursor)||0),500);
+  const cursor=personalCursor(c),now=Date.now(),page=personalMessageIds(c,recover===true?0:Number(p.getProperty(cursor)||0),500);
   if(page.truncated)throw Error('対象が500件超。開始日を確認してください。');
   const counts={checked:page.ids.length,added:0,duplicate:0,excluded:0,bankReview:0,unsupported:0};
   for(const id of page.ids){
