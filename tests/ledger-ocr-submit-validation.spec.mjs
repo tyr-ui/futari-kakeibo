@@ -26,6 +26,13 @@ test('登録内容の入力エラーが出ても進行中の画像読み取り�
  await expect(form.locator('#formError')).toContainText('費目内訳の合計');
  await expect(status).toContainText('端末内で読み取り中');
  await expect(cancel).toBeVisible();
+ // A valid save still requires permission to interrupt the in-flight OCR.
+ await form.locator('#single').selectOption('unknown');
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('画像の読み取り中');await dialog.dismiss()});
+ await form.locator('#save').click();
+ await expect(form.locator('#formError')).toContainText('画像の読み取りは継続しています');
+ await expect(cancel).toBeVisible();
+ await expect(form.locator('[name="p_unknown"]')).toHaveValue('900');
  await page.evaluate(()=>window.finishReceiptOcr());
  await expect(form.locator('#ocr')).toHaveValue('継続した読み取り結果');
  await expect(form).toBeVisible();
