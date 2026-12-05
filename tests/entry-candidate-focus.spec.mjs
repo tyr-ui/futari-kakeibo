@@ -120,3 +120,58 @@ test('固定の連携受付リンクで共通家計のレシート欄だけを�
  await expect(page.locator('#nav [data-tab="home"]')).toHaveAttribute('aria-current','page');
  await expect(page.locator('#entry')).toHaveCount(0);
 });
+
+
+test('明示操作の連携貼り付けは確認前の明細を変更せず、失敗・競合時は原文を保持する',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.addInitScript(()=>{
+  window.reads=0;window.clipboardValue='';window.clipboardMode='ok';
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>{
+   window.reads++;
+   if(window.clipboardMode==='denied')throw Error('denied');
+   if(window.clipboardMode==='pending')return new Promise(resolve=>{window.finishPaste=resolve});
+   return window.clipboardValue;
+  }}})
+ });
+ await page.goto('/?demo#receipt-import');
+ const button=page.locator('#pasteHandoff'),status=page.locator('#pasteHandoffStatus'),ocr=page.locator('#ocr'),amount=page.locator('#entryAmount'),store=page.locator('#entryStore');
+ const month=(await page.locator('#entryDate').inputValue()).slice(0,7);
+ const data={version:1,currency:'JPY',date:month+'-12',store:'架空店舗',receiptTotal:9500,category:'furniture'};
+ const value=data.date+'\n合計 9500円\nNewLife purchase v1 '+JSON.stringify(data);
+ await page.evaluate(v=>window.clipboardValue=v,value);
+ expect(await page.evaluate(()=>window.reads)).toBe(0);
+ await amount.fill('1234');
+ await store.fill('入力中の店舗');
+ await button.click();
+ await expect(ocr).toHaveValue(value);
+ await expect(status).toContainText('まだ明細には反映していません');
+ await expect(amount).toHaveValue('1234');
+ await expect(store).toHaveValue('入力中の店舗');
+ await page.evaluate(()=>window.clipboardValue='連携形式ではない文字');
+ await button.click();
+ await expect(status).toContainText('手動で貼り付けてください');
+ await expect(ocr).toHaveValue(value);
+ await page.evaluate(()=>window.clipboardMode='denied');
+ await button.click();
+ await expect(status).toContainText('手動で貼り付けてください');
+ await expect(ocr).toHaveValue(value);
+ await page.evaluate(()=>window.clipboardMode='pending');
+ await button.click();
+ await expect.poll(()=>page.evaluate(()=>typeof window.finishPaste)).toBe('function');
+ await ocr.fill('編集中の認識文字');
+ await page.evaluate(v=>window.finishPaste(v),value);
+ await expect(status).toContainText('現在の内容を保持しました');
+ await expect(ocr).toHaveValue('編集中の認識文字');
+ await page.evaluate(v=>{window.clipboardValue=v;window.clipboardMode='ok'},value);
+ page.once('dialog',d=>d.dismiss());
+ await button.click();
+ await expect(ocr).toHaveValue('編集中の認識文字');
+ page.once('dialog',d=>d.accept());
+ await button.click();
+ await expect(ocr).toHaveValue(value);
+ await expect(amount).toHaveValue('1234');
+ page.once('dialog',d=>d.accept());
+ await page.locator('[data-mode="personal"]').click();
+ await page.locator('#nav [data-tab="add"]').click();
+ await expect(button).toHaveCount(0);
+});
