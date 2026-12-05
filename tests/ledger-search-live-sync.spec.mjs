@@ -191,3 +191,41 @@ test('費目の詳細を閉じたままでも合計変更後の差額が分か�
  await page.locator('#entryKind').selectOption('income');
  await expect(notice).toBeHidden();
 });
+
+
+for(const source of ['transactions','personalTransactions'])test(source+'の同期更新中もバックアップ形式確認を保持し、家計切替では破棄する',async({page})=>{
+ await mockFirebase(page);
+ await page.goto('/');
+ if(source==='personalTransactions')await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="review"]').click();
+ const panel=page.locator('#ledgerBackupPanel'),file=panel.getByLabel('保存したJSONの形式を確認'),save=panel.getByRole('button',{name:'この家計のJSONを保存'}),status=panel.getByRole('status');
+ await expect(panel).toBeVisible();
+ if(source==='personalTransactions')await page.locator('#personalMailGuide summary').click();
+ // Delay the local file read until after a synthetic remote snapshot arrives.
+ await page.evaluate(()=>{File.prototype.text=function(){return new Promise(resolve=>{window.finishBackupRead=()=>resolve('broken')})}});
+ await file.setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('broken')});
+ await expect(status).toHaveText('確認中…');
+ await expect(file).toBeDisabled();
+ await expect(save).toBeDisabled();
+ const previous=await panel.elementHandle();
+ await page.evaluate(key=>window.ledgerTestSnapshots.get(key)(['架空スーパー支店','架空の文房具店']),source);
+ expect(await previous.evaluate(el=>el.isConnected)).toBe(true);
+ await expect(status).toHaveText('確認中…');
+ if(source==='personalTransactions')await expect(page.locator('#personalMailGuide')).toHaveAttribute('open','');
+ await page.evaluate(()=>window.finishBackupRead());
+ await expect(status).toContainText('JSONの書式');
+ await expect(save).toBeEnabled();
+ await expect(file).toBeEnabled();
+ await page.evaluate(key=>window.ledgerTestSnapshots.get(key)(['架空スーパー本店','架空の文房具店']),source);
+ await expect(status).toContainText('JSONの書式');
+ // Switching scope must not carry a previous result or a pending read.
+ await file.setInputFiles({name:'invalid2.json',mimeType:'application/json',buffer:Buffer.from('broken')});
+ await expect(status).toHaveText('確認中…');
+ await page.getByRole('button',{name:source==='personalTransactions'?'共通家計':'個人家計',exact:true}).click();
+ await expect(panel).toBeVisible();
+ await expect(status).toHaveText('');
+ await page.evaluate(()=>window.finishBackupRead());
+ await expect(status).toHaveText('');
+ await expect(save).toBeEnabled();
+ await expect(file).toBeEnabled();
+});
