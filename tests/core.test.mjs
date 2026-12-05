@@ -581,6 +581,9 @@ test('銀行通知候補は明示確認前に取引に変換せず、収入・�
  const out={...row,kind:'outgoing'};
  for(const kind of ['transfer','contribution','settlement'])assert.deepEqual(bankCandidateDraft(out,{...confirm,kind},'personal','a').draft.parts,emptyParts());
  assert.equal(bankCandidateDraft(out,{...confirm,kind:'expense'},'personal','a').draft.parts.unknown,4200);
+ assert.deepEqual(bankCandidateDraft(out,{...confirm,kind:'expense',category:'utilities'},'personal','a').draft.parts,singleParts('utilities',4200));
+ for(const category of ['invalid','constructor','__proto__'])assert.throws(()=>bankCandidateDraft(out,{...confirm,kind:'expense',category},'personal','a'),/費目/);
+ assert.deepEqual(bankCandidateDraft(out,{...confirm,kind:'settlement',category:'utilities'},'personal','a').draft.parts,emptyParts());
  for(const bad of [{...row,kind:'debitPlanned'},{...row,kind:'debitFailed'},{...row,kind:'transferReceipt'},{...row,review:'registered'},{...row,date:'2026-02-30'}])assert.throws(()=>bankCandidateDraft(bad,confirm,'personal','a'));
  assert.throws(()=>bankCandidateDraft(row,{...confirm,confirmedActual:false},'personal','a'));
  assert.throws(()=>bankCandidateDraft(row,confirm,'personal','b'));assert.throws(()=>bankCandidateDraft(row,confirm,'shared','a'));
