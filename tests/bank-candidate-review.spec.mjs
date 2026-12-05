@@ -56,3 +56,18 @@ test('銀行支出は確定時に費目を指定でき、振替や精算には�
  const entry=page.getByRole('button',{name:/架空光熱費/});await expect(entry).toContainText('光熱費');
  await entry.click();await expect(page.locator('#entry [name="p_utilities"]')).toHaveValue('4280');
 });
+
+test('ホームから取引件数とは別に銀行通知へ直接移動して読み込む',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await expect(page.getByText('要確認件数は取引明細のみです。')).toBeVisible();
+ await page.getByRole('button',{name:'銀行通知を確認',exact:true}).click();
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await expect(panel.getByText('未確認 2件')).toBeVisible();
+ await expect(panel.getByRole('button',{name:/口座出金/})).toBeVisible();
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await expect(panel.getByRole('button',{name:/口座出金/})).toHaveCount(0);
+ await page.getByRole('button',{name:'銀行通知を確認',exact:true}).click();
+ await expect(panel.getByText('未確認 1件')).toBeVisible();
+ await expect(panel.getByRole('button',{name:/振込入金/})).toBeVisible();
+});
