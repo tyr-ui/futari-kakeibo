@@ -673,3 +673,10 @@ test('専用GASは両方の手動同期後だけ統合トリガーを作成し�
   ctx[scope==='personal'?'stopPersonalTrigger':'stopTrigger']();assert.deepEqual(triggers.map(t=>t.getHandlerFunction()),['unrelated']);
  }
 });
+
+
+test('レシートの商品候補から明示された送料・手数料と不正な金額を除外する',()=>{
+ const text=['送料 550円','決 済 手 数 料 110円','配送料: ￥330','配送費（税込） 220円','手数料 ¥110','豆腐 12.5円','豆腐 1,20円','豆腐 98円','牛乳 200ml 198円','送料込み洗剤 420円'].join('\n');
+ assert.deepEqual(receiptItems(text),[{name:'豆腐',amount:98,category:'food'},{name:'牛乳 200ml',amount:198,category:'food'},{name:'送料込み洗剤',amount:420,category:'daily'}]);
+ for(const raw of ['合計 12.5円','合計 1,20円','合計\n￥12.5'])assert.equal(receiptText(raw).amount,null);
+});
