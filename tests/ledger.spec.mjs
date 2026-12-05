@@ -426,13 +426,26 @@ test('表示順を変更し再読込後も保持、予算下書きを消さず�
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
-test('取込の未接続状態は故障扱いせず個人家計に同期情報を表示しない',async({page})=>{
+test('共用の同期情報を個人家計に表示せず、個人用の読取専用確認手順を案内する',async({page})=>{
  await expect(page.getByRole('button',{name:'取込状況を確認',exact:true})).toHaveCount(0);
  await tab(page,'review').click();
  await expect(page.getByText('未接続・実行状況未確認',{exact:true})).toBeVisible();
+ const guide=page.getByRole('region',{name:'個人カード通知の取込確認'});
+ await expect(guide).toHaveCount(0);
  await scope(page,'personal').click();
  await tab(page,'review').click();
- await expect(page.getByRole('heading',{name:'メール自動取込'})).toBeHidden();
+ await expect(page.getByRole('heading',{name:'メール自動取込'})).toHaveCount(0);
+ await expect(guide).toBeVisible();
+ await expect(guide).toContainText('同期結果はこの画面では取得していません');
+ await expect(guide.getByRole('link')).toBeHidden();
+ await guide.getByText('カード通知が明細にないとき',{exact:true}).click();
+ await expect(guide).toContainText('previewPersonalImport');
+ await expect(guide).toContainText('明細を登録しません');
+ await expect(guide.getByRole('link',{name:'Apps Script一覧を開く（別画面）'})).toHaveAttribute('href','https://script.google.com/home');
+ await scope(page,'shared').click();
+ await tab(page,'review').click();
+ await expect(guide).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'メール自動取込'})).toBeVisible();
 });
 
 test('過去月から今月に1タップで戻り絞り込みと未保存の予算を保護する',async({page})=>{
