@@ -112,7 +112,11 @@ test('固定の連携受付リンクで共通家計のレシート欄だけを�
  await page.locator('#nav [data-tab="home"]').click();
  await page.locator('#nav [data-tab="add"]').click();
  await expect(page.locator('#receipt-tools')).not.toHaveAttribute('open','');
+ // A fragment-only navigation keeps the existing document and its active tab.
  await page.goto('/?demo#receipt-import-extra');
+ await expect(page.locator('#nav [data-tab="add"]')).toHaveAttribute('aria-current','page');
+ // A fresh document must also ignore an unrecognized marker.
+ await page.reload();
  await expect(page.locator('#nav [data-tab="home"]')).toHaveAttribute('aria-current','page');
  await expect(page.locator('#entry')).toHaveCount(0);
 });
