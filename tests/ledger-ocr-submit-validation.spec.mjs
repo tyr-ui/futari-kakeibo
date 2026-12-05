@@ -30,3 +30,34 @@ test('登録内容の入力エラーが出ても進行中の画像読み取り�
  await expect(form.locator('#ocr')).toHaveValue('継続した読み取り結果');
  await expect(form).toBeVisible();
 });
+
+
+test('未反映の商品候補がある明細は保存前に確認し、取消で候補と内訳を保持する',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="add"]').click();
+ const form=page.locator('#entry');
+ await form.locator('[name="store"]').fill('架空の候補確認店');
+ await form.locator('[name="amount"]').fill('900');
+ await form.locator('#single').selectOption('unknown');
+ await form.locator('#receipt-tools summary').click();
+ await form.locator('#ocr').fill('牛乳 215円\n洗剤 398円');
+ await form.locator('#reviewItems').click();
+ const panel=form.locator('#receiptReview');
+ await panel.getByRole('checkbox',{name:'牛乳',exact:true}).check();
+ await panel.getByLabel('1番 商品の税込金額').fill('220');
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('未反映の入力');await dialog.dismiss()});
+ await form.locator('#save').click();
+ await expect(form.locator('#formError')).toContainText('保存を取り消しました');
+ await expect(panel.getByRole('checkbox',{name:'牛乳',exact:true})).toBeChecked();
+ await expect(panel.getByLabel('1番 商品の税込金額')).toHaveValue('220');
+ await expect(form.locator('[name="p_unknown"]')).toHaveValue('900');
+ page.once('dialog',dialog=>dialog.accept());
+ await panel.getByRole('button',{name:'選択した商品を内訳に反映'}).click();
+ await expect(form.locator('[name="p_food"]')).toHaveValue('220');
+ await expect(form.locator('[name="p_unknown"]')).toHaveValue('680');
+ await expect(panel).toBeHidden();
+ await form.locator('#save').click();
+ await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+ await expect(page.locator('#results [data-edit]').filter({hasText:'架空の候補確認店'})).toHaveCount(1);
+});
