@@ -16,7 +16,13 @@ async function mockFirebase(page){
    export const getDocFromServer=async()=>snap({enabled:true});
    const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7)+'-15';
    window.ledgerTestSnapshots=new Map();
-   export const getDocsFromServer=ref=>new Promise(resolve=>{
+   export const getDocsFromServer=ref=>new Promise((resolve,reject)=>{
+    if(ref.path==='personalTransactions'){
+     window.personalDuplicateQuery=ref.args;
+     window.finishPersonalDuplicate=(date,amount)=>resolve(snap(undefined,[{id:'fresh-personal-mail',data:()=>({ownerUid:'sample-a',store:'架空カード通知',date,amount,parts:{unknown:amount},status:'pending',kind:'expense',source:'mail',note:''})}]));
+     window.failPersonalDuplicate=()=>reject(Error('架空通信エラー'));
+     return;
+    }
     window.ledgerTestExportReads=(window.ledgerTestExportReads||0)+1;
     window.finishLedgerExport=()=>resolve(snap(undefined,[{id:'export-test',data:()=>({store:'架空CSV店舗',date,amount:1200,parts:{food:1200},status:'confirmed',kind:'expense',source:'manual',note:''})}]));
    });
@@ -265,4 +271,34 @@ test('全期間CSV取得中の同期では操作を維持し、家計切替後�
  await expect(status).toHaveText('');
  await expect(all).toBeEnabled();await expect(month).toBeEnabled();
  expect(lateDownloads).toHaveLength(0);
+});
+
+
+test('個人明細の保存前に本人の同額通知をサーバーで再照合し、取消や通信失敗で入力を失わない',async({page})=>{
+ await mockFirebase(page);
+ await page.goto('/');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="add"]').click();
+ const form=page.locator('#entry'),amount=form.locator('[name="amount"]'),store=form.locator('[name="store"]'),date=await form.locator('[name="date"]').inputValue();
+ await store.fill('架空個人レシート');
+ await amount.fill('1234');
+ await page.locator('#single').selectOption('food');
+ await page.locator('#save').click();
+ await expect.poll(()=>page.evaluate(()=>window.personalDuplicateQuery)).toEqual([['ownerUid','==','sample-a'],['amount','==',1234]]);
+ await expect(form).toHaveAttribute('aria-busy','true');
+ let message='';
+ page.once('dialog',async d=>{message=d.message();await d.dismiss()});
+ await page.evaluate(date=>window.finishPersonalDuplicate(date,1234),date);
+ await expect(page.locator('#formError')).toContainText('新規登録を取り消しました');
+ expect(message).toContain('架空カード通知');
+ await expect(store).toHaveValue('架空個人レシート');
+ await expect(amount).toHaveValue('1234');
+ await expect(form.locator('[name="p_food"]')).toHaveValue('1234');
+ await page.locator('#save').click();
+ await expect(form).toHaveAttribute('aria-busy','true');
+ await page.evaluate(()=>window.failPersonalDuplicate());
+ await expect(page.locator('#formError')).toContainText('架空通信エラー');
+ await expect(store).toHaveValue('架空個人レシート');
+ await expect(amount).toHaveValue('1234');
+ await expect(page.locator('#save')).toBeEnabled();
 });
