@@ -1,4 +1,11 @@
 // Same-origin OCR, adapted from MealLife receiptImageOcr.ts. No image upload.
+import {receiptText} from './core.mjs';
+import {receiptItems} from './receipt-items.mjs';
+
+export function hasReceiptMoney(text){
+  if(receiptText(text).amount!==null)return true;
+  try{return receiptItems(text).length>0}catch{return false}
+}
 export const maxOcrBytes = 12 * 1024 * 1024
 export const receiptImageAccept = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp'
 const supportedImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -74,12 +81,14 @@ export async function recognizeReceiptImage(file, signal) {
     const result = await bounded(worker.recognize(image), signal, 90000)
     let text = result.data.text.trim()
     // A sparse layout can recover receipts with widely separated text.
-    // Retry once only on an empty result; never replace recognized text.
-    if (!text && typeof worker.setParameters === 'function') {
+    // Only retry if neither a total nor a product amount was found.
+    // Keep the first text unless a useful alternate also preserves its recognized date.
+    if (text.length<=20000 && !hasReceiptMoney(text) && typeof worker.setParameters === 'function') {
       try {
         await bounded(worker.setParameters({tessedit_pageseg_mode:'11'}), signal, 5000)
         const retry = await bounded(worker.recognize(image), signal, 35000)
-        text = retry.data.text.trim()
+        const alternate=retry.data.text.trim(),date=receiptText(text).date;
+        if(alternate.length<=20000&&alternate&&(!text||(hasReceiptMoney(alternate)&&(!date||receiptText(alternate).date===date))))text=alternate
       } catch (error) {
         if (signal.aborted) throw error
       }
