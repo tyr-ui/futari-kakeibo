@@ -27,7 +27,7 @@ test('文字認識の一時失敗後、同じ画像を選び直さず再試行�
  expect(await image.evaluate(el=>el.files.length)).toBe(0);
 });
 
-test('空の認識結果だけ別の文字配置で一度再試行し、入力は自動確定しない',async({page})=>{
+test('空または金額候補のない認識結果を一度再試行し、入力は自動確定しない',async({page})=>{
  await page.route('**/*',route=>{
   const url=new URL(route.request().url());
   if(url.origin!=='http://127.0.0.1:4178')return route.abort();
@@ -37,7 +37,7 @@ test('空の認識結果だけ別の文字配置で一度再試行し、入力�
    window.Tesseract={createWorker:async()=>{
     const id=++workers;let mode='default';
     return {setParameters:async p=>{mode=p.tessedit_pageseg_mode},
-      recognize:async()=>{window.receiptPasses.push([id,mode]);return {data:{text:id===1&&mode==='default'?'   ':id===3?'':'架空レシート\\n合計 900円'}}},
+      recognize:async()=>{window.receiptPasses.push([id,mode]);return {data:{text:id===1&&mode==='default'?'   ':id===3?'':id===4&&mode==='default'?'案内のみ':id===5?'案内だけ':'架空レシート\\n合計 900円'}}},
       terminate:async()=>{}};
    }};
   `});
@@ -67,5 +67,17 @@ test('空の認識結果だけ別の文字配置で一度再試行し、入力�
  await expect(read).toBeEnabled();
  expect(await image.evaluate(el=>el.files.length)).toBe(1);
  expect(await page.evaluate(()=>window.receiptPasses)).toEqual([[1,'default'],[1,'11'],[2,'default'],[3,'default'],[3,'11']]);
+ await read.click();
+ await expect(ocr).toHaveValue('架空レシート\n合計 900円');
+ await ocr.fill('');
+ await image.setInputFiles(fake);
+ await read.click();
+ await expect(status).toContainText('金額候補を特定できませんでした');
+ await expect(ocr).toHaveValue('案内だけ');
+ expect(await image.evaluate(el=>el.files.length)).toBe(1);
+ page.once('dialog',d=>d.accept());
+ await read.click();
+ await expect(ocr).toHaveValue('架空レシート\n合計 900円');
+ expect(await page.evaluate(()=>window.receiptPasses)).toEqual([[1,'default'],[1,'11'],[2,'default'],[3,'default'],[3,'11'],[4,'default'],[4,'11'],[5,'default'],[5,'11'],[6,'default']]);
  await expect(amount).toHaveValue('1200');
 });
