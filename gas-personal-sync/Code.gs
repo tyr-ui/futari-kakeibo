@@ -68,6 +68,33 @@ function olivePurchaseDraft(body){
 }
 // Inspect MIME parts without fetching attachments or running HTML. Do not
 // turn arbitrary HTML into financial transactions. Reject multiple bodies.
+// Gmail's Apps Script service can expose body.data as bytes rather than a string.
+function personalMimeBytes(body){
+ const d=body.data,rawSize=body.size;
+ const size=typeof rawSize==='string'&&/^(0|[1-9][0-9]{0,5})$/.test(rawSize)?Number(rawSize):rawSize;
+ const known=size!=null;
+ if(known&&(!Number.isInteger(size)||size<0||size>225000))return null;
+ function decode(s){
+  if(s.length>300000||!/^[A-Za-z0-9_-]+={0,2}$/.test(s))return null;
+  const core=s.replace(/=+$/,'');
+  if(core.length%4===1)return null;
+  const padded=core+'='.repeat((4-core.length%4)%4);
+  if(s.includes('=')&&s!==padded)return null;
+  const bytes=Utilities.base64DecodeWebSafe(padded);
+  if(bytes.length>225000||(known&&bytes.length!==size))return null;
+  return bytes;
+ }
+ if(typeof d==='string')return decode(d);
+ if(!Array.isArray(d)&&!(d instanceof Uint8Array)&&!(d instanceof Int8Array))return null;
+ if(!known||d.length>300000)return null;
+ const bytes=Array.from(d);
+ if(!bytes.every(n=>Number.isInteger(n)&&n>=-128&&n<=255))return null;
+ if(bytes.length===size)return bytes.map(n=>n>127?n-256:n);
+ // A byte array can contain the encoded ASCII representation. Decode only
+ // if its alphabet, padding and decoded length agree with the declared size.
+ if(!bytes.every(n=>n>=0&&n<128))return null;
+ return decode(bytes.map(n=>String.fromCharCode(n)).join(''));
+}
 function personalBodyParts(payload){
  const out={plain:[],html:[],other:false};
  let seen=0;
@@ -76,8 +103,9 @@ function personalBodyParts(payload){
   if(p.filename||p.mimeType==='message/rfc822')return;
   if(p.mimeType==='text/plain'||p.mimeType==='text/html'){
    if(!p.body?.data){if(p.body?.attachmentId)out.other=true;return}
-   if(typeof p.body.data!=='string'||p.body.data.length>300000){out.other=true;return}
-   const text=Utilities.newBlob(Utilities.base64DecodeWebSafe(p.body.data)).getDataAsString('UTF-8');
+   const bytes=personalMimeBytes(p.body);
+   if(bytes===null){out.other=true;return}
+   const text=Utilities.newBlob(bytes).getDataAsString('UTF-8');
    if(text.trim())out[p.mimeType==='text/plain'?'plain':'html'].push(text);
    return;
   }
