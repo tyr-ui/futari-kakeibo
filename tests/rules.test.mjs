@@ -151,3 +151,43 @@ test('銀行候補の確認・取引作成は原子的に一度だけ許可し�
  const settle={...decision,kind:'settlement'};await assertSucceeds(resolve(a,out,settle));assert.equal((await getDoc(doc(a,'transactions',out.id))).data().kind,'settlement');
  await assertSucceeds(resolve(a,privateDismiss,{dismiss:true}));assert.equal((await getDoc(doc(a,path(privateDismiss)))).data().review,'dismissed');
 });
+
+test('年払い固定費の別コレクションは旧月払いと混在せず、個人・共通の権限を維持する',async()=>{
+ const a=member('a'),b=member('b'),out=member('outside');
+ const shared='annualFixedCosts/annual-demo',personal='personalSettings/a/annualFixedCosts/annual-demo';
+ const legacy={name:'架空年会費',amount:12000,day:31,category:'other',active:true,createdBy:'a',createdAt:serverTimestamp(),updatedBy:'a',updatedAt:serverTimestamp()};
+ const annual={...legacy,cycle:'annual',paymentMonth:2};
+ await assertSucceeds(setDoc(doc(a,shared),annual));
+ await assertSucceeds(setDoc(doc(a,personal),annual));
+ await assertSucceeds(getDoc(doc(b,shared)));
+ await assertFails(getDoc(doc(b,personal)));
+ await assertFails(getDocs(collection(b,'personalSettings/a/annualFixedCosts')));
+ await assertFails(setDoc(doc(b,personal),{...annual,updatedBy:'b'}));
+ await assertFails(deleteDoc(doc(b,personal)));
+ for(const db of [out,member('disabled'),env.unauthenticatedContext().firestore()]){
+  await assertFails(getDoc(doc(db,shared)));
+  await assertFails(getDoc(doc(db,personal)));
+  await assertFails(getDocs(collection(db,'annualFixedCosts')));
+  await assertFails(setDoc(doc(db,shared),annual));
+  await assertFails(deleteDoc(doc(db,shared)));
+ }
+ assert.equal((await assertSucceeds(getDoc(doc(a,'fixedCosts/annual-demo')))).exists(),false);
+ assert.equal((await assertSucceeds(getDoc(doc(a,'personalSettings/a/fixedCosts/annual-demo')))).exists(),false);
+ assert.equal((await assertSucceeds(getDocs(collection(a,'annualFixedCosts')))).docs.some(d=>d.id==='annual-demo'),true);
+ assert.equal((await assertSucceeds(getDocs(collection(a,'fixedCosts')))).docs.some(d=>d.id==='annual-demo'),false);
+ await assertFails(setDoc(doc(a,'fixedCosts/annual-wrong-path'),annual));
+ await assertFails(setDoc(doc(a,'personalSettings/a/fixedCosts/annual-wrong-path'),annual));
+ for(const [i,bad] of [legacy,{...annual,cycle:'monthly'},{...annual,paymentMonth:0},{...annual,paymentMonth:13},{...annual,paymentMonth:'2'},{...annual,extra:true},{...annual,day:32}].entries()){
+  await assertFails(setDoc(doc(a,'annualFixedCosts/invalid-'+i),bad));
+  await assertFails(setDoc(doc(a,'personalSettings/a/annualFixedCosts/invalid-'+i),bad));
+ }
+ const original=(await assertSucceeds(getDoc(doc(a,shared)))).data();
+ await assertFails(setDoc(doc(b,shared),{...legacy,createdAt:original.createdAt,updatedBy:'b'}));
+ await assertFails(updateDoc(doc(b,shared),{createdBy:'b',updatedBy:'b',updatedAt:serverTimestamp()}));
+ await assertSucceeds(updateDoc(doc(b,shared),{active:false,updatedBy:'b',updatedAt:serverTimestamp()}));
+ const saved=(await assertSucceeds(getDoc(doc(a,shared)))).data();
+ assert.equal(saved.active,false);assert.equal(saved.paymentMonth,2);assert.equal(saved.cycle,'annual');
+ await assertSucceeds(updateDoc(doc(a,personal),{active:false,updatedAt:serverTimestamp()}));
+ await assertSucceeds(deleteDoc(doc(a,personal)));
+ await assertSucceeds(deleteDoc(doc(b,shared)));
+});
