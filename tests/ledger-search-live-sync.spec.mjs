@@ -11,12 +11,17 @@ async function mockFirebase(page){
    export const collection=doc;
    export const where=(...args)=>args;
    export const orderBy=(...args)=>args;
+   export const limit=(...args)=>args;
    export const query=(ref,...args)=>({...ref,args});
    const snap=(data,docs=[])=>({metadata:{fromCache:false},exists:()=>data!==undefined,data:()=>data,docs});
    export const getDocFromServer=async()=>snap({enabled:true});
    const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7)+'-15';
    window.ledgerTestSnapshots=new Map();
    export const getDocsFromServer=ref=>new Promise((resolve,reject)=>{
+    if(ref.path==='personalSettings/sample-a/bankCandidates'){
+     resolve(snap(undefined,[{id:'bank_'+'a'.repeat(64),data:()=>({ownerUid:'sample-a',scope:'personal',kind:'incoming',date,amount:1234,review:'unreviewed'})}]));
+     return;
+    }
     if(ref.path==='personalTransactions'){
      window.personalDuplicateQuery=ref.args;
      window.finishPersonalDuplicate=(date,amount)=>resolve(snap(undefined,[{id:'fresh-personal-mail',data:()=>({ownerUid:'sample-a',store:'架空カード通知',date,amount,parts:{unknown:amount},status:'pending',kind:'expense',source:'mail',note:''})}]));
@@ -359,4 +364,20 @@ test('ヘッダーは個人・共通の両方を含む名称で、操作対象�
  await expect(page.getByRole('button',{name:'個人家計',exact:true})).toHaveAttribute('aria-pressed','true');
  await page.getByRole('button',{name:'共通家計',exact:true}).click();
  await expect(page.locator('.scope-indicator').first()).toHaveText('操作対象：共通家計');
+});
+
+test('個人の銀行通知照合は本人の同額明細だけをサーバー取得する',async({page})=>{
+ await mockFirebase(page);
+ await page.goto('/');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await expect(page.locator('.scope-indicator').first()).toHaveText('操作対象：個人家計（本人）');
+ await page.getByRole('button',{name:'銀行通知を確認',exact:true}).click();
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await expect(panel.getByText('未確認 1件')).toBeVisible();
+ const candidate=panel.getByRole('button',{name:/振込入金/});
+ await candidate.click();
+ await expect.poll(()=>page.evaluate(()=>window.personalDuplicateQuery)).toEqual([['ownerUid','==','sample-a'],['amount','==',1234]]);
+ await page.evaluate(()=>window.finishPersonalDuplicate(new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7)+'-15',1234));
+ await expect(panel.getByText(/同額・前後2日の既存明細 1件/)).toBeVisible();
+ await expect(panel.getByText(/架空カード通知/)).toBeVisible();
 });
