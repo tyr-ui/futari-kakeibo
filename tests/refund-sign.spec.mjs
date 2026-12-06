@@ -45,7 +45,7 @@ test('費目別支出は棒が既定で、円への切替・家計分離・返�
  const annual=page.locator('[data-home-section="annual"]');
  await expect(annual.locator('.annual i.negative')).toHaveCount(1);
  await expect(annual.locator('.annual i.zero')).toHaveCount(11);
- await expect(annual.locator('.annual button').filter({has:annual.locator('i.negative')})).toHaveAttribute('aria-label',/月 -900円/);
+ await expect(annual.locator('.annual button').filter({has:page.locator('i.negative')})).toHaveAttribute('aria-label',/月 -900円/);
  await annual.getByText('月別の金額を確認',{exact:true}).click();
  await expect(annual.locator('.annual-month').filter({hasText:'-900円'})).toBeVisible();
  await expect(annual.locator('.annual-month')).toHaveCount(12);
