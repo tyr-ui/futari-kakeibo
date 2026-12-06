@@ -742,3 +742,18 @@ test('個人MIMEのデータ型とpadding診断は件数だけを返し候補を
  assert.deepEqual(JSON.parse(JSON.stringify(ctx.diagnosePersonalEncoding())),{checked:5,card:5,stringData:3,byteArray:1,otherType:1,invalidEncoding:1,decodeError:0,sizeMismatch:1,oversize:0,paddingAdded:2,recoveredCandidate:2,stillUnsupported:3,truncated:false});
  assert.equal(logs.length,1);assert.ok(!logs[0].includes('架空診断店舗')&&!logs[0].includes('1,234'));
 });
+
+test('個人カードMIMEのbyte配列とBase64URL ASCII配列はサイズが一致する場合だけ解析する',()=>{
+ const code=readFileSync(new URL('../gas-personal-sync/Code.gs',import.meta.url),'utf8');
+ const ctx=vm.createContext({Utilities:{base64DecodeWebSafe:s=>{assert.equal(s.length%4,0);return Buffer.from(s,'base64url')},newBlob:b=>({getDataAsString:()=>Buffer.from(b).toString('utf8')})}});
+ vm.runInContext(code,ctx);
+ const sample='利用カード：個人カード\n利用取引：買物\n利用日：2026/12/05\n利用店名：架空診断店舗\n利用金額：1,234円';
+ const bytes=Buffer.from(sample),encoded=bytes.toString('base64url'),ascii=Array.from(Buffer.from(encoded));
+ const result=(data,size)=>JSON.parse(JSON.stringify(ctx.personalCardBody({mimeType:'text/plain',body:{data,size}},[])));
+ const expected={candidate:{date:'2026-12-05',store:'架空診断店舗',amount:1234}};
+ for(const data of [encoded,Array.from(bytes,n=>n>127?n-256:n),Array.from(bytes),ascii])assert.deepEqual(result(data,bytes.length),expected);
+ assert.deepEqual(result(ascii,String(bytes.length)),expected);
+ for(const [data,size] of [[ascii,bytes.length+1],[ascii,undefined],[ascii,'bad'],[ascii.concat(256),bytes.length],[ascii.concat(33),bytes.length],[encoded,bytes.length+1],[new Array(300001).fill(65),bytes.length]])assert.deepEqual(result(data,size),{reason:'ambiguous'});
+ const mixed={mimeType:'multipart/alternative',parts:[{mimeType:'text/plain',body:{data:ascii,size:bytes.length}},{mimeType:'text/plain',body:{data:ascii,size:bytes.length}}]};
+ assert.equal(ctx.personalCardBody(mixed,[]).reason,'ambiguous');
+});
