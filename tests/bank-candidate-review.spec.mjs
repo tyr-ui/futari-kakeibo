@@ -44,6 +44,13 @@ test('銀行支出は確定時に費目を指定でき、振替や精算には�
  await expect(category).toBeHidden();
  await panel.locator('#bankKind').selectOption('expense');
  await expect(category).toBeVisible();await category.selectOption('utilities');
+ await panel.locator('#bankKind').selectOption('');
+ await expect(category).toBeHidden();
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('未保存');await dialog.dismiss()});
+ await panel.getByRole('button',{name:'閉じる',exact:true}).click();
+ await expect(panel.locator('#bankKind')).toBeVisible();
+ await panel.locator('#bankKind').selectOption('expense');
+ await expect(category).toHaveValue('utilities');
  await panel.locator('#bankKind').selectOption('settlement');
  await expect(category).toBeHidden();await expect(category).toBeDisabled();
  await panel.locator('#bankKind').selectOption('expense');
