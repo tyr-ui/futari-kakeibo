@@ -144,7 +144,7 @@ function wireBankReview(){
   let source;
   if(demo)source=scope==='shared'?sharedRows:personalRows;
   else if(scope==='shared')source=await readSharedRange(candidateDateWindow(row.date));
-  else {const snap=await api.getDocsFromServer(api.query(api.collection(db,'personalTransactions'),api.where('ownerUid','==',uid)));source=snap.docs.map(d=>({...d.data(),id:d.id}))}
+  else source=await readPersonalDuplicateAmount(uid,row.amount);
   return bankCandidateMatches(row,source,scope,uid);
  }
  async function refresh(){
