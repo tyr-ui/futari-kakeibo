@@ -872,3 +872,29 @@ test('年払い固定費の試験: 不正周期・月の拒否と空一覧',()=>
  assert.deepEqual(recurringFixedSummary([],[],'2026-12'),{monthlyTotal:0,annualFees:0,annualTotal:0,monthlyAverage:0,dueTotal:0,dueItems:[]});
  assert.throws(()=>recurringFixedSummary([],[],'2026-13'));
 });
+
+
+import {parseRecurringBackup,createRecurringBackup} from '../experiments/recurring-fixed-backup.mjs';
+test('年払いバックアップ試験: 旧形式読取・周期と停止状態の往復・旧形式への誤出力防止',()=>{
+ const monthly={id:'rent',name:'架空家賃',amount:50000,day:31,category:'housing',active:true};
+ const annual={...monthly,id:'fee',name:'架空年会費',amount:11000,cycle:'annual',paymentMonth:6,active:false};
+ const budget={amount:0,housingSupport:0};
+ const legacy=createLedgerBackup('shared',[base],[monthly],budget,'a');
+ assert.equal(createRecurringBackup('shared',[base],[monthly],budget,'a'),legacy);
+ assert.deepEqual(parseRecurringBackup(legacy),parseLedgerBackup(legacy));
+ const text=createRecurringBackup('shared',[base],[monthly,annual],budget,'a');
+ const parsed=parseRecurringBackup(text);
+ assert.equal(parsed.format,'futari-ledger-recurring-backup-v2');
+ assert.deepEqual(parsed.fixedCosts,[monthly,annual]);
+ assert.throws(()=>parseLedgerBackup(text));
+ assert.deepEqual(parsed.transactions,parseLedgerBackup(legacy).transactions);
+ const own={...base,ownerUid:'a',visibility:'private'};
+ assert.deepEqual(parseRecurringBackup(createRecurringBackup('personal',[own],[annual],budget,'a')).fixedCosts,[annual]);
+ assert.throws(()=>createRecurringBackup('personal',[{...own,ownerUid:'b'}],[annual],budget,'a'));
+ for(const bad of [{...annual,paymentMonth:13},{...annual,cycle:'monthly'},{...annual,extra:'x'},{...monthly,paymentMonth:1}]){
+  assert.throws(()=>parseRecurringBackup(JSON.stringify({...parsed,fixedCosts:[bad]})));
+ }
+ assert.throws(()=>parseRecurringBackup(JSON.stringify({...parsed,fixedCosts:[annual,annual]})));
+ assert.throws(()=>parseRecurringBackup(JSON.stringify({...parsed,format:'futari-ledger-backup-v1'})));
+ assert.throws(()=>createRecurringBackup('shared',[base],[{...annual,paymentMonth:0}],budget,'a'));
+});
