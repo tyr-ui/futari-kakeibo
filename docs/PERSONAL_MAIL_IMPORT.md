@@ -85,3 +85,6 @@ resolveBankCandidate は候補の最新状態をトランザクション内で�
 
 ### 公式Gmail RESTによる本文取得のフォールバック（2026-12-06 09:29 JST）
 #128反映後の実測 previewPersonalImport は checked=4、candidates=0、excluded=1、unsupported=3、bankReview=0、truncated=false。byte配列補正のみでは復旧しなかった。非文字列の本文を解析できない場合に限り、既存の gmail.readonly / script.external_request 権限を利用し固定の公式 Gmail API にGETしてJSONレスポンスを直接扱う。公式仕様 https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages.attachments および https://developers.google.com/apps-script/reference/script/script-app 。リダイレクト禁止、本文サイズ上限、メッセージID一致、元のヘッダーとの一致、既存の本文判定を維持。認証トークン・本文・ID・レスポンスのログ出力なし。共用・銀行通知・認証・DB・トリガー・通知IDは変更しない。実メールでの取得・復旧は未確認。個人同期NOを維持しプレビュー成功まで登録しない。
+
+### 実測で特定したREST本文サイズ検証の修正（2026-12-06 09:38 JST）
+個人GASの読み取り専用診断で checked=4,card=3,restOK=3,rest_ambiguous=3,stringBody=6,bodyRejected=6,withoutSize_candidate=3。ヘッダー不一致・診断例外の出力なし。REST JSONの文字列本文からsize情報を除いた診断で3件とも候補となった。サイズ不一致の根本理由は未確定。公式RESTの取得元・レスポンスID・ヘッダー一致を確認済みの経路に限り、文字列本文の申告sizeではなく実際の符号化長・復号バイト長の上限で検証する。通常経路および非文字列の従来の検証は維持。添付、複数本文、異常書式、送信元、件名、重複防止は変更なし。個人GAS更新後はENABLE_PERSONAL_SYNC=NOのままpreviewPersonalImportを実行。候補確認後にのみ復旧操作。共用・認証・DB・トリガーは変更なし。実登録は未確認。

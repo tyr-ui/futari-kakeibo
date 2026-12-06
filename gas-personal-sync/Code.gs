@@ -69,10 +69,12 @@ function olivePurchaseDraft(body){
 // Inspect MIME parts without fetching attachments or running HTML. Do not
 // turn arbitrary HTML into financial transactions. Reject multiple bodies.
 // Gmail's Apps Script service can expose body.data as bytes rather than a string.
-function personalMimeBytes(body){
+function personalMimeBytes(body,verifiedRest=false){
  const d=body.data,rawSize=body.size;
  const size=typeof rawSize==='string'&&/^(0|[1-9][0-9]{0,5})$/.test(rawSize)?Number(rawSize):rawSize;
- const known=size!=null;
+ // On verified REST JSON string bodies, bound the actual decoded bytes;
+ // declared size metadata has been inconsistent in real card notices.
+ const known=size!=null&&!(verifiedRest&&typeof d==='string');
  if(known&&(!Number.isInteger(size)||size<0||size>225000))return null;
  function decode(s){
   if(s.length>300000||!/^[A-Za-z0-9_-]+={0,2}$/.test(s))return null;
@@ -95,7 +97,7 @@ function personalMimeBytes(body){
  if(!bytes.every(n=>n>=0&&n<128))return null;
  return decode(bytes.map(n=>String.fromCharCode(n)).join(''));
 }
-function personalBodyParts(payload){
+function personalBodyParts(payload,verifiedRest=false){
  const out={plain:[],html:[],other:false};
  let seen=0;
  function visit(p,depth){
@@ -103,7 +105,7 @@ function personalBodyParts(payload){
   if(p.filename||p.mimeType==='message/rfc822')return;
   if(p.mimeType==='text/plain'||p.mimeType==='text/html'){
    if(!p.body?.data){if(p.body?.attachmentId)out.other=true;return}
-   const bytes=personalMimeBytes(p.body);
+   const bytes=personalMimeBytes(p.body,verifiedRest);
    if(bytes===null){out.other=true;return}
    const text=Utilities.newBlob(bytes).getDataAsString('UTF-8');
    if(text.trim())out[p.mimeType==='text/plain'?'plain':'html'].push(text);
@@ -113,8 +115,8 @@ function personalBodyParts(payload){
  }
  visit(payload,0);return out;
 }
-function personalCardBody(payload,headers){
- const parts=personalBodyParts(payload);
+function personalCardBody(payload,headers,verifiedRest=false){
+ const parts=personalBodyParts(payload,verifiedRest);
  if(parts.other||parts.plain.length>1||parts.html.length>1)return {reason:'ambiguous'};
  if(!parts.plain.length)return {reason:parts.html.length?'htmlOnly':'noPlain'};
  const body=parts.plain[0];
@@ -193,7 +195,7 @@ function personalCandidate(c,id){
    if(dedicatedNoticeType(restHeaders,c)!=='card')return {type:'excluded'};
    // Preserve the existing notification identity across both retrieval paths.
    if(['to','from','subject','message-id'].some(k=>singleHeader(headers,k)!==singleHeader(restHeaders,k)))return {type:'unsupported',reason:'ambiguous'};
-   parsed=personalCardBody(rest.payload,restHeaders);
+   parsed=personalCardBody(rest.payload,restHeaders,true);
    headers=restHeaders;
   }catch(_){return {type:'unsupported',reason:'decodeFailed'}}
  }
