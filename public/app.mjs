@@ -307,7 +307,7 @@ if($('#budget')){
    }
    if(user?.uid!==uid||mode!==scope||!form.isConnected)return;
    if(scope==='personal')personalBudget=obj;else sharedBudget=obj;
-   selectData();draftBaseline=null;render();
+   selectData();draftBaseline=null;refreshLedgerSnapshot();
    if($('#budgetStatus'))$('#budgetStatus').textContent='予算を保存しました。';
   }catch(err){if(form.isConnected)status.textContent='保存できません: '+err.message}
   finally{saving=false;if(form.isConnected)controls.forEach(control=>control.disabled=false)}
