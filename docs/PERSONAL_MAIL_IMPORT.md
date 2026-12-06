@@ -79,3 +79,6 @@ resolveBankCandidate は候補の最新状態をトランザクション内で�
 
 ### 実通知の追加診断（2026-12-06）
 #122貼り替え後の preview は4件中候補0・未対応3、diagnosePersonalMail は ambiguous=3、他の失敗分類は0。新関数の実行成功で#122相当のコード反映を確認。曖昧判定の具体的理由は未確定。任意の読み取り専用診断 scripts/personal-mime-diagnostic.gs を個人GASの既存コードの末尾へ追記（本体は置換不要）、保存して diagnosePersonalMime を実行する。本文構造、別パート保存、サイズ上限、既存解析器で解釈可能なプレーン本文の件数のみを出力。本文・金額・ID・宛先はログに出さない。外部保存パートの追加取得、DB、プロパティ書込、トリガー変更なし。各項目は同じメールに重複する場合がある。実行結果で対象の修正方針を決定。診断追加だけでは解析・自動登録は復旧しない。個人同期は復旧検証までNOを維持。診断コードは本体の次回全文更新で削除してよい。共用GASは変更しない。
+
+### 個人カード本文データ形式の修正（2026-12-06 09:19 JST）
+実GASの diagnosePersonalEncoding は checked=4、card=3、byteArray=3、stringData=0、sizeMismatch=3、recoveredCandidate=0、stillUnsupported=3。他分類0、打切りなし。実行環境のbyte配列は確認済みだがサイズ不一致の理由は未確定。個人同期本体では従来のBase64URL文字列に加え、サイズと一致する生byte配列、およびBase64URL ASCII配列を復号してサイズが一致する場合のみ扱う。サイズの厳格な数値文字列表現も許容。添付・複数本文・送信元・件名・取引判定・通知ID・重複防止は維持。サイズ不一致の無条件許容はしない。既存個人同期コードをバックアップし、ENABLE_PERSONAL_SYNC=NOのまま更新後に previewPersonalImport を実行する。候補3件を確認できるまで実登録しない。共用GAS、認証、DB、トリガーは変更しない。実環境復旧は未確認。
