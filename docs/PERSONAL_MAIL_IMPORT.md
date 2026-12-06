@@ -82,3 +82,6 @@ resolveBankCandidate は候補の最新状態をトランザクション内で�
 
 ### 個人カード本文データ形式の修正（2026-12-06 09:19 JST）
 実GASの diagnosePersonalEncoding は checked=4、card=3、byteArray=3、stringData=0、sizeMismatch=3、recoveredCandidate=0、stillUnsupported=3。他分類0、打切りなし。実行環境のbyte配列は確認済みだがサイズ不一致の理由は未確定。個人同期本体では従来のBase64URL文字列に加え、サイズと一致する生byte配列、およびBase64URL ASCII配列を復号してサイズが一致する場合のみ扱う。サイズの厳格な数値文字列表現も許容。添付・複数本文・送信元・件名・取引判定・通知ID・重複防止は維持。サイズ不一致の無条件許容はしない。既存個人同期コードをバックアップし、ENABLE_PERSONAL_SYNC=NOのまま更新後に previewPersonalImport を実行する。候補3件を確認できるまで実登録しない。共用GAS、認証、DB、トリガーは変更しない。実環境復旧は未確認。
+
+### 公式Gmail RESTによる本文取得のフォールバック（2026-12-06 09:29 JST）
+#128反映後の実測 previewPersonalImport は checked=4、candidates=0、excluded=1、unsupported=3、bankReview=0、truncated=false。byte配列補正のみでは復旧しなかった。非文字列の本文を解析できない場合に限り、既存の gmail.readonly / script.external_request 権限を利用し固定の公式 Gmail API にGETしてJSONレスポンスを直接扱う。公式仕様 https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages.attachments および https://developers.google.com/apps-script/reference/script/script-app 。リダイレクト禁止、本文サイズ上限、メッセージID一致、元のヘッダーとの一致、既存の本文判定を維持。認証トークン・本文・ID・レスポンスのログ出力なし。共用・銀行通知・認証・DB・トリガー・通知IDは変更しない。実メールでの取得・復旧は未確認。個人同期NOを維持しプレビュー成功まで登録しない。
