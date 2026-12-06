@@ -757,3 +757,31 @@ test('個人カードMIMEのbyte配列とBase64URL ASCII配列はサイズが一
  const mixed={mimeType:'multipart/alternative',parts:[{mimeType:'text/plain',body:{data:ascii,size:bytes.length}},{mimeType:'text/plain',body:{data:ascii,size:bytes.length}}]};
  assert.equal(ctx.personalCardBody(mixed,[]).reason,'ambiguous');
 });
+
+test('個人カードは非文字列の本文解析失敗時のみ公式RESTのJSONで再取得し通知識別子を維持する',()=>{
+ const code=readFileSync(new URL('../gas-personal-sync/Code.gs',import.meta.url),'utf8');
+ const sample='利用カード：個人カード\n利用取引：買物\n利用日：2026/12/05\n利用店名：架空店舗\n利用金額：1,234円';
+ const bytes=Buffer.from(sample),headers=[{name:'To',value:'personal@example.invalid'},{name:'From',value:'statement@vpass.ne.jp'},{name:'Subject',value:'ご利用のお知らせ'},{name:'Message-ID',value:'<test-message>'}];
+ const c={personalAlias:'personal@example.invalid',uid:'a',start:'2026-12-01'};
+ const part=(data,size=bytes.length,h=headers)=>({mimeType:'text/plain',headers:h,body:{data,size}});
+ const standard=part(bytes.toString('base64url')),bad=part([0,1,2]);
+ let advanced=bad,rest={id:'abc',payload:standard},status=200;
+ const calls=[];
+ const ctx=vm.createContext({
+  Gmail:{Users:{Messages:{get:()=>({payload:advanced})}}},
+  Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:b=>({getDataAsString:()=>Buffer.from(b).toString('utf8')}),computeDigest:(_,s)=>[...createHash('sha256').update(s).digest()],DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'}},
+  ScriptApp:{getOAuthToken:()=> 'test-token'},UrlFetchApp:{fetch:(url,options)=>{calls.push([url,options]);return {getResponseCode:()=>status,getContentText:()=>JSON.stringify(rest)}}}
+ });
+ vm.runInContext(code,ctx);
+ const result=()=>JSON.parse(JSON.stringify(ctx.personalCandidate(c,'abc')));
+ const recovered=result();assert.equal(recovered.type,'card');assert.equal(recovered.candidate.amount,1234);assert.equal(calls.length,1);
+ assert.equal(calls[0][0],'https://gmail.googleapis.com/gmail/v1/users/me/messages/abc?format=full');
+ assert.equal(calls[0][1].method,'get');assert.equal(calls[0][1].followRedirects,false);
+ advanced=standard;assert.deepEqual(result(),recovered);assert.equal(calls.length,1);
+ advanced=bad;rest={id:'abc',payload:part(bytes.toString('base64url'),bytes.length,headers.map(h=>h.name==='Message-ID'?{...h,value:'<different>'}:h))};
+ assert.deepEqual(result(),{type:'unsupported',reason:'ambiguous'});
+ rest={id:'different',payload:standard};assert.deepEqual(result(),{type:'unsupported',reason:'decodeFailed'});
+ status=403;assert.deepEqual(result(),{type:'unsupported',reason:'decodeFailed'});
+ status=200;rest={id:'abc',payload:{mimeType:'multipart/alternative',headers,parts:[standard,standard]}};assert.deepEqual(result(),{type:'unsupported',reason:'ambiguous'});
+ advanced=part('not-a-valid-body');const before=calls.length;assert.notEqual(result().type,'card');assert.equal(calls.length,before);
+});
