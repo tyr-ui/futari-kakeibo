@@ -785,3 +785,34 @@ test('個人カードは非文字列の本文解析失敗時のみ公式RESTのJ
  status=200;rest={id:'abc',payload:{mimeType:'multipart/alternative',headers,parts:[standard,standard]}};assert.deepEqual(result(),{type:'unsupported',reason:'ambiguous'});
  advanced=part('not-a-valid-body');const before=calls.length;assert.notEqual(result().type,'card');assert.equal(calls.length,before);
 });
+
+test('個人カードの検証済みREST本文はサイズメタデータ不一致でも実バイト上限と厳格な解析を維持する',()=>{
+ const code=readFileSync(new URL('../gas-personal-sync/Code.gs',import.meta.url),'utf8');
+ const sample='利用カード：個人カード\n利用取引：買物\n利用日：2026/12/05\n利用店名：架空店舗\n利用金額：1,234円';
+ const bytes=Buffer.from(sample),headers=[{name:'To',value:'personal@example.invalid'},{name:'From',value:'statement@vpass.ne.jp'},{name:'Subject',value:'ご利用のお知らせ'},{name:'Message-ID',value:'<test-message>'}];
+ const c={personalAlias:'personal@example.invalid',uid:'a',start:'2026-12-01'};
+ const part=(data,size=bytes.length+2,mimeType='text/plain')=>({mimeType,body:{data,size}});
+ const payload=(...parts)=>({mimeType:'multipart/alternative',headers,parts});
+ const encoded=bytes.toString('base64url'),html=Buffer.from('<p>架空</p>').toString('base64url');
+ const plain=part(encoded),htmlPart=part(html,99,'text/html');
+ let advanced=payload(part([0,1,2]),part([0,1],99,'text/html'));
+ let rest={id:'abc',payload:payload(plain,htmlPart)};
+ const ctx=vm.createContext({
+  Gmail:{Users:{Messages:{get:()=>({payload:advanced})}}},
+  Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:b=>({getDataAsString:()=>Buffer.from(b).toString('utf8')}),computeDigest:(_,s)=>[...createHash('sha256').update(s).digest()],DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'}},
+  ScriptApp:{getOAuthToken:()=> 'test-token'},UrlFetchApp:{fetch:()=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(rest)})}
+ });
+ vm.runInContext(code,ctx);
+ const result=()=>JSON.parse(JSON.stringify(ctx.personalCandidate(c,'abc')));
+ assert.equal(ctx.personalCardBody(rest.payload,headers).reason,'ambiguous');
+ const recovered=result();assert.equal(recovered.type,'card');assert.equal(recovered.candidate.amount,1234);
+ advanced=payload(part(encoded,bytes.length));assert.deepEqual(result(),recovered);
+ advanced=payload(part([0,1,2]));
+ for(const invalid of [part('!'),part('A'.repeat(300001)),part([0,1,2]),{mimeType:'text/html',body:{attachmentId:'external'}}]){
+  rest={id:'abc',payload:payload(plain,invalid)};assert.notEqual(result().type,'card');
+ }
+ rest={id:'abc',payload:payload(plain,plain)};assert.equal(result().reason,'ambiguous');
+ rest={id:'abc',payload:payload(part(Buffer.from(sample+'\n利用金額：500円').toString('base64url')))};assert.equal(result().reason,'plainUnsupported');
+ rest={id:'different',payload:payload(plain)};assert.equal(result().reason,'decodeFailed');
+ rest={id:'abc',payload:{...payload(plain),headers:headers.map(h=>h.name==='Message-ID'?{...h,value:'<different>'}:h)}};assert.equal(result().reason,'ambiguous');
+});
