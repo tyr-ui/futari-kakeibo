@@ -833,3 +833,10 @@ test('個人メール費目候補は本人の確定済み同一店舗を優先�
  assert.equal(personalMerchantSuggestion({...row,store:'松屋銀座'},[],'sample-a'),null);
  assert.equal(row.parts.unknown,1000);
 });
+
+import {categoryComposition} from '../public/core.mjs';
+test('費目別円グラフは既存支出・未分類を保持し、負値とゼロと不整合を拒否する',()=>{
+ const t=totals([base]);const c=categoryComposition(t);assert.equal(c.reason,'');assert.deepEqual(c.entries.map(e=>[e.key,e.amount]),[['food',3000],['daily',1200]]);assert.ok(Math.abs(c.entries.reduce((n,e)=>n+e.percent,0)-100)<1e-9);
+ const small=categoryComposition({sum:10001,p:{...emptyParts(),food:10000,unknown:1}});assert.ok(small.entries[1].percent<0.1);assert.equal(small.entries[1].key,'unknown');
+ assert.equal(categoryComposition(totals([])).reason,'empty');assert.equal(categoryComposition({sum:0,p:{...emptyParts(),food:20,daily:-20}}).reason,'negative');assert.equal(categoryComposition({sum:50,p:{...emptyParts(),food:100,daily:-50}}).reason,'negative');assert.equal(categoryComposition({sum:10,p:{...emptyParts(),food:9}}).reason,'inconsistent');
+});
