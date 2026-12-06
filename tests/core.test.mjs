@@ -840,3 +840,35 @@ test('費目別円グラフは既存支出・未分類を保持し、負値と�
  const small=categoryComposition({sum:10001,p:{...emptyParts(),food:10000,unknown:1}});assert.ok(small.entries[1].percent<0.1);assert.equal(small.entries[1].key,'unknown');
  assert.equal(categoryComposition(totals([])).reason,'empty');assert.equal(categoryComposition({sum:0,p:{...emptyParts(),food:20,daily:-20}}).reason,'negative');assert.equal(categoryComposition({sum:50,p:{...emptyParts(),food:100,daily:-50}}).reason,'negative');assert.equal(categoryComposition({sum:10,p:{...emptyParts(),food:9}}).reason,'inconsistent');
 });
+
+
+import {validateRecurringFixedCost,recurringFixedSummary} from '../experiments/annual-fixed-costs.mjs';
+test('年払い固定費の試験: 旧月払い・年額・月平均・対象月の支払を区別する',()=>{
+ const rent={id:'rent',name:'架空家賃',amount:50000,day:31,category:'housing',active:true};
+ const phone={...rent,id:'phone',name:'架空通信',amount:1100,category:'communication',cycle:'monthly'};
+ const streaming={...rent,id:'stream',name:'架空動画',amount:5900,category:'leisure',cycle:'annual',paymentMonth:12};
+ const card={...rent,id:'card',name:'架空年会費',amount:11000,category:'other',cycle:'annual',paymentMonth:6};
+ const plans=[rent,phone,streaming,card,{...card,id:'stopped',active:false}];
+ const row={...base,id:'stream-payment',date:'2026-12-31',store:streaming.name,amount:5900,parts:singleParts('leisure',5900),status:'confirmed'};
+ const december=recurringFixedSummary(plans,[row],'2026-12');
+ assert.equal(december.monthlyTotal,51100);assert.equal(december.annualFees,16900);
+ assert.equal(december.annualTotal,630100);assert.equal(december.monthlyAverage,52508);
+ assert.equal(december.dueTotal,57000);assert.equal(december.dueItems.find(p=>p.id==='stream').matches.length,1);
+ assert.equal(december.dueItems.some(p=>p.id==='card'),false);
+ const january=recurringFixedSummary(plans,[row],'2027-01');
+ assert.equal(january.dueTotal,51100);assert.equal(january.annualTotal,630100);
+ assert.equal(january.dueItems.some(p=>p.id==='stream'),false);
+ assert.equal(recurringFixedSummary(plans,[],'2027-06').dueTotal,62100);
+ assert.equal(totals([row]).sum,5900);
+ assert.equal(recurringFixedSummary([rent],[],'2028-02').dueItems[0].due,'2028-02-29');
+ assert.deepEqual(recurringFixedSummary([rent],[],'2026-02').dueItems,fixedSummary([rent],[],'2026-02').items);
+});
+test('年払い固定費の試験: 不正周期・月の拒否と空一覧',()=>{
+ const plan={id:'f',name:'架空固定費',amount:1200,day:31,category:'other',active:true};
+ for(const fields of [{cycle:'weekly'},{cycle:'annual'},{cycle:'annual',paymentMonth:0},{cycle:'annual',paymentMonth:13},{cycle:'annual',paymentMonth:'2'},{cycle:'monthly',paymentMonth:2},{paymentMonth:2},{cycle:null}]){
+  assert.throws(()=>validateRecurringFixedCost({...plan,...fields}));
+ }
+ assert.equal(recurringFixedSummary([{...plan,cycle:'annual',paymentMonth:2}],[],'2028-02').dueItems[0].due,'2028-02-29');
+ assert.deepEqual(recurringFixedSummary([],[],'2026-12'),{monthlyTotal:0,annualFees:0,annualTotal:0,monthlyAverage:0,dueTotal:0,dueItems:[]});
+ assert.throws(()=>recurringFixedSummary([],[],'2026-13'));
+});
