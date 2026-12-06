@@ -43,6 +43,30 @@ export const transactionType=t=>t.kind??(t.amount<0?'refund':'expense');
 export const isExpense=t=>['expense','refund'].includes(transactionType(t));
 export function validate(t){if(!validDate(t.date)||!t.store.trim()||t.store.length>120||!Number.isInteger(t.amount)||!t.amount||Math.abs(t.amount)>100000000)throw Error('日付・店名・金額を確認してください（返金はマイナス）');const kind=transactionType(t);if(!Object.hasOwn(transactionTypes,kind)||!Object.hasOwn(paymentMethods,t.paymentMethod??'unknown')||(kind==='refund'?t.amount>=0:t.amount<=0))throw Error('取引区分・支払い方法・金額の符号を確認してください');if(t.housingSupport!==undefined&&(typeof t.housingSupport!=='boolean'||(t.housingSupport&&kind!=='income')))throw Error('家賃補助は収入として登録してください');const target=isExpense(t)?t.amount:0;if(Object.keys(t.parts).length!==categories.length||!categories.every(([k])=>Number.isInteger(t.parts[k])&&Math.abs(t.parts[k])<=Math.abs(target)&&Math.sign(t.parts[k])*Math.sign(target)>=0)||Object.values(t.parts).reduce((a,b)=>a+b,0)!==target)throw Error('費目内訳の合計を支出額に合わせてください');if(t.note.length>500)throw Error('メモは500文字以内')}
 export function classify(store){const s=normalize(store);if(/家賃|賃貸管理/.test(s))return 'housing';if(/電力|東京ガス|水道局/.test(s))return 'utilities';if(/ニトリ|ikea/.test(s))return 'furniture';if(/マクドナルド|すき家|松屋|吉野家|サイゼリヤ/.test(s))return 'dining';return 'unknown'}
+// A local, unsaved suggestion for a wholly unclassified personal mail expense.
+function singleExpenseCategory(row){
+ if(!Number.isSafeInteger(row?.amount)||row.amount<=0||row.amount>100000000||!row.parts||typeof row.parts!=='object')return null;
+ if(Object.keys(row.parts).some(k=>!categories.some(([key])=>key===k)))return null;
+ const used=categories.filter(([key])=>(row.parts[key]??0)!==0);
+ return used.length===1&&row.parts[used[0][0]]===row.amount?used[0][0]:null;
+}
+export function personalMerchantSuggestion(row,history,uid){
+ if(!uid||row?.ownerUid!==uid||row.status!=='pending'||row.source!=='mail'||transactionType(row)!=='expense'||singleExpenseCategory(row)!=='unknown'||typeof row.store!=='string'||!validDate(row.date))return null;
+ const key=normalize(row.store);
+ if(!key)return null;
+ const seen=new Set();
+ for(const prior of history){
+  if(prior.id===row.id||prior.ownerUid!==uid||prior.status!=='confirmed'||transactionType(prior)!=='expense'||typeof prior.store!=='string'||!validDate(prior.date)||prior.date>row.date||normalize(prior.store)!==key)continue;
+  const category=singleExpenseCategory(prior);
+  if(!category||category==='unknown')return null;
+  seen.add(category);
+  if(seen.size>1)return null;
+ }
+ if(seen.size===1)return {category:[...seen][0],source:'history'};
+ // Narrow restaurant-name hints; do not guess from general retailers or payment processors.
+ if(/^(?:マクドナルド|すき家|吉野家|サイゼリヤ|なか卯|そば処|蕎麦処|そば蔵|蕎麦蔵|うどん処)/.test(key)||/^negishi(?:$|[ -])/.test(key))return {category:'dining',source:'merchant'};
+ return null;
+}
 export function totals(rows){const p=emptyParts();let sum=0,pending=0,income=0,transfer=0,contribution=0,settlement=0;for(const r of rows){if(r.status==='excluded')continue;if(r.status==='pending')pending++;const kind=transactionType(r);if(kind==='income')income+=r.amount;else if(kind==='transfer')transfer+=r.amount;else if(kind==='contribution')contribution+=r.amount;else if(kind==='settlement')settlement+=r.amount;else if(isExpense(r)){sum+=r.amount;for(const [k] of categories)p[k]+=r.parts[k]||0;}}return {sum,p,pending,ordinary:sum-p.moving-p.furniture,income,transfer,contribution,settlement}}
 // Build once per immutable snapshot. Preserve candidate order and exact matching.
 export function candidateIndex(rows){

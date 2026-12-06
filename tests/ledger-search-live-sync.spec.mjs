@@ -28,7 +28,7 @@ async function mockFirebase(page){
    });
    export const onSnapshot=(ref,opts,next,error)=>{
     if(ref.path==='transactions'||ref.path==='personalTransactions'){
-     const emit=stores=>next(snap(undefined,stores.map((store,i)=>({id:String(i),data:()=>({ownerUid:'sample-a',store,date,amount:900,parts:{food:900},status:'confirmed',kind:'expense',source:'manual',note:''})}))));
+     const emit=stores=>next(snap(undefined,stores.map((store,i)=>({id:String(i),data:()=>({ownerUid:'sample-a',date,amount:900,parts:{food:900},status:'confirmed',kind:'expense',source:'manual',note:'',...(typeof store==='string'?{store}:store)})}))));
      window.ledgerTestSnapshots.set(ref.path,emit);
      queueMicrotask(()=>emit(['架空スーパー本店','架空の文房具店']));
     }else queueMicrotask(()=>next(snap(ref.path.startsWith('members/')?{enabled:true}:undefined)));
@@ -301,4 +301,33 @@ test('個人明細の保存前に本人の同額通知をサーバーで再照�
  await expect(store).toHaveValue('架空個人レシート');
  await expect(amount).toHaveValue('1234');
  await expect(page.locator('#save')).toBeEnabled();
+});
+
+test('個人メール明細の費目候補は編集画面だけに入力し、変更や未保存のまま戻る操作を許可する',async({page})=>{
+ await mockFirebase(page);
+ await page.goto('/');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.ledgerTestSnapshots.has('personalTransactions'))).toBe(true);
+ await page.evaluate(()=>window.ledgerTestSnapshots.get('personalTransactions')([
+  {store:'架空喫茶店',source:'mail',status:'pending',parts:{unknown:900}},
+  {store:'架空喫茶店',parts:{dining:900}},
+  {store:'架空百貨店',source:'mail',status:'pending',parts:{unknown:900}}
+ ]));
+ await page.locator('#nav [data-tab="list"]').click();
+ await expect(page.locator('#results [data-edit]')).toHaveCount(3);
+ await page.locator('#results [data-edit="0"]').click();
+ await expect(page.locator('#merchantSuggestion')).toContainText('外食');
+ await expect(page.locator('#merchantSuggestion')).toContainText('本人の確認済み明細');
+ await expect(page.locator('#single')).toHaveValue('dining');
+ await expect(page.locator('#entryStatus')).toHaveValue('pending');
+ await page.locator('#nav [data-tab="list"]').click();
+ await expect(page.locator('#results [data-edit="0"]')).toContainText('未分類');
+ await page.locator('#results [data-edit="2"]').click();
+ await expect(page.locator('#merchantSuggestion')).toHaveCount(0);
+ await expect(page.locator('#single')).toHaveValue('unknown');
+ await page.locator('#nav [data-tab="list"]').click();
+ await page.locator('#results [data-edit="0"]').click();
+ await page.locator('#single').selectOption('daily');
+ await expect(page.locator('#p_daily')).toHaveValue('900');
+ await expect(page.locator('#p_dining')).toHaveValue('0');
 });

@@ -1,3 +1,4 @@
+import {personalMerchantSuggestion} from '../public/core.mjs';
 import {duplicateConfirmation,needsDuplicateCheck,previousMonthExpense,hasMailManualCandidate} from '../public/core.mjs';
 import {checkReceiptImage,receiptImageType,recognizeReceiptImage,receiptImageAccept,maxOcrBytes} from '../public/receipt-ocr.mjs';
 import {mailSyncHealth} from '../public/core.mjs';
@@ -815,4 +816,20 @@ test('個人カードの検証済みREST本文はサイズメタデータ不一�
  rest={id:'abc',payload:payload(part(Buffer.from(sample+'\n利用金額：500円').toString('base64url')))};assert.equal(result().reason,'plainUnsupported');
  rest={id:'different',payload:payload(plain)};assert.equal(result().reason,'decodeFailed');
  rest={id:'abc',payload:{...payload(plain),headers:headers.map(h=>h.name==='Message-ID'?{...h,value:'<different>'}:h)}};assert.equal(result().reason,'ambiguous');
+});
+
+test('個人メール費目候補は本人の確定済み同一店舗を優先し曖昧な履歴では推定しない',()=>{
+ const row={...base,id:'target',ownerUid:'sample-a',date:'2026-12-05',store:'蕎麦処 架空店',amount:1000,parts:singleParts('unknown',1000),kind:'expense',source:'mail',status:'pending'};
+ const prior={...row,id:'prior',date:'2026-12-04',status:'confirmed',store:'蕎麦処　架空店',amount:1200,parts:singleParts('food',1200)};
+ assert.deepEqual(personalMerchantSuggestion(row,[],'sample-a'),{category:'dining',source:'merchant'});
+ assert.deepEqual(personalMerchantSuggestion(row,[prior],'sample-a'),{category:'food',source:'history'});
+ assert.equal(personalMerchantSuggestion(row,[prior,{...prior,id:'another',parts:singleParts('daily',1200)}],'sample-a'),null);
+ assert.equal(personalMerchantSuggestion(row,[{...prior,parts:{...emptyParts(),food:600,daily:600}}],'sample-a'),null);
+ assert.equal(personalMerchantSuggestion(row,[{...prior,parts:singleParts('unknown',1200)}],'sample-a'),null);
+ for(const ignored of [{...prior,ownerUid:'sample-b'},{...prior,status:'pending'},{...prior,status:'excluded'},{...prior,date:'2026-12-06'},{...prior,kind:'transfer'},{...prior,store:'蕎麦処 架空別店'}])assert.deepEqual(personalMerchantSuggestion(row,[ignored],'sample-a'),{category:'dining',source:'merchant'});
+ for(const invalid of [{...row,source:'manual'},{...row,status:'confirmed'},{...row,ownerUid:'sample-b'},{...row,kind:'refund'},{...row,parts:singleParts('dining',1000)},{...row,parts:{...emptyParts(),unknown:500,food:500}}])assert.equal(personalMerchantSuggestion(invalid,[prior],'sample-a'),null);
+ assert.equal(personalMerchantSuggestion({...row,store:'架空百貨店'},[],'sample-a'),null);
+ assert.equal(personalMerchantSuggestion({...row,store:'Amazon'},[],'sample-a'),null);
+ assert.equal(personalMerchantSuggestion({...row,store:'松屋銀座'},[],'sample-a'),null);
+ assert.equal(row.parts.unknown,1000);
 });
