@@ -711,3 +711,19 @@ test('個人Oliveの利用通知は単一の明示された買物だけを解析
  assert.equal(stored.size,1);assert.match(queries.at(-1),new RegExp('after:'+Date.parse('2026-12-01T00:00:00+09:00')/1000));
  assert.ok(logs.every(line=>!line.includes('架空店舗')&&!line.includes('personal@example.invalid')));
 });
+
+
+test('個人MIME追加診断は曖昧な本文の原因を件数だけ返し書込みを行わない',()=>{
+ const code=readFileSync(new URL('../scripts/personal-mime-diagnostic.gs',import.meta.url),'utf8');
+ const props={OWNER_UID:'a',START_DATE:'2026-12-01',PERSONAL_RECIPIENT:'personal@example.invalid'};
+ const sample='利用カード：個人カード\n利用取引：買物\n利用日：2026/12/05\n利用店名：架空診断店舗\n利用金額：1,234円';
+ const part=(mimeType,body)=>({mimeType,body:{data:Buffer.from(body).toString('base64url')}});
+ const plain=part('text/plain',sample),html=part('text/html','<p>架空</p>');
+ const mixed=(...parts)=>({mimeType:'multipart/alternative',parts});
+ const payloads={external:mixed(plain,{mimeType:'text/html',body:{attachmentId:'fake'}}),large:mixed(plain,{mimeType:'text/html',body:{data:'x'.repeat(300001)}}),multiple:mixed(plain,plain,html,html),normal:plain};
+ const logs=[];
+ const ctx=vm.createContext({Date:class extends Date{static now(){return Date.parse('2026-12-06T12:00:00Z')}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:()=>{throw Error('unexpected write')}})},Gmail:{Users:{getProfile:()=>({emailAddress:props.PERSONAL_RECIPIENT}),Messages:{list:()=>({messages:Object.keys(payloads).map(id=>({id}))}),get:(_,id)=>({payload:{...payloads[id],headers:[{name:'To',value:props.PERSONAL_RECIPIENT},{name:'From',value:'statement@vpass.ne.jp'},{name:'Subject',value:'ご利用のお知らせ'}]}})}}},Utilities:{base64DecodeWebSafe:s=>Buffer.from(s,'base64url'),newBlob:b=>({getDataAsString:()=>b.toString('utf8')})},console:{log:s=>logs.push(s)}});
+ vm.runInContext(readFileSync(new URL('../gas-personal-sync/Code.gs',import.meta.url),'utf8')+'\n'+code,ctx);
+ assert.deepEqual(JSON.parse(JSON.stringify(ctx.diagnosePersonalMime())),{checked:4,ambiguous:3,multiplePlain:1,multipleHtml:1,plainExternal:0,htmlExternal:1,plainOversize:0,htmlOversize:1,structureLimit:0,invalidData:0,plainDecodable:3,plainParsable:3,plainAgreement:3,truncated:false});
+ assert.equal(logs.length,1);assert.ok(!logs[0].includes('架空診断店舗')&&!logs[0].includes('personal@example.invalid')&&!logs[0].includes('1,234'));
+});
