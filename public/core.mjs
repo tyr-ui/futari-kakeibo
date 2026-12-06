@@ -290,3 +290,14 @@ export function mailSyncHealth(sync,now=Date.now()){
  if(now-success>=3*3600000)return {state:'delayed',label:'メール取込の成功記録が3時間以上更新されていません',warning:true};
  return {state:'recent',label:'最近の取込成功記録あり',warning:false};
 }
+
+
+// Presentation only: preserve signed totals and refuse misleading proportions.
+export function categoryComposition(t){
+ const entries=categories.map(([key,label])=>({key,label,amount:t.p[key]})).filter(e=>e.amount!==0);
+ if(entries.some(e=>!Number.isSafeInteger(e.amount)))return {reason:'inconsistent',entries:[]};
+ if(entries.some(e=>e.amount<0))return {reason:'negative',entries:[]};
+ if(t.sum===0&&entries.length===0)return {reason:'empty',entries:[]};
+ if(!Number.isSafeInteger(t.sum)||t.sum<=0||entries.reduce((n,e)=>n+e.amount,0)!==t.sum)return {reason:'inconsistent',entries:[]};
+ return {reason:'',entries:entries.map(e=>({...e,percent:e.amount/t.sum*100}))};
+}
