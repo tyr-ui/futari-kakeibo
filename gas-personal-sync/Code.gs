@@ -156,13 +156,47 @@ function personalMessageIds(c,last,limit){
  }while(token);
  return {ids,truncated:false};
 }
+// Use the official JSON API only when the advanced service returns non-string
+// body data that the normal parser cannot handle. Never fetch attachments.
+function personalHasNonStringBody(payload){
+ let seen=0;
+ function visit(p,depth){
+  if(!p||depth>12||++seen>100||p.filename||p.mimeType==='message/rfc822')return false;
+  if(p.mimeType==='text/plain'||p.mimeType==='text/html')return p.body?.data!=null&&typeof p.body.data!=='string';
+  return Array.isArray(p.parts)&&p.parts.some(child=>visit(child,depth+1));
+ }
+ return visit(payload,0);
+}
+function personalRestMessage(id){
+ if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(id))throw Error('メール識別子の形式が不正です。');
+ const response=UrlFetchApp.fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/'+encodeURIComponent(id)+'?format=full',{
+  method:'get',headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true,followRedirects:false
+ });
+ if(response.getResponseCode()!==200)throw Error('Gmail本文の取得に失敗しました。');
+ const raw=response.getContentText();
+ if(raw.length>2000000)throw Error('Gmail本文が上限を超えています。');
+ const message=JSON.parse(raw);
+ if(message.id!==id||!message.payload)throw Error('Gmail本文を確認できません。');
+ return message;
+}
 function personalCandidate(c,id){
  const meta=Gmail.Users.Messages.get('me',id,{format:'metadata',metadataHeaders:['To','From','Subject','Message-ID']});
  const type=dedicatedNoticeType(meta.payload?.headers||[],c);
  if(type!=='card')return {type};
- const full=Gmail.Users.Messages.get('me',id,{format:'full'}),headers=full.payload?.headers||[];
+ const full=Gmail.Users.Messages.get('me',id,{format:'full'});let headers=full.payload?.headers||[];
  if(dedicatedNoticeType(headers,c)!=='card')return {type:'excluded'};
- let parsed;try{parsed=personalCardBody(full.payload,headers)}catch(_){return {type:'unsupported',reason:'decodeFailed'}}
+ let parsed;
+ try{parsed=personalCardBody(full.payload,headers)}catch(_){parsed={reason:'decodeFailed'}}
+ if(!parsed.candidate&&personalHasNonStringBody(full.payload)){
+  try{
+   const rest=personalRestMessage(id),restHeaders=rest.payload?.headers||[];
+   if(dedicatedNoticeType(restHeaders,c)!=='card')return {type:'excluded'};
+   // Preserve the existing notification identity across both retrieval paths.
+   if(['to','from','subject','message-id'].some(k=>singleHeader(headers,k)!==singleHeader(restHeaders,k)))return {type:'unsupported',reason:'ambiguous'};
+   parsed=personalCardBody(rest.payload,restHeaders);
+   headers=restHeaders;
+  }catch(_){return {type:'unsupported',reason:'decodeFailed'}}
+ }
  if(!parsed.candidate)return {type:'unsupported',reason:parsed.reason};
  const candidate=parsed.candidate;
  if(candidate.date<c.start)return {type:'excluded'};
