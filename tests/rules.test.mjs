@@ -84,6 +84,13 @@ test('本人の明細取得はownerUidで限定し、別年を含む全期間の
  assert.ok(result.docs.every(d=>d.data().ownerUid==='a'));
  await assertFails(own(b,'a'));
  await assertFails(own(member('disabled'),'a'));
+ const ownAmount=(db,uid,amount)=>getDocs(query(collection(db,'personalTransactions'),where('ownerUid','==',uid),where('amount','==',amount)));
+ const equal=await assertSucceeds(ownAmount(a,'a',100));
+ assert.ok(equal.docs.some(d=>d.id==='lazy-a-current'));
+ assert.ok(equal.docs.every(d=>d.data().ownerUid==='a'&&d.data().amount===100));
+ assert.equal((await assertSucceeds(ownAmount(a,'a',987654))).size,0);
+ await assertFails(ownAmount(b,'a',100));
+ await assertFails(ownAmount(member('disabled'),'a',100));
 });
 
 // Isolated experiment uses a separate demo project and test-only rules.
