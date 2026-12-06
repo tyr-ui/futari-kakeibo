@@ -78,3 +78,27 @@ test('ホームから取引件数とは別に銀行通知へ直接移動して�
  await expect(panel.getByText('未確認 1件')).toBeVisible();
  await expect(panel.getByRole('button',{name:/振込入金/})).toBeVisible();
 });
+
+test('予算の保存後も銀行通知の未保存入力を保持する',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.getByRole('button',{name:'銀行通知を確認',exact:true}).click();
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await panel.getByRole('button',{name:/口座出金/}).click();
+ await panel.locator('#bankKind').selectOption('expense');
+ await panel.locator('#bankCategory').selectOption('utilities');
+ await panel.locator('#bankStore').fill('架空の未保存光熱費');
+ const bankForm=await panel.locator('#bankDecision').elementHandle();
+ const budget=page.locator('#budget');
+ await budget.getByLabel('通常生活費の月間予算（0＝設定なし）').fill('240000');
+ await budget.getByRole('button',{name:'共通家計の予算を保存',exact:true}).click();
+ await expect(budget.getByRole('status')).toContainText('予算を保存しました');
+ await expect(budget.getByLabel('通常生活費の月間予算（0＝設定なし）')).toHaveValue('240000');
+ expect(await bankForm.evaluate(el=>el.isConnected)).toBe(true);
+ await expect(panel.locator('#bankKind')).toHaveValue('expense');
+ await expect(panel.locator('#bankCategory')).toHaveValue('utilities');
+ await expect(panel.locator('#bankStore')).toHaveValue('架空の未保存光熱費');
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('未保存');await dialog.dismiss()});
+ await page.locator('#nav [data-tab="list"]').click();
+ await expect(panel.locator('#bankStore')).toHaveValue('架空の未保存光熱費');
+});
