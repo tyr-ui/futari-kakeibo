@@ -42,5 +42,13 @@ test('費目別支出は棒が既定で、円への切替・家計分離・返�
  await page.getByRole('button',{name:'個人家計',exact:true}).click();await expect(chart.locator('.category-donut')).toHaveCount(0);await expect(chart).toContainText('支出がないため');
  await page.locator('#nav [data-tab="add"]').click();const form=page.locator('#entry');await form.locator('[name="store"]').fill('架空返品');await form.locator('[name="kind"]').selectOption('refund');await form.locator('[name="amount"]').fill('-900');await page.locator('#single').selectOption('food');await form.locator('#save').click();
  await page.locator('#nav [data-tab="home"]').click();await expect(chart).toContainText('負の費目');await expect(chart).toContainText('-900円');await expect(chart.locator('.category-donut')).toHaveCount(0);
+ const annual=page.locator('[data-home-section="annual"]');
+ await expect(annual.locator('.annual i.negative')).toHaveCount(1);
+ await expect(annual.locator('.annual i.zero')).toHaveCount(11);
+ await expect(annual.locator('.annual button').filter({has:page.locator('i.negative')})).toHaveAttribute('aria-label',/月 -900円/);
+ await annual.getByText('月別の金額を確認',{exact:true}).click();
+ await expect(annual.locator('.annual-month').filter({hasText:'-900円'})).toBeVisible();
+ await expect(annual.locator('.annual-month')).toHaveCount(12);
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.getByRole('button',{name:'共通家計',exact:true}).click();await expect(chart.locator('.category-donut')).toContainText('173,280円');await bar.click();await expect(chart.locator('.catbar').first()).toBeVisible();await expect(chart.locator('.category-donut')).toHaveCount(0);
 });
