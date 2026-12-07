@@ -24,22 +24,38 @@ service cloud.firestore {
    return d.keys().hasAll(['date','store','amount','parts','source','status','note','createdBy','updatedBy','createdAt','updatedAt']) && d.keys().hasOnly(['date','store','amount','parts','source','status','note','createdBy','updatedBy','createdAt','updatedAt','ownerUid','visibility','kind','paymentMethod','housingSupport']) && (personal ? (d.keys().hasAll(['ownerUid','visibility']) && d.ownerUid==request.auth.uid && d.visibility in ['private','shared']) : !d.keys().hasAny(['ownerUid','visibility'])) &&
     d.date is string && d.date.matches('20[0-9]{2}-[0-9]{2}-[0-9]{2}') && d.store is string && d.store.size()>0 && d.store.size()<=120 && d.amount is int && d.amount!=0 && d.amount>=-100000000 && d.amount<=100000000 && validType(d) && d.source in ['manual','mail'] && d.status in ['pending','confirmed','excluded'] && d.note is string && d.note.size()<=500 && d.createdBy is string && d.createdAt is timestamp && d.updatedBy==request.auth.uid && d.updatedAt==request.time;
   }
-  function validFixed(d) {
-   return d.keys().hasAll(['name','amount','day','category','active','createdBy','createdAt','updatedBy','updatedAt']) && d.keys().hasOnly(['name','amount','day','category','active','createdBy','createdAt','updatedBy','updatedAt']) &&
+  function validFixed(d, annual) {
+   let base = ['name','amount','day','category','active','createdBy','createdAt','updatedBy','updatedAt'];
+   return d.keys().hasAll(base) &&
+   (annual ? (d.keys().hasOnly(base.concat(['cycle','paymentMonth'])) && d.keys().hasAll(['cycle','paymentMonth']) && d.cycle=='annual' && d.paymentMonth is int && d.paymentMonth>=1 && d.paymentMonth<=12) : d.keys().hasOnly(base)) &&
    d.name is string && d.name.size()>0 && d.name.size()<=120 && d.amount is int && d.amount>0 && d.amount<=100000000 && d.day is int && d.day>=1 && d.day<=31 && d.category in ['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown'] && d.active is bool && d.createdBy is string && d.createdAt is timestamp && d.updatedBy==request.auth.uid && d.updatedAt==request.time;
   }
-  function fixedCreate(){return validFixed(request.resource.data) && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time;}
-  function fixedUpdate(){return validFixed(request.resource.data) && request.resource.data.createdBy==resource.data.createdBy && request.resource.data.createdAt==resource.data.createdAt;}
+  function fixedCreate(annual){return validFixed(request.resource.data, annual) && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time;}
+  function fixedUpdate(annual){return validFixed(request.resource.data, annual) && request.resource.data.createdBy==resource.data.createdBy && request.resource.data.createdAt==resource.data.createdAt;}
   match /fixedCosts/{id} {
    allow read: if member();
-   allow create: if member() && fixedCreate();
-   allow update: if member() && fixedUpdate();
+   allow create: if member() && fixedCreate(false);
+   allow update: if member() && fixedUpdate(false);
    allow delete: if member();
   }
   match /personalSettings/{uid}/fixedCosts/{id} {
    allow read: if member() && request.auth.uid==uid;
-   allow create: if member() && request.auth.uid==uid && fixedCreate();
-   allow update: if member() && request.auth.uid==uid && fixedUpdate();
+   allow create: if member() && request.auth.uid==uid && fixedCreate(false);
+   allow update: if member() && request.auth.uid==uid && fixedUpdate(false);
+   allow delete: if member() && request.auth.uid==uid;
+  }
+  // Annual plans are intentionally separate from legacy monthly plans.
+  // An old client cannot list or edit annual plans through the monthly paths.
+  match /annualFixedCosts/{id} {
+   allow read: if member();
+   allow create: if member() && fixedCreate(true);
+   allow update: if member() && fixedUpdate(true);
+   allow delete: if member();
+  }
+  match /personalSettings/{uid}/annualFixedCosts/{id} {
+   allow read: if member() && request.auth.uid==uid;
+   allow create: if member() && request.auth.uid==uid && fixedCreate(true);
+   allow update: if member() && request.auth.uid==uid && fixedUpdate(true);
    allow delete: if member() && request.auth.uid==uid;
   }
   match /members/{uid} { allow get: if signed() && request.auth.uid==uid; allow list, write: if false; }
