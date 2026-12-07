@@ -150,16 +150,27 @@ export function fixedDue(month,day){
 }
 export function fixedSummary(plans,rows,month){
  const active=plans.filter(p=>p.active).map(p=>({p,due:fixedDue(month,p.day),name:normalize(p.name)}));
- const byName=new Map(active.map(({name})=>[name,[]]));
+ const byName=new Map();
+ for(const {p,name} of active){
+  let group=byName.get(name);
+  if(!group){
+   group={rows:[],planCountByAmount:new Map()};
+   byName.set(name,group);
+  }
+  const counts=group.planCountByAmount;
+  counts.set(p.amount,(counts.get(p.amount)??0)+1);
+ }
  if(byName.size)for(const row of rows){
-  if(row.date.startsWith(month)&&row.status!=='excluded'&&transactionType(row)==='expense')byName.get(normalize(row.store))?.push(row);
+  if(row.date.startsWith(month)&&row.status!=='excluded'&&transactionType(row)==='expense')byName.get(normalize(row.store))?.rows.push(row);
  }
  const items=active.map(({p,due,name})=>{
-  const sameName=byName.get(name),matches=sameName.filter(r=>r.amount===p.amount);
+  const {rows:sameName,planCountByAmount}=byName.get(name);
+  const matches=sameName.filter(r=>r.amount===p.amount);
+  const sharedCandidates=matches.length>0&&planCountByAmount.get(p.amount)>1;
   // Variable monthly bills can change amount. Show alternatives separately, never as matched.
   const distance=r=>Math.abs(Number(r.date.slice(8,10))-Number(due.slice(8,10)));
   const references=matches.length?[]:[...sameName].sort((a,b)=>distance(a)-distance(b)||a.date.localeCompare(b.date)||a.id.localeCompare(b.id)).slice(0,3);
-  return {...p,due,matches,references};
+  return {...p,due,matches,references,sharedCandidates};
  }).sort((a,b)=>a.due.localeCompare(b.due)||a.name.localeCompare(b.name,'ja'));
  return {items,total:items.reduce((s,p)=>s+p.amount,0)};
 }
