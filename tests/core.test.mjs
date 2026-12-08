@@ -346,7 +346,7 @@ test('年払い取得中に家計が切り替わると遅れて届いた取得�
  await assert.rejects(preparing,/家計や画面が切り替わりました/);
 });
 
-import {previewFixedCostRestore} from '../experiments/fixed-cost-restore-preview.mjs';
+import {previewFixedCostRestore,recheckFixedCostRestore} from '../experiments/fixed-cost-restore-preview.mjs';
 const restoreFields={name:'架空の固定費',amount:900,day:31,category:'other',active:true};
 const restoreMonthly={...restoreFields,id:'monthly'};
 const restoreAnnual={...restoreFields,id:'annual',amount:10800,active:false,cycle:'annual',paymentMonth:2};
@@ -392,6 +392,50 @@ test('固定費復元の試案は内容・周期の競合があれば追加候�
  assert.throws(()=>previewFixedCostRestore({...backup,fixedCosts:[restoreMonthly,restoreMonthly]},{
   scope:'shared',monthly:[],annual:[]
  }),/同じID/);
+});
+
+test('復元確認後に同じIDの予定が追加された場合は同じ内容でも再確認する',async()=>{
+ const backup={format:'futari-ledger-recurring-backup-v2',scope:'shared',fixedCosts:[restoreMonthly,restoreAnnual]};
+ const destination={scope:'shared',monthly:[],annual:[]};
+ const confirmed=previewFixedCostRestore(backup,destination);
+ for(const newer of [
+  {...destination,annual:[restoreAnnual]},
+  {...destination,annual:[{...restoreAnnual,paymentMonth:3}]},
+  {...destination,monthly:[{...restoreMonthly,id:restoreAnnual.id}]}
+ ]){
+  await assert.rejects(recheckFixedCostRestore(backup,confirmed,async()=>newer,()=>true),/復元候補が変わりました/);
+ }
+ const updated=previewFixedCostRestore(backup,{...destination,annual:[restoreAnnual]});
+ assert.deepEqual(updated.additions.map(item=>item.id),[restoreMonthly.id]);
+});
+
+test('最新の復元候補が同じ場合だけ確認を引き継ぎ、関係のない更新は許容する',async()=>{
+ const backup={format:'futari-ledger-recurring-backup-v2',scope:'shared',fixedCosts:[restoreMonthly,restoreAnnual]};
+ const destination={scope:'shared',monthly:[],annual:[]};
+ const confirmed=previewFixedCostRestore(backup,destination);
+ const latest=await recheckFixedCostRestore(backup,confirmed,async()=>({
+  ...destination,monthly:[{...restoreMonthly,id:'unrelated',amount:2000}]
+ }),()=>true);
+ assert.deepEqual(latest,confirmed);
+ const changed={...backup,fixedCosts:[restoreMonthly,{...restoreAnnual,amount:12000}]};
+ await assert.rejects(recheckFixedCostRestore(changed,confirmed,async()=>destination,()=>true),/復元候補が変わりました/);
+});
+
+test('復元先の取得失敗・取得漏れ・家計の切り替えでは確認を引き継がない',async()=>{
+ const backup={format:'futari-ledger-recurring-backup-v2',scope:'shared',fixedCosts:[restoreAnnual]};
+ const destination={scope:'shared',monthly:[],annual:[]};
+ const confirmed=previewFixedCostRestore(backup,destination);
+ const failed=Error('復元先の取得失敗');
+ await assert.rejects(recheckFixedCostRestore(backup,confirmed,async()=>{throw failed},()=>true),error=>error===failed);
+ await assert.rejects(recheckFixedCostRestore(backup,confirmed,async()=>({
+  ...destination,annual:undefined
+ }),()=>true),/取得が完了/);
+ let current=true,finishRead;
+ const deferred=new Promise(resolve=>{finishRead=resolve});
+ const pending=recheckFixedCostRestore(backup,confirmed,()=>deferred,()=>current);
+ current=false;
+ finishRead(destination);
+ await assert.rejects(pending,/家計や画面が切り替わりました/);
 });
 
 import {transferValuesMatch} from '../public/core.mjs';
