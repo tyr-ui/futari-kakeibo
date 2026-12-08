@@ -1022,3 +1022,16 @@ test('固定費の保存は本人・家計・更新時刻を確認し、新規ID
  assert.doesNotThrow(()=>assertFixedWriteTarget(null,undefined));
  assert.throws(()=>assertFixedWriteTarget(null,{updatedAt:stamp(1)}),/同じID/);
 });
+
+test('明示した通貨の空白を許容し、ISO日付をメモや店舗名で誤照合しない',()=>{
+ const row={...base,note:'架空 2026-11-25',store:'西友'};
+ for(const query of ['西友 4,200 円','西友 ￥ ４，２００','¥ 4200','2026-11-24 西友 4,200 円','２０２６－１１－２４']){
+  assert.equal(matchesLedgerSearch(row,query),true,query);
+ }
+ for(const query of ['西友 420 円','西友 ¥ 420','2026-11-25','2026-11-25 西友','2026-11-24 2026-11-25']){
+  assert.equal(matchesLedgerSearch(row,query),false,query);
+ }
+ assert.equal(matchesLedgerSearch({...row,store:'ローソン 100'},'ローソン 100'),true);
+ assert.equal(matchesLedgerSearch({...row,amount:-500},'西友 -500 円'),true);
+ assert.equal(matchesLedgerSearch({...row,amount:-500},'西友 -¥ 500'),true);
+});
