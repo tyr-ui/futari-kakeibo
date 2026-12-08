@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
 import {doc,setDoc,getDoc,updateDoc,deleteDoc,serverTimestamp,writeBatch} from 'firebase/firestore';
 import {emptyParts} from '../public/core.mjs';
-import {previewBalanceBatch} from '../experiments/account-balance-batch-review.mjs';
+import {previewBalanceBatch,previewIndividualBalanceReview} from '../experiments/account-balance-batch-review.mjs';
 import {estimateFromLedgerSnapshot} from '../experiments/account-balance-ledger-adapter.mjs';
 import {loadBalanceEstimateExperiment} from '../experiments/account-balance-read.mjs';
 import {readBalanceReview,saveBalanceReviewsExperiment,correctBalanceReviewExperiment} from '../experiments/account-balance-review-transaction.mjs';
@@ -103,6 +103,14 @@ test('基準残高と履歴の原子的保存・権限・競合（試験用Rules
    await correctBalanceReviewExperiment(b,{...correction,uid:'b',expectedReviewRevision:latestReview.reviewRevision+1,impact:'in'});
    assert.equal((await loadBalanceEstimateExperiment(a,{scope:'shared',uid:'a',asOf:'2026-12-10'})).result.estimatedBalance,bstate.balance+1500);
    assert.equal((await getDoc(reviewRef)).data().reviewRevision,latestReview.reviewRevision+2);
+   const transfer={...s,id:'review-transfer',kind:'transfer',amount:2500,store:'架空振替'};
+   const {id:transferId,...transferData}=transfer;
+   await setDoc(doc(a,'transactions',transferId),transferData);
+   const fresh=await loadBalanceEstimateExperiment(a,{scope:'shared',uid:'a',asOf:'2026-12-10'});
+   const manual=previewIndividualBalanceReview(fresh.context,{id:transferId,impact:'out'});
+   await saveBalanceReviewsExperiment(a,fresh.context,manual,{confirmed:true,expectedRevision:2});
+   assert.equal((await loadBalanceEstimateExperiment(b,{scope:'shared',uid:'b',asOf:'2026-12-10'})).result.estimatedBalance,bstate.balance+1500-2500);
+
 
 
   });
