@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
 import {doc,setDoc,getDoc,updateDoc,deleteDoc,serverTimestamp,writeBatch} from 'firebase/firestore';
+import {emptyParts} from '../public/core.mjs';
+import {previewBalanceBatch} from '../experiments/account-balance-batch-review.mjs';
+import {estimateFromLedgerSnapshot} from '../experiments/account-balance-ledger-adapter.mjs';
+import {readBalanceReview,saveBalanceReviewsExperiment} from '../experiments/account-balance-review-transaction.mjs';
 import {balanceExperimentProject,saveBalanceBaselineExperiment} from '../experiments/account-balance-baseline-transaction.mjs';
 
 test('基準残高と履歴の原子的保存・権限・競合（試験用Rulesのみ）',async t=>{
@@ -50,6 +54,32 @@ test('基準残高と履歴の原子的保存・権限・競合（試験用Rules
    batch.set(base,{...old,revision:3,balance:1,historyId:'r3',updatedBy:'a',updatedAt:serverTimestamp()});
    batch.set(history(base,3),{scope:'shared',revision:3,operation:'correct',actorUid:'a',previous:{date:old.date,balance:999},next:{date:old.date,balance:1},createdAt:serverTimestamp()});
    await assertFails(batch.commit());assert.deepEqual((await getDoc(base)).data(),old);assert.equal((await getDoc(history(base,3))).exists(),false);
+  });
+
+  await t.test('口座確認を保存して共用の両端末で再利用し、個人の確認を分離する',async()=>{
+   const base=shared(a),bstate=(await getDoc(base)).data();
+   const create=async(db,scope,id,amount)=>{const path=scope==='shared'?'transactions':'personalTransactions';const data={date:'2026-12-09',store:id,kind:'income',paymentMethod:'bank',amount,parts:emptyParts(),source:'manual',status:'confirmed',note:'',createdBy:'a',updatedBy:'a',createdAt:serverTimestamp(),updatedAt:serverTimestamp(),...(scope==='personal'?{ownerUid:'a',visibility:'private'}:{})};await setDoc(doc(db,path,id),data);return {id,...data};};
+   const s=await create(a,'shared','review-shared',1000),p=await create(a,'personal','review-personal',2000);
+   const ctx=(scope,row,state,uid='a')=>({scope,ownerUid:uid,baseline:{date:state.date,balance:state.balance},asOf:'2026-12-10',snapshot:{scope,viewerUid:uid,ownerUid:uid,allOwnerTransactions:true,year:'2026',complete:true,fromCache:false,hasPendingWrites:false,rows:[row]}});
+   const make=c=>previewBalanceBatch(c,{groupKey:'bank:in',selectedIds:[c.snapshot.rows[0].id],choice:'apply'});
+   const sc=ctx('shared',s,bstate),pr=make(sc);
+   await saveBalanceReviewsExperiment(a,sc,pr,{confirmed:true,expectedRevision:2});
+   const saved=(await getDoc(doc(shared(b),'reviews',s.id))).data();
+   const adapted=readBalanceReview(saved,s.id,'shared','b',2);
+   assert.equal(estimateFromLedgerSnapshot({...ctx('shared',s,bstate,'b'),reviews:[adapted]}).estimatedBalance,bstate.balance+1000);
+   await assert.rejects(saveBalanceReviewsExperiment(b,ctx('shared',s,bstate,'b'),make(ctx('shared',s,bstate,'b')),{confirmed:true,expectedRevision:2}),/review-changed/);
+   const pc=ctx('personal',p,(await getDoc(privateA(a))).data());
+   await saveBalanceReviewsExperiment(a,pc,make(pc),{confirmed:true,expectedRevision:1});
+   await assertFails(getDoc(doc(privateA(b),'reviews',p.id)));
+   await assertFails(setDoc(doc(privateA(b),'reviews',p.id),saved));
+   await assertFails(deleteDoc(doc(shared(a),'reviews',s.id)));
+   const changed={...s,amount:1500};
+   await updateDoc(doc(a,'transactions',s.id),{amount:1500,updatedBy:'a',updatedAt:serverTimestamp()});
+   assert.equal(estimateFromLedgerSnapshot({...ctx('shared',changed,bstate,'b'),reviews:[adapted]}).estimatedBalance,bstate.balance);
+   await assert.rejects(saveBalanceReviewsExperiment(a,sc,pr,{confirmed:true,expectedRevision:2}),/transaction-changed/);
+   const updated=ctx('shared',changed,bstate);
+   await saveBalanceReviewsExperiment(a,updated,make(updated),{confirmed:true,expectedRevision:2});
+   assert.equal((await getDoc(doc(base,'reviews',s.id))).data().snapshot.amount,1500);
   });
  }finally{await env.cleanup()}
 });
