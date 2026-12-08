@@ -380,3 +380,47 @@ test('銀行候補の確認・取引作成は原子的に一度だけ許可し�
  const settle={...decision,kind:'settlement'};await assertSucceeds(resolve(a,out,settle));assert.equal((await getDoc(doc(a,'transactions',out.id))).data().kind,'settlement');
  await assertSucceeds(resolve(a,privateDismiss,{dismiss:true}));assert.equal((await getDoc(doc(a,path(privateDismiss)))).data().review,'dismissed');
 });
+
+test('年払いの公開候補Rulesで登録・更新・停止・再開・逆方向の周期変更・削除と本人の権限を検証する',async()=>{
+ const base=await readFile('firestore.rules','utf8'),candidate=await readFile('experiments/annual-fixed-production-candidate.rules','utf8');
+ const start=candidate.indexOf('  function validAnnualFixed(d) {'),end=candidate.indexOf('  match /members/{uid} {',start);
+ assert.ok(start>=0&&end>start);
+ assert.equal(candidate.slice(0,start)+candidate.slice(end),base);
+ const trial=await initializeTestEnvironment({projectId:'demo-kakeibo-annual-candidate',firestore:{rules:candidate}});
+ try{
+  await trial.clearFirestore();
+  await trial.withSecurityRulesDisabled(async ctx=>{for(const [id,enabled] of [['a',true],['b',true],['disabled',false]])await setDoc(doc(ctx.firestore(),'members',id),{enabled})});
+  const a=trial.authenticatedContext('a',google).firestore(),b=trial.authenticatedContext('b',google).firestore();
+  const api={doc,collection,getDocsFromServer,runTransaction,serverTimestamp};
+  const shared=recurringFixedStore(api,a,{scope:'shared',uid:'a',isCurrent:()=>true});
+  const partner=recurringFixedStore(api,b,{scope:'shared',uid:'b',isCurrent:()=>true});
+  const own=recurringFixedStore(api,a,{scope:'personal',uid:'a',isCurrent:()=>true});
+  const monthly={name:'架空会費',amount:1000,day:31,category:'other',active:true};
+  const annual={...monthly,amount:12000,cycle:'annual',paymentMonth:2};
+  await shared.save('annual',annual);
+  await own.save('annual',annual);
+  const path=doc(a,'annualFixedCosts','annual'),original={...(await getDoc(path)).data(),id:'annual'};
+  assert.equal((await partner.load()).annual.length,1);
+  await assertFails(getDoc(doc(b,'personalSettings/a/annualFixedCosts/annual')));
+  await assertFails(getDocs(collection(b,'personalSettings/a/annualFixedCosts')));
+  for(const db of [trial.authenticatedContext('outside',google).firestore(),trial.authenticatedContext('disabled',google).firestore(),trial.unauthenticatedContext().firestore()]){
+   await assertFails(getDoc(doc(db,'annualFixedCosts','annual')));
+   await assertFails(deleteDoc(doc(db,'annualFixedCosts','annual')));
+  }
+  await assertFails(updateDoc(doc(b,'annualFixedCosts','annual'),{paymentMonth:13,updatedBy:'b',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(b,'annualFixedCosts','annual'),{createdBy:'b',updatedBy:'b',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(b,'annualFixedCosts','annual'),{cycle:'monthly',updatedBy:'b',updatedAt:serverTimestamp()}));
+  await partner.save('annual',{...annual,active:false},original);
+  const stopped={...(await getDoc(path)).data(),id:'annual'};
+  assert.equal(stopped.active,false);assert.equal(stopped.createdBy,'a');
+  await assert.rejects(shared.save('annual',annual,original),/他の端末/);
+  await shared.save('annual',annual,stopped);
+  const resumed={...(await getDoc(path)).data(),id:'annual'};assert.equal(resumed.active,true);
+  await shared.save('annual',monthly,resumed);
+  assert.equal((await getDoc(path)).exists(),false);
+  const converted=(await shared.load()).monthly.find(x=>x.id==='annual');
+  assert.equal(converted.amount,1000);assert.equal(Object.hasOwn(converted,'cycle'),false);
+  await shared.remove(converted);assert.equal((await shared.load()).monthly.length,0);
+  const personal=(await own.load()).annual[0];await own.remove(personal);assert.equal((await own.load()).annual.length,0);
+ }finally{await trial.cleanup()}
+});
