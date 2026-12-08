@@ -1,0 +1,58 @@
+
+  // Trial paths only. Injected by the emulator test, never deployed.
+  function balanceIdentity(d, personal) {
+   return personal ? d.scope == 'personal' && d.ownerUid == request.auth.uid : d.scope == 'shared' && !d.keys().hasAny(['ownerUid']);
+  }
+  function balanceDate(d) {
+   return d is string && d.matches('20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
+  }
+  function balanceValue(d) {
+   return d.date is string && balanceDate(d.date) && d.balance is int && d.balance >= -9007199254740991 && d.balance <= 9007199254740991;
+  }
+  function baselineFields(d, personal) {
+   let fields = ['scope','revision','date','balance','updatedBy','updatedAt','historyId'];
+   return d.keys().hasAll(fields) && d.keys().hasOnly(personal ? fields.concat(['ownerUid']) : fields)
+    && balanceIdentity(d,personal) && balanceValue(d) && d.revision is int && d.revision > 0 && d.revision <= 9007199254740991
+    && d.updatedBy == request.auth.uid && d.updatedAt == request.time
+    && d.historyId is string && d.historyId.matches('r[1-9][0-9]*');
+  }
+  function eventFields(e, personal) {
+   let fields = ['scope','revision','operation','actorUid','previous','next','createdAt'];
+   return e.keys().hasAll(fields) && e.keys().hasOnly(personal ? fields.concat(['ownerUid']) : fields)
+    && balanceIdentity(e,personal) && e.actorUid == request.auth.uid && e.createdAt == request.time
+    && e.next is map && e.next.keys().hasOnly(['date','balance']) && balanceValue(e.next);
+  }
+  function linkedEvent(e, d, old, personal) {
+   return eventFields(e,personal) && baselineFields(d,personal) && e.revision == d.revision
+    && e.next.date == d.date && e.next.balance == d.balance
+    && (old == null
+     ? e.previous == null && e.operation == 'initialize' && d.revision == 1
+     : e.previous == {'date':old.date,'balance':old.balance}
+      && d.revision == old.revision + 1
+      && (d.date != old.date || d.balance != old.balance)
+      && (e.operation == 'correct' || (e.operation == 'reconcile' && d.date > old.date)));
+  }
+  function baselineWrite(eventPath, personal) {
+   return !exists(eventPath) && existsAfter(eventPath)
+    && linkedEvent(getAfter(eventPath).data,request.resource.data,resource == null ? null : resource.data,personal);
+  }
+  function eventCreate(basePath, eventId, personal) {
+   return existsAfter(basePath) && getAfter(basePath).data.historyId == eventId
+    && linkedEvent(request.resource.data,getAfter(basePath).data,exists(basePath) ? get(basePath).data : null,personal);
+  }
+  match /accountBalances/shared {
+   allow read: if member();
+   allow create,update: if member() && baselineWrite(/databases/$(database)/documents/accountBalances/shared/history/$(request.resource.data.historyId),false);
+   match /history/{eventId} {
+    allow read: if member();
+    allow create: if member() && eventCreate(/databases/$(database)/documents/accountBalances/shared,eventId,false);
+   }
+  }
+  match /personalSettings/{uid}/accountBalances/current {
+   allow read: if member() && request.auth.uid == uid;
+   allow create,update: if member() && request.auth.uid == uid && baselineWrite(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/history/$(request.resource.data.historyId),true);
+   match /history/{eventId} {
+    allow read: if member() && request.auth.uid == uid;
+    allow create: if member() && request.auth.uid == uid && eventCreate(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,eventId,true);
+   }
+  }
