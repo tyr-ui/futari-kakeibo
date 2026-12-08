@@ -8,6 +8,7 @@ const fixtures=new Map([
   ['/__fixture/fixed-cost-restore-demo.mjs',resolve('experiments/fixed-cost-restore-demo.mjs')],
   ['/__fixture/fixed-cost-restore-preview.mjs',resolve('experiments/fixed-cost-restore-preview.mjs')],
   ['/__fixture/experiments/annual-fixed-costs.mjs',resolve('experiments/annual-fixed-costs.mjs')],
+  ['/__fixture/public/annual-fixed-costs.mjs',resolve('public/annual-fixed-costs.mjs')],
   ['/__fixture/public/core.mjs',resolve('public/core.mjs')]
 ]);
 const types={'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json'};

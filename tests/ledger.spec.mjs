@@ -761,3 +761,40 @@ test('誤登録した個人の固定費だけを削除し共通の家賃と実�
  let message='';page.once('dialog',d=>{message=d.message();return d.accept()});await page.locator('#fixedDelete').click();expect(message).toContain('個人家計');await expect(item).toHaveCount(0);await expect(page.locator('.fixed-inactive')).not.toContainText('家賃');
  await scope(page,'shared').click();await expect(item).toBeVisible();await expect(item.getByRole('button',{name:/確認済を確認/})).toBeVisible();
 });
+
+test('通常の固定費管理画面で年払いを登録・照合月確認・停止・個人共用分離できる（架空モード限定）',async({page})=>{
+ await page.goto('/?demo&annualFixed');
+ await tab(page,'review').click();await page.getByRole('button',{name:'固定費を管理'}).click();
+ await expect(page.getByRole('status').filter({hasText:'架空データで年払い'})).toBeVisible();
+ const form=page.locator('#fixedForm'),total=page.locator('#recurringTotals');
+ const add=async(name,amount,cycle,paymentMonth)=>{
+  await page.locator('#fixedNew').click();
+  await form.locator('[name=name]').fill(name);
+  await form.locator('[name=cycle]').selectOption(cycle);
+  if(cycle==='annual')await form.locator('[name=paymentMonth]').selectOption(paymentMonth);
+  await form.locator('[name=amount]').fill(amount);
+  await form.locator('#fixedSave').click();
+  await expect(form).toHaveCount(0);
+ };
+ const current=await page.locator('#month').inputValue(),other=current.slice(5)==='01'?'2':'1';
+ await add('架空月払い','1000','monthly');
+ await add('架空年会費','12000','annual',other);
+ await expect(total).toContainText('￥24,000');
+ await expect(total).toContainText('￥2,000');
+ const annual=page.locator('article.item').filter({hasText:'架空年会費'});
+ await expect(annual).toContainText('表示月は対象外');
+ await page.locator('#month').fill(current.slice(0,5)+other.padStart(2,'0'));
+ await expect(annual).not.toContainText('表示月は対象外');
+ await expect(total).toContainText('￥13,000');
+ await annual.getByRole('button',{name:'編集',exact:true}).click();
+ await expect(form.locator('[name=cycle]')).toHaveValue('annual');
+ await expect(form.locator('[name=paymentMonth]')).toHaveValue(other);
+ page.once('dialog',d=>d.accept());
+ await form.locator('#fixedStop').click();await expect(form).toHaveCount(0);
+ await expect(total).not.toContainText('￥24,000');
+ await page.locator('.fixed-inactive summary').click();
+ await expect(page.locator('.fixed-inactive')).toContainText('架空年会費');
+ await scope(page,'personal').click();
+ await expect(page.getByText('架空月払い',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('架空年会費',{exact:true})).toHaveCount(0);
+});
