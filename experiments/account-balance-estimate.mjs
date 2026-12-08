@@ -5,19 +5,23 @@ const dateValid=value=>typeof value==='string'&&validDate(value);
 const amountValid=(kind,n)=>Number.isSafeInteger(n)&&Math.abs(n)<=100000000&&(kind==='refund'?n<0:n>0);
 
 // accountImpact is an explicit, reviewed attribution to the selected single account.
-// It is not a stored ledger field. A future adapter must supply it when necessary.
+// accountMatch=true means a trusted adapter confirmed this bank/debit transaction
+// belongs to the selected account; false means another account. Neither is a stored ledger field.
+// Scope/owner and payment method alone never establish account attribution.
 function impact(row,kind){
   const method=row.paymentMethod??'unknown', explicit=row.accountImpact;
   if(!Object.hasOwn(paymentMethods,method))return null;
   if(explicit!==undefined&&!['in','out','none'].includes(explicit))return null;
-  if(explicit==='none')return 0;
+  if(row.accountMatch!==undefined&&typeof row.accountMatch!=='boolean')return null;
+  if(row.accountMatch===false)return explicit===undefined||explicit==='none'?0:null;
+  if(explicit==='none')return row.accountMatch===true?null:0;
   if(method==='card'&&['expense','refund'].includes(kind))return explicit===undefined?0:null;
   if(['transfer','contribution'].includes(kind))return explicit==='in'?row.amount:explicit==='out'?-row.amount:null;
   const direction=['income','refund'].includes(kind)?'in':'out';
   if(explicit!==undefined&&explicit!==direction)return null;
   if(explicit===undefined){
     const known=kind==='settlement'?method==='bank':['bank','debit'].includes(method);
-    if(!known)return null;
+    if(!known||row.accountMatch!==true)return null;
   }
   return direction==='in'?Math.abs(row.amount):-row.amount;
 }
