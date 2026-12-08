@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc, serverTimestamp, deleteDoc, collection, query, where, getDocs, updateDoc, runTransaction, writeBatch } from 'firebase/firestore';
 import { singleParts, emptyParts } from '../public/core.mjs';
+import {convertMonthlyFixedCost,fixedCostConversionProject} from '../experiments/fixed-cost-conversion.mjs';
 let env;
 const google = { email_verified: true, firebase: { sign_in_provider: 'google.com' } };
 const member = uid => env.authenticatedContext(uid, google).firestore();
@@ -150,4 +151,97 @@ test('銀行候補の確認・取引作成は原子的に一度だけ許可し�
  await assertSucceeds(resolve(a,planned,{dismiss:true}));assert.equal((await getDoc(doc(a,path(planned)))).data().review,'dismissed');assert.equal((await getDoc(doc(a,'transactions',planned.id))).exists(),false);
  const settle={...decision,kind:'settlement'};await assertSucceeds(resolve(a,out,settle));assert.equal((await getDoc(doc(a,'transactions',out.id))).data().kind,'settlement');
  await assertSucceeds(resolve(a,privateDismiss,{dismiss:true}));assert.equal((await getDoc(doc(a,path(privateDismiss)))).data().review,'dismissed');
+});
+
+test('固定費の周期変更は年払いの保存と月払いの削除が同時に成立する',async()=>{
+ const marker='  match /{doc=**}';
+ const rules=await readFile('firestore.rules','utf8');
+ assert.equal(rules.split(marker).length,2);
+ // The annual paths are enabled only in this emulator project.
+ const annualRules=`
+  function annualConversionCreate() {
+   let d = request.resource.data;
+   let fields = ['name','amount','day','category','active','cycle','paymentMonth','createdBy','createdAt','updatedBy','updatedAt'];
+   return d.keys().hasAll(fields) && d.keys().hasOnly(fields)
+    && d.cycle == 'annual' && d.paymentMonth is int && d.paymentMonth >= 1 && d.paymentMonth <= 12
+    && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+    && d.amount is int && d.amount > 0 && d.amount <= 100000000
+    && d.day is int && d.day >= 1 && d.day <= 31 && d.active is bool
+    && d.category in ['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']
+    && d.createdBy == request.auth.uid && d.updatedBy == request.auth.uid
+    && d.createdAt == request.time && d.updatedAt == request.time;
+  }
+  match /annualFixedCosts/{id} {
+   allow read: if member();
+   allow create: if member() && annualConversionCreate();
+  }
+  match /personalSettings/{uid}/annualFixedCosts/{id} {
+   allow read: if member() && request.auth.uid == uid;
+   allow create: if member() && request.auth.uid == uid && annualConversionCreate();
+  }
+ `;
+ const conversionEnv=await initializeTestEnvironment({
+  projectId:fixedCostConversionProject,
+  firestore:{rules:rules.replace(marker,annualRules+marker)}
+ });
+ try{
+  await conversionEnv.clearFirestore();
+  await conversionEnv.withSecurityRulesDisabled(async ctx=>{
+   await setDoc(doc(ctx.firestore(),'members/a'),{enabled:true});
+   await setDoc(doc(ctx.firestore(),'members/b'),{enabled:true});
+  });
+  const a=conversionEnv.authenticatedContext('a',google).firestore();
+  const b=conversionEnv.authenticatedContext('b',google).firestore();
+  const monthly=doc(a,'fixedCosts','sample'),annual=doc(a,'annualFixedCosts','sample');
+  const personalMonthly=doc(a,'personalSettings/a/fixedCosts/sample');
+  const personalAnnual=doc(a,'personalSettings/a/annualFixedCosts/sample');
+  const stamp=serverTimestamp();
+  const plan={name:'架空の会費',amount:1000,day:31,category:'other',active:true,
+   createdAt:stamp,updatedAt:stamp,createdBy:'a',updatedBy:'a'};
+  await setDoc(monthly,plan);
+  await setDoc(personalMonthly,{...plan,active:false});
+  const before=(await getDoc(monthly)).data();
+  const choices={id:'sample',expectedUpdatedAt:before.updatedAt,annualAmount:10500,paymentMonth:2};
+
+  // Reads and deletion of the monthly document are allowed. The forged actor
+  // causes the annual creation to fail at commit time, rolling back the deletion.
+  await assertFails(convertMonthlyFixedCost(a,'b','shared',choices));
+  assert.deepEqual((await getDoc(monthly)).data(),before);
+  assert.equal((await getDoc(annual)).exists(),false);
+
+  await updateDoc(doc(b,'fixedCosts','sample'),{amount:1200,updatedAt:serverTimestamp(),updatedBy:'b'});
+  const afterEdit=(await getDoc(monthly)).data();
+  await assert.rejects(convertMonthlyFixedCost(a,'a','shared',choices),/別の端末で変更/);
+  assert.deepEqual((await getDoc(monthly)).data(),afterEdit);
+  assert.equal((await getDoc(annual)).exists(),false);
+
+  await convertMonthlyFixedCost(a,'a','shared',{...choices,expectedUpdatedAt:afterEdit.updatedAt});
+  assert.equal((await getDoc(monthly)).exists(),false);
+  const converted=(await getDoc(annual)).data();
+  assert.deepEqual(
+   [converted.name,converted.amount,converted.day,converted.category,converted.active,converted.cycle,converted.paymentMonth],
+   ['架空の会費',10500,31,'other',true,'annual',2]
+  );
+  await assert.rejects(convertMonthlyFixedCost(a,'a','shared',choices),/見つからない/);
+  assert.deepEqual((await getDoc(annual)).data(),converted);
+
+  await setDoc(monthly,plan);
+  const replacement=(await getDoc(monthly)).data();
+  await assert.rejects(convertMonthlyFixedCost(a,'a','shared',{...choices,expectedUpdatedAt:replacement.updatedAt}),/同じID/);
+  assert.deepEqual((await getDoc(monthly)).data(),replacement);
+  assert.deepEqual((await getDoc(annual)).data(),converted);
+
+  const privateBefore=(await getDoc(personalMonthly)).data();
+  await assertFails(convertMonthlyFixedCost(b,'a','personal',{...choices,expectedUpdatedAt:privateBefore.updatedAt}));
+  assert.deepEqual((await getDoc(personalMonthly)).data(),privateBefore);
+  assert.equal((await getDoc(personalAnnual)).exists(),false);
+  await convertMonthlyFixedCost(a,'a','personal',{...choices,expectedUpdatedAt:privateBefore.updatedAt});
+  assert.equal((await getDoc(personalMonthly)).exists(),false);
+  assert.equal((await getDoc(personalAnnual)).data().active,false);
+  await assertFails(getDoc(doc(b,'personalSettings/a/annualFixedCosts/sample')));
+  assert.deepEqual((await getDoc(monthly)).data(),replacement);
+  assert.deepEqual((await getDoc(annual)).data(),converted);
+ }finally{
+  await conversionEnv.cleanup();
+ }
 });
