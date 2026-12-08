@@ -1006,3 +1006,19 @@ test('同じ明細が複数の有効な固定費に一致するときだけ候�
  assert.ok(fixedSummary([first,second],[{...row,status:'excluded'}],month).items.every(p=>!p.sharedCandidates));
  assert.equal(totals([row]).sum,900);
 });
+
+import {assertFixedWriteScope,assertFixedWriteTarget} from '../public/fixed-cost-save.mjs';
+test('固定費の保存は本人・家計・更新時刻を確認し、新規IDの衝突を拒否する',()=>{
+ assert.doesNotThrow(()=>assertFixedWriteScope('personal','demo','personal','demo'));
+ assert.doesNotThrow(()=>assertFixedWriteScope('shared','demo','shared','demo'));
+ for(const [scope,uid,currentScope,currentUid] of [['personal','demo','shared','demo'],['shared','demo','shared','other'],['shared','demo','shared',undefined],['visible','demo','visible','demo'],['shared','','shared','']]){
+  assert.throws(()=>assertFixedWriteScope(scope,uid,currentScope,currentUid),/家計が切り替わりました/);
+ }
+ const stamp=n=>({isEqual:other=>other?.n===n,n});
+ const old={updatedAt:stamp(1)};
+ assert.doesNotThrow(()=>assertFixedWriteTarget(old,{updatedAt:stamp(1)}));
+ assert.throws(()=>assertFixedWriteTarget(old,{updatedAt:stamp(2)}),/他の端末/);
+ assert.throws(()=>assertFixedWriteTarget(old,undefined),/他の端末/);
+ assert.doesNotThrow(()=>assertFixedWriteTarget(null,undefined));
+ assert.throws(()=>assertFixedWriteTarget(null,{updatedAt:stamp(1)}),/同じID/);
+});
