@@ -288,6 +288,64 @@ test('家計別JSONは除外明細、返金、固定費、予算と本人の共�
  assert.throws(()=>parseLedgerBackup(JSON.stringify({...shared,transactions:[{...shared.transactions[0],parts:singleParts('food',1)}]})));
 });
 
+import {prepareRecurringBackup} from '../experiments/scoped-recurring-backup.mjs';
+const exportMonthly={id:'monthly',name:'架空の固定費',amount:900,active:true,day:31,category:'other'};
+const exportAnnual={...exportMonthly,id:'annual',amount:10800,active:false,cycle:'annual',paymentMonth:2};
+const exportContext={scope:'shared',uid:'a'};
+const exportRead={
+ transactions:async()=>[],
+ monthly:async()=>[exportMonthly],
+ annual:async()=>[exportAnnual],
+ budget:async()=>({amount:0,housingSupport:0})
+};
+
+test('年払い対応の書き出しは両周期の取得後にのみシリアライズし、確認済み0件を許可する',async()=>{
+ const calls=[];
+ let finishAnnual;
+ const annual=new Promise(resolve=>{finishAnnual=resolve});
+ const serialize=(...args)=>{calls.push(args);return 'JSON'};
+ const preparing=prepareRecurringBackup(exportContext,{...exportRead,annual:()=>annual},()=>true,serialize);
+ await Promise.resolve();
+ assert.equal(calls.length,0);
+ finishAnnual([exportAnnual]);
+ assert.equal(await preparing,'JSON');
+ assert.deepEqual(calls,[['shared',[],[exportMonthly,exportAnnual],{amount:0,housingSupport:0},'a']]);
+ await prepareRecurringBackup(exportContext,{...exportRead,annual:async()=>[]},()=>true,serialize);
+ assert.deepEqual(calls[1][2],[exportMonthly]);
+});
+
+test('年払いの取得失敗・欠落・周期違いではバックアップを組み立てない',async()=>{
+ const failed=Error('年払いの読取に失敗');
+ const unexpected=()=>assert.fail('不完全な取得でシリアライズされた');
+ await assert.rejects(prepareRecurringBackup(exportContext,{
+  ...exportRead,annual:async()=>{throw failed}
+ },()=>true,unexpected),error=>error===failed);
+ for(const annual of [undefined,[exportMonthly]]){
+  await assert.rejects(prepareRecurringBackup(exportContext,{
+   ...exportRead,annual:async()=>annual
+  },()=>true,unexpected),/年払いの固定費の取得/);
+ }
+ for(const monthly of [undefined,[exportAnnual]]){
+  await assert.rejects(prepareRecurringBackup(exportContext,{
+   ...exportRead,monthly:async()=>monthly,annual:()=>assert.fail('月払いが未取得または不正なのに年払いを読み込んだ')
+  },()=>true,unexpected),/月払いの固定費の取得/);
+ }
+});
+
+test('年払い取得中に家計が切り替わると遅れて届いた取得結果を破棄する',async()=>{
+ let current=true,finishAnnual,announceAnnual;
+ const annualStarted=new Promise(resolve=>{announceAnnual=resolve});
+ const annual=new Promise(resolve=>{finishAnnual=resolve});
+ const preparing=prepareRecurringBackup(exportContext,{...exportRead,annual:()=>{
+  announceAnnual();
+  return annual;
+ }},()=>current,()=>assert.fail('以前の家計をシリアライズした'));
+ await annualStarted;
+ current=false;
+ finishAnnual([exportAnnual]);
+ await assert.rejects(preparing,/家計や画面が切り替わりました/);
+});
+
 import {previewFixedCostRestore} from '../experiments/fixed-cost-restore-preview.mjs';
 const restoreFields={name:'架空の固定費',amount:900,day:31,category:'other',active:true};
 const restoreMonthly={...restoreFields,id:'monthly'};
