@@ -1,4 +1,5 @@
 import {previewFixedCostRestore,recheckFixedCostRestore} from './fixed-cost-restore-preview.mjs';
+import {recurringFixedSummary} from './experiments/annual-fixed-costs.mjs';
 
 const monthly={id:'video',name:'動画サービス',amount:900,day:15,category:'leisure',active:true};
 const annual={id:'card',name:'カード年会費',amount:10800,day:31,category:'other',active:false,cycle:'annual',paymentMonth:2};
@@ -27,8 +28,34 @@ function describe(plan){
  const payment=plan.cycle==='annual'?'年払い '+plan.paymentMonth+'月':'月払い';
  return plan.name+' ／ '+payment+' ／ '+plan.amount.toLocaleString('ja-JP')+'円'+(plan.active?'':' ／ 停止中');
 }
+const totals=element('totals'),totalsNotice=element('totalsNotice');
+const totalMonth=element('totalMonth'),annualRead=element('annualRead');
+const totalKeys=['monthlyTotal','annualFees','annualTotal','monthlyAverage','dueTotal'];
+
+function showTotals(){
+ totals.hidden=true;
+ for(const key of totalKeys)element(key).textContent='';
+ if(annualRead.value!=='ready'){
+  totalsNotice.textContent=annualRead.value==='loading'
+   ?'年払いを取得中です。集計は取得完了後に表示します。'
+   :'年払いを取得できませんでした。取得できた固定費だけで合計は表示しません。';
+  return;
+ }
+ try{
+  const summary=recurringFixedSummary([...destination.monthly,...destination.annual],[],totalMonth.value);
+  for(const key of totalKeys)element(key).textContent=summary[key].toLocaleString('ja-JP')+'円';
+  totalsNotice.textContent='';
+  totals.hidden=false;
+ }catch(error){
+  totalsNotice.textContent=error.message;
+ }
+}
+totalMonth.onchange=showTotals;
+annualRead.onchange=showTotals;
+
 function showDestination(){
  element('destination').replaceChildren(...[...destination.monthly,...destination.annual].map(plan=>makeItem(describe(plan))));
+ showTotals();
 }
 function clearPreview(){
  reviewed=null;
