@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>口座の一括確認（試験）</title><link rel="stylesheet" href="/style.css"><style>[hidden]{display:none!important}select,button{max-width:100%;box-sizing:border-box}li{overflow-wrap:anywhere}label{display:block}input[type=checkbox]{width:auto;margin-right:.5em}</style></head>
+<body><main>
+<h1>口座の一括確認（試験）</h1><p>架空明細のみを使用します。確認結果は保存されません。</p>
+<section class="card" aria-labelledby="resultTitle"><h2 id="resultTitle">一部反映した推定残高</h2><p id="balance"></p><p id="counts"></p><p>銀行の実残高ではありません。</p></section>
+<section class="card" aria-labelledby="reviewTitle"><h2 id="reviewTitle">確認する取引</h2><label for="scope">対象家計</label><select id="scope"><option value="personal">個人家計</option><option value="shared">共用家計</option></select>
+<label for="group">取引の種類</label><select id="group"></select>
+<p>対象口座の取引だけ選んでください。初期状態では選択していません。</p><div id="items"></div>
+<label for="choice">選択した取引の扱い</label><select id="choice"><option value="">選択してください</option><option value="apply">対象口座に反映</option><option value="none">対象口座ではない</option></select>
+<button type="button" id="previewButton" class="primary" disabled>確認内容を見る</button></section>
+<section class="card" aria-labelledby="previewTitle" id="preview" hidden><h2 id="previewTitle" tabindex="-1">確認プレビュー</h2><p id="previewSummary"></p><ul id="previewItems" aria-label="確認対象の明細"></ul><button type="button" id="apply" class="primary">選択した取引を確定</button><button type="button" id="cancel">確認を取り消す</button></section>
+<p role="status" id="notice"></p>
+<details class="card"><summary>別端末での明細変更を再現</summary><button type="button" id="simulate">選択した明細の金額を変更する</button></details>
+</main><script type="module" src="./account-balance-batch-demo.mjs"></script></body></html>
