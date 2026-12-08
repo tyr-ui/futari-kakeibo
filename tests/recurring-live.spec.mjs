@@ -13,6 +13,7 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  });
  await page.goto('/');
  await expect(page.getByText('操作対象：共通家計',{exact:true})).toBeVisible();
+ await expect(page.getByText('ホームは月払いのみ。',{exact:false})).toBeVisible();
  await page.locator('#nav [data-tab="review"]').click();
  await page.getByRole('button',{name:'固定費を管理'}).click();
  await expect(page.getByRole('alert')).toContainText('取得できません');
@@ -38,4 +39,16 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  await expect(page.getByText('架空共用年会費',{exact:true})).toHaveCount(0);
  await expect(page.locator('#recurringTotals')).toContainText('6,000円');
  expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual(['annualFixedCosts/fee']);
+ await page.locator('#nav [data-tab="review"]').click();
+ await page.evaluate(()=>{window.recurringTest.reads=[]});
+ page.once('dialog',d=>d.accept());
+ const event=page.waitForEvent('download');
+ await page.getByRole('button',{name:'この家計のJSONを保存'}).click();
+ const backup=JSON.parse(await readFile(await (await event).path(),'utf8'));
+ expect(backup.scope).toBe('personal');
+ expect(backup.fixedCosts).toHaveLength(1);
+ expect(backup.fixedCosts[0]).toMatchObject({name:'架空個人年会費',amount:6000,cycle:'annual',paymentMonth:7});
+ const reads=await page.evaluate(()=>window.recurringTest.reads);
+ expect(reads.filter(p=>p==='personalSettings/a/fixedCosts')).toHaveLength(1);
+ expect(reads.filter(p=>p==='personalSettings/a/annualFixedCosts')).toHaveLength(1);
 });
