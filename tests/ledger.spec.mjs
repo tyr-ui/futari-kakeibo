@@ -804,3 +804,33 @@ test('通常の固定費管理画面で年払いを登録・照合月確認・�
  await expect(page.getByText('架空月払い',{exact:true})).toHaveCount(0);
  await expect(page.getByText('架空年会費',{exact:true})).toHaveCount(0);
 });
+
+test('年払い対応の通常画面から新形式JSONを保存し、旧形式も内容確認できる（架空モード限定）',async({page})=>{
+ await page.goto('/?demo&annualFixed');
+ await tab(page,'review').click();await page.getByRole('button',{name:'固定費を管理'}).click();
+ await page.locator('#fixedNew').click();
+ const form=page.locator('#fixedForm');
+ await form.locator('[name=name]').fill('架空年会費');
+ await form.locator('[name=cycle]').selectOption('annual');
+ await form.locator('[name=paymentMonth]').selectOption('6');
+ await form.locator('[name=amount]').fill('12000');
+ await form.locator('#fixedSave').click();await expect(form).toHaveCount(0);
+ await tab(page,'review').click();
+ const download=async()=>{page.once('dialog',d=>d.accept());const event=page.waitForEvent('download');await page.getByRole('button',{name:'この家計のJSONを保存'}).click();return JSON.parse(await (await import('node:fs/promises')).readFile(await (await event).path(),'utf8'))};
+ const shared=await download();
+ expect(shared.format).toBe('futari-ledger-recurring-backup-v2');
+ expect(shared.scope).toBe('shared');expect(shared.fixedCosts).toHaveLength(1);
+ expect(shared.fixedCosts[0]).toMatchObject({name:'架空年会費',cycle:'annual',paymentMonth:6,amount:12000,active:true});
+ const file=page.getByLabel('保存したJSONの形式を確認');
+ const check=async value=>file.setInputFiles({name:'check.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value))});
+ await check(shared);await expect(page.locator('#backupLedgerStatus')).toContainText('年払いの固定費 1件');
+ await check({...shared,fixedCosts:[{...shared.fixedCosts[0],paymentMonth:13}]});
+ await expect(page.locator('#backupLedgerStatus')).toContainText('支払周期・支払月');
+ await check({...shared,format:'futari-ledger-backup-v1',fixedCosts:[]});
+ await expect(page.locator('#backupLedgerStatus')).toContainText('この形式の対象は月払いです。');
+ expect(await download()).toEqual(shared);
+ await scope(page,'personal').click();
+ const own=await download();expect(own.scope).toBe('personal');expect(own.format).toBe('futari-ledger-recurring-backup-v2');expect(own.fixedCosts).toEqual([]);
+ await check(shared);await expect(page.locator('#backupLedgerStatus')).toContainText('現在の家計とは範囲が異なります。');
+ expect(await download()).toEqual(own);
+});
