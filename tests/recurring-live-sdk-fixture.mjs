@@ -35,8 +35,9 @@ const firestore={
  serverTimestamp:()=>timestamp(),
  runTransaction:async(_db,callback)=>{
   const staged=[];
-  await callback({get:async r=>read(r),set:(r,d)=>staged.push([r.path,d]),delete:r=>staged.push([r.path,null])});
+  const result=await callback({get:async r=>read(r),set:(r,d)=>staged.push([r.path,d]),delete:r=>staged.push([r.path,null])});
   for(const [path,value] of staged){control.writes.push(path);if(value===null)docs.delete(path);else docs.set(path,value)}
+  return result;
  },
 };
 export async function loadFirebaseSdk(){
