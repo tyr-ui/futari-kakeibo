@@ -1,5 +1,5 @@
 import {readBalanceBaseline,saveBalanceBaseline} from './account-balance-baseline-store.mjs';
-import {previewIndividualBalanceReview} from './account-balance-batch-review.mjs';
+import {previewIndividualBalanceReview,individualBalanceCandidates,balanceReviewGroups,previewBalanceBatch,balanceBatchLimit} from './account-balance-batch-review.mjs';
 import {saveBalanceReviews} from './account-balance-review-store.mjs';
 import {loadBalanceEstimate} from './account-balance-read.mjs';
 import {assertFixedWriteScope,assertFixedWriteTarget} from './fixed-cost-save.mjs';
@@ -193,22 +193,62 @@ function wireBalanceRead(){
     const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;dl.append(dt,dd);
    }
    result.append(dl);result.hidden=false;
+   wireBatchBalanceReviews(loaded,{result,button,open,status,current});
    wireIndividualBalanceReviews(loaded,{result,button,open,status,current});
    status.textContent=summary.status==='partial'?'未反映の取引があります。実残高と照合してください。':'取得時点の推定値です。実残高と照合してください。';
   }catch{if(current())status.textContent='推定残高を取得できませんでした。'}
   finally{if(current()){button.disabled=false;open.disabled=false}}
  };
 }
+function wireBatchBalanceReviews(loaded,{result,button,open,status,current}){
+ const {context,revision}=loaded,{groups}=balanceReviewGroups(context);
+ if(!groups.length)return;
+ const section=document.createElement('details');
+ section.innerHTML='<summary>同じ種類の入出金をまとめて照合</summary><p class="small">銀行の実際の取引と照合済みの明細だけ選んでください。1回最大5件。選択しない明細は変更しません。</p><label for="balanceBatchGroup">入出金の種類</label><select id="balanceBatchGroup"></select><div id="balanceBatchItems"></div><label for="balanceBatchChoice">選んだ明細の扱い</label><select id="balanceBatchChoice"><option value="">選択してください</option><option value="apply">対象口座に反映</option><option value="none">対象口座外</option></select><p id="balanceBatchTotal" role="status"></p><button type="button" id="balanceBatchSave" disabled>選んだ明細の照合を保存</button><p id="balanceBatchError" role="status"></p>';
+ result.append(section);
+ const el=id=>section.querySelector('#'+id),group=el('balanceBatchGroup'),choice=el('balanceBatchChoice'),items=el('balanceBatchItems'),save=el('balanceBatchSave'),msg=el('balanceBatchError'),total=el('balanceBatchTotal');
+ const names={'bank:in':'銀行の入金','bank:out':'銀行の出金','debit:in':'デビットの返金等','debit:out':'デビットの出金'};
+ const selected=new Set();let limit=20;
+ for(const g of groups){const opt=document.createElement('option');opt.value=g.key;opt.textContent=(names[g.key]??g.key)+'（'+g.items.length+'件）';group.append(opt)}
+ const active=()=>groups.find(g=>g.key===group.value);
+ function sync(){
+  const amount=active().items.filter(x=>selected.has(x.id)).reduce((s,x)=>s+Math.abs(x.amount),0);
+  total.textContent=selected.size+'件 ／ '+yen(amount);
+  save.disabled=!selected.size||!choice.value||selected.size>balanceBatchLimit;
+  for(const input of items.querySelectorAll('input'))input.disabled=!input.checked&&selected.size>=balanceBatchLimit;
+ }
+ function draw(){
+  items.replaceChildren();
+  for(const row of active().items.slice(0,limit)){
+   const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=selected.has(row.id);
+   input.onchange=()=>{if(saving){input.checked=selected.has(row.id);return}if(input.checked&&selected.size<balanceBatchLimit)selected.add(row.id);else selected.delete(row.id);input.checked=selected.has(row.id);sync()};
+   label.append(input,document.createTextNode(row.date+' ／ '+row.store+' ／ '+yen(row.amount)));items.append(label);
+  }
+  if(limit<active().items.length){const more=document.createElement('button');more.type='button';more.textContent='さらに20件表示';more.onclick=()=>{if(!saving){limit+=20;draw()}};items.append(more)}
+  sync();
+ }
+ group.onchange=()=>{selected.clear();choice.value='';limit=20;msg.textContent='';draw()};
+ choice.onchange=sync;
+ save.onclick=async()=>{
+  if(saving||button.disabled||open.disabled||!current())return;
+  let preview;try{preview=previewBalanceBatch(context,{groupKey:group.value,selectedIds:[...selected],choice:choice.value})}catch{msg.textContent='選択内容を確認してください。';return}
+  if(!confirm((context.scope==='personal'?'本人の口座':'共通口座')+'：'+preview.items.length+'件、合計 '+yen(preview.total)+' を「'+(preview.impact==='none'?'対象口座外':preview.impact==='in'?'入金':'出金')+'」として保存しますか？ 元の明細は変更しません。'))return;
+  saving=true;section.inert=true;button.disabled=true;open.disabled=true;
+  try{
+   const latest=await loadBalanceEstimate(api,db,{scope:context.scope,uid:context.ownerUid,asOf:context.asOf,isCurrent:current});
+   if(!current())return;
+   if(!latest.context||latest.revision!==revision)throw Error('baseline-changed');
+   const count=await saveBalanceReviews(api,db,latest.context,preview,{confirmed:true,expectedRevision:revision,isCurrent:current});
+   if(!current())return;
+   result.hidden=true;result.replaceChildren();status.textContent=count+'件の照合結果を保存しました。推定残高を取得し直してください。';
+  }catch{if(current())msg.textContent='保存できませんでした。明細・基準残高の変更や通信を確認し、再取得してください。'}
+  finally{saving=false;section.inert=false;if(current()){button.disabled=false;open.disabled=false}}
+ };
+ draw();
+}
 function wireIndividualBalanceReviews(loaded,{result,button,open,status,current}){
  const {context,revision}=loaded;
- const candidates=[];
- for(const row of context.snapshot.rows){
-  if(row.status!=='confirmed'||row.date<=context.baseline.date||row.date>context.asOf)continue;
-  const kind=transactionType(row);
-  const allowed=['transfer','contribution'].includes(kind)?['in','out','none']:['income','refund'].includes(kind)?['in','none']:['out','none'];
-  // Use the established validator; duplicates or already reviewed rows cannot be written.
-  try{previewIndividualBalanceReview(context,{id:row.id,impact:'none'});candidates.push({row,allowed})}catch{}
- }
+ const candidates=individualBalanceCandidates(context);
  const section=document.createElement('details'),heading=document.createElement('summary');
  heading.textContent='口座への反映を確認（'+candidates.length+'件）';section.append(heading);
  const note=document.createElement('p');note.className='small';note.textContent='銀行の実際の取引と照合してください。重複候補・未確定・確認済みの取引はこの一覧に含めません。カード利用額とカード引落額は二重に反映しません。';section.append(note);

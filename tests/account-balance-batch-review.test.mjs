@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {balanceReviewGroups,previewBalanceBatch,confirmBalanceBatch,previewIndividualBalanceReview,confirmIndividualBalanceReview,balanceBatchLimit} from '../experiments/account-balance-batch-review.mjs';
+import {balanceReviewGroups,previewBalanceBatch,confirmBalanceBatch,previewIndividualBalanceReview,confirmIndividualBalanceReview,balanceBatchLimit,individualBalanceCandidates} from '../experiments/account-balance-batch-review.mjs';
 import {estimateFromLedgerSnapshot,balanceReviewFingerprint} from '../experiments/account-balance-ledger-adapter.mjs';
 const uid='a',row=(id,kind,amount,extra={})=>({id,kind,amount,date:'2027-01-02',store:id,source:'manual',status:'confirmed',paymentMethod:'bank',ownerUid:uid,...extra});
 const a=row('salary','income',50000),b=row('refund','refund',-1000),c=row('bill','expense',3000),d=row('card-settlement','settlement',8000);
@@ -50,4 +50,12 @@ test('振替・不明な方法は個別に明示確認し、重複や方向矛�
  assert.throws(()=>previewIndividualBalanceReview(c,{id:'card',impact:'out'}),/not-account-transaction/);
  const duplicate=ctx([...rows,row('same-transfer','transfer',5000,{source:'mail'})]);
  assert.throws(()=>confirmIndividualBalanceReview(duplicate,p,{confirmed:true}),/duplicate-review-required/);
+});
+
+test('個別候補の一覧は同じ検証条件を使い、重複や確認済み明細を除く',()=>{
+ const context=ctx([...rows,row('duplicate-transfer','transfer',5000,{source:'mail'})],{reviews:[{scope:'personal',viewerUid:uid,id:a.id,fingerprint:balanceReviewFingerprint(a),impact:'in'}]});
+ const candidates=individualBalanceCandidates(context);
+ assert.ok(candidates.every(({row})=>!['salary','card','pending','transfer','duplicate-transfer'].includes(row.id)));
+ for(const {row,allowed} of candidates){assert.ok(allowed.includes('none'));for(const impact of allowed)assert.equal(previewIndividualBalanceReview(context,{id:row.id,impact}).items[0].id,row.id)}
+ assert.deepEqual(individualBalanceCandidates({...context,snapshot:{...context.snapshot,fromCache:true}}),[]);
 });

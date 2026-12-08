@@ -53,17 +53,27 @@ export function confirmBalanceBatch(context,preview,{confirmed}={}){
 
 // Individual review is required for transfers, cash and ambiguous methods.
 // Duplicate candidates are not resolved by this action.
-export function previewIndividualBalanceReview(context,{id,impact}={}){
- const estimate=estimateFromLedgerSnapshot(context);
- if(estimate.status==='unavailable')throw Error('history-unavailable');
- const row=context.snapshot.rows.find(r=>r.id===id);
+function individualCandidate(context,row,reviewed,match){
+ const id=row?.id;
  if(!row||row.status!=='confirmed'||row.date<=context.baseline.date||row.date>context.asOf)throw Error('invalid-selection');
  const kind=transactionType(row),method=row.paymentMethod??'unknown',fingerprint=balanceReviewFingerprint(row);
- if(context.reviews?.some(r=>r.id===id&&r.fingerprint===fingerprint))throw Error('review-changed');
- if(candidateIndex(context.snapshot.rows)(row).length)throw Error('duplicate-review-required');
+ if(reviewed.get(id)?.fingerprint===fingerprint)throw Error('review-changed');
+ if(match(row).length)throw Error('duplicate-review-required');
  if(!Number.isSafeInteger(row.amount)||Math.abs(row.amount)>100000000||(kind==='refund'?row.amount>=0:row.amount<=0))throw Error('invalid-selection');
  if(method==='card'&&['expense','refund'].includes(kind))throw Error('not-account-transaction');
  const allowed=['transfer','contribution'].includes(kind)?['in','out','none']:['income','refund'].includes(kind)?['in','none']:['out','none'];
+ return {row,allowed,fingerprint};
+}
+export function individualBalanceCandidates(context){
+ if(estimateFromLedgerSnapshot(context).status==='unavailable')return [];
+ const reviewed=new Map((context.reviews??[]).map(r=>[r.id,r])),match=candidateIndex(context.snapshot.rows),candidates=[];
+ for(const row of context.snapshot.rows){try{candidates.push(individualCandidate(context,row,reviewed,match))}catch{}}
+ return candidates;
+}
+export function previewIndividualBalanceReview(context,{id,impact}={}){
+ if(estimateFromLedgerSnapshot(context).status==='unavailable')throw Error('history-unavailable');
+ const row=context.snapshot.rows.find(r=>r.id===id);
+ const {allowed,fingerprint}=individualCandidate(context,row,new Map((context.reviews??[]).map(r=>[r.id,r])),candidateIndex(context.snapshot.rows));
  if(!allowed.includes(impact))throw Error('invalid-impact');
  return {type:'individual',scope:context.scope,viewerUid:context.ownerUid,baseline:{...context.baseline},asOf:context.asOf,impact,items:[{id:row.id,date:row.date,store:row.store,amount:row.amount,fingerprint}],total:Math.abs(row.amount)};
 }
