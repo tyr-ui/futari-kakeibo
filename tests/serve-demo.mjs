@@ -4,6 +4,10 @@ import {createReadStream,statSync} from 'node:fs';
 import {resolve,extname,sep} from 'node:path';
 const root=resolve('public');
 const fixtures=new Map([
+  ['/__fixture/account-balance-batch.html',resolve('experiments/account-balance-batch-demo.html')],
+  ['/__fixture/account-balance-batch-demo.mjs',resolve('experiments/account-balance-batch-demo.mjs')],
+  ['/__fixture/experiments/account-balance-batch-review.mjs',resolve('experiments/account-balance-batch-review.mjs')],
+  ['/__fixture/experiments/account-balance-ledger-adapter.mjs',resolve('experiments/account-balance-ledger-adapter.mjs')],
   ['/__fixture/account-balance.html',resolve('experiments/account-balance-demo.html')],
   ['/__fixture/account-balance-demo.mjs',resolve('experiments/account-balance-demo.mjs')],
   ['/__fixture/experiments/account-balance-estimate.mjs',resolve('experiments/account-balance-estimate.mjs')],
