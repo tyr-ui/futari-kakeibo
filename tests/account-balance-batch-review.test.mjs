@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {balanceReviewGroups,previewBalanceBatch,confirmBalanceBatch} from '../experiments/account-balance-batch-review.mjs';
+import {balanceReviewGroups,previewBalanceBatch,confirmBalanceBatch,previewIndividualBalanceReview,confirmIndividualBalanceReview,balanceBatchLimit} from '../experiments/account-balance-batch-review.mjs';
 import {estimateFromLedgerSnapshot,balanceReviewFingerprint} from '../experiments/account-balance-ledger-adapter.mjs';
 const uid='a',row=(id,kind,amount,extra={})=>({id,kind,amount,date:'2027-01-02',store:id,source:'manual',status:'confirmed',paymentMethod:'bank',ownerUid:uid,...extra});
 const a=row('salary','income',50000),b=row('refund','refund',-1000),c=row('bill','expense',3000),d=row('card-settlement','settlement',8000);
@@ -34,4 +34,20 @@ test('取得失敗・対象家計・基準日変更・空選択・対象外IDを
  assert.throws(()=>confirmBalanceBatch({...context,ownerUid:'b'},p,{confirmed:true}),/context-changed/);
  assert.throws(()=>confirmBalanceBatch({...context,snapshot:{...context.snapshot,fromCache:true}},p,{confirmed:true}),/history-unavailable/);
  for(const selectedIds of [[],['salary','salary'],['salary','transfer'],['card']])assert.throws(()=>previewBalanceBatch(context,{groupKey:'bank:in',selectedIds,choice:'apply'}));
+});
+
+test('一括確認は実際の保存上限と一致する',()=>{
+ const many=Array.from({length:6},(_,i)=>row('income-'+i,'income',i+1));
+ assert.equal(balanceBatchLimit,5);
+ assert.throws(()=>previewBalanceBatch(ctx(many),{groupKey:'bank:in',selectedIds:many.map(r=>r.id),choice:'apply'}),/invalid-selection/);
+});
+test('振替・不明な方法は個別に明示確認し、重複や方向矛盾を拒否する',()=>{
+ const c=ctx(),p=previewIndividualBalanceReview(c,{id:'transfer',impact:'out'});
+ const reviews=confirmIndividualBalanceReview(c,p,{confirmed:true});
+ assert.equal(estimateFromLedgerSnapshot({...c,reviews}).estimatedBalance,95000);
+ assert.throws(()=>confirmIndividualBalanceReview(c,p));
+ assert.throws(()=>previewIndividualBalanceReview(c,{id:'unknown',impact:'in'}),/invalid-impact/);
+ assert.throws(()=>previewIndividualBalanceReview(c,{id:'card',impact:'out'}),/not-account-transaction/);
+ const duplicate=ctx([...rows,row('same-transfer','transfer',5000,{source:'mail'})]);
+ assert.throws(()=>confirmIndividualBalanceReview(duplicate,p,{confirmed:true}),/duplicate-review-required/);
 });
