@@ -26,6 +26,24 @@ export function recurringFixedStore(api,db,{scope,uid,isCurrent}){
   const ids=new Set(monthly.map(x=>x.id));if(annual.some(x=>ids.has(x.id)))throw same();
   return {monthly,annual};
  }
+ // Query reads of two collections are not a single snapshot in the Web SDK.
+ // On explicit backup only, reject visible changes between two completed reads.
+ async function loadForBackup(){
+  const first=await load(),second=await load();
+  check();
+  const equal=(before,after)=>{
+   if(before.length!==after.length)return false;
+   const byId=new Map(before.map(row=>[row.id,row]));
+   return after.every(row=>{
+    const old=byId.get(row.id);
+    return old&&typeof old.updatedAt?.isEqual==='function'&&old.updatedAt.isEqual(row.updatedAt)&&
+     typeof old.createdAt?.isEqual==='function'&&old.createdAt.isEqual(row.createdAt)&&
+     [...fields,'cycle','paymentMonth','createdBy','updatedBy'].every(k=>old[k]===row[k]);
+   });
+  };
+  if(!equal(first.monthly,second.monthly)||!equal(first.annual,second.annual))throw Error('固定費が取得中に変更されました。時間をおいて再度保存してください。');
+  return second;
+ }
  async function save(id,value,old=null){
   check();if(!validId(id)||old&&old.id!==id)throw Error('固定費のIDを確認してください。');
   validateRecurringFixedCost(value);
@@ -79,5 +97,5 @@ export function recurringFixedStore(api,db,{scope,uid,isCurrent}){
    return latest.additions.length;
   });
  }
- return {load,save,remove,restore};
+ return {load,loadForBackup,save,remove,restore};
 }

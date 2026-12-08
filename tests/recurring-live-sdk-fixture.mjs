@@ -12,7 +12,7 @@ const docs=new Map([
 ]);
 const metadata={fromCache:false,hasPendingWrites:false};
 const auth={currentUser:{uid:'a'}};
-const control={failAnnual:true,holdAnnual:false,release:null,reads:[],writes:[]};
+const control={failAnnual:true,holdAnnual:false,release:null,reads:[],writes:[],changeOnSecondRead:false};
 window.recurringTest=control;
 const ref=(kind,...segments)=>({kind,path:segments.join('/')});
 const snap=p=>({id:p.split('/').at(-1),exists:()=>docs.has(p),data:()=>docs.get(p),metadata});
@@ -25,6 +25,7 @@ const firestore={
  getDocFromServer:async r=>read(r),
  getDocsFromServer:async r=>{
   control.reads.push(r.path);
+  if(control.changeOnSecondRead&&r.path==='personalSettings/a/annualFixedCosts'&&control.reads.filter(p=>p===r.path).length===2){const key=r.path+'/private';docs.set(key,{...docs.get(key),updatedAt:timestamp()});control.changeOnSecondRead=false}
   if(r.path==='annualFixedCosts'){
    if(control.failAnnual)throw Error('synthetic permission failure');
    if(control.holdAnnual)await new Promise(resolve=>{control.release=resolve});

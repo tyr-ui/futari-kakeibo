@@ -40,6 +40,12 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  await expect(page.locator('#recurringTotals')).toContainText('6,000円');
  expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual(['annualFixedCosts/fee']);
  await page.locator('#nav [data-tab="review"]').click();
+ await page.evaluate(()=>{window.recurringTest.reads=[];window.recurringTest.changeOnSecondRead=true});
+ let downloads=0;page.on('download',()=>downloads++);
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'この家計のJSONを保存'}).click();
+ await expect(page.locator('#backupLedgerStatus')).toContainText('固定費が取得中に変更されました');
+ expect(downloads).toBe(0);
  await page.evaluate(()=>{window.recurringTest.reads=[]});
  page.once('dialog',d=>d.accept());
  const event=page.waitForEvent('download');
@@ -49,8 +55,8 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  expect(backup.fixedCosts).toHaveLength(1);
  expect(backup.fixedCosts[0]).toMatchObject({name:'架空個人年会費',amount:6000,cycle:'annual',paymentMonth:7});
  const reads=await page.evaluate(()=>window.recurringTest.reads);
- expect(reads.filter(p=>p==='personalSettings/a/fixedCosts')).toHaveLength(1);
- expect(reads.filter(p=>p==='personalSettings/a/annualFixedCosts')).toHaveLength(1);
+ expect(reads.filter(p=>p==='personalSettings/a/fixedCosts')).toHaveLength(2);
+ expect(reads.filter(p=>p==='personalSettings/a/annualFixedCosts')).toHaveLength(2);
  const restored={...backup,fixedCosts:[...backup.fixedCosts,{id:'missing-fee',name:'架空復元会費',amount:3000,day:1,category:'other',active:true,cycle:'annual',paymentMonth:9}]};
  await page.locator('#checkLedgerBackup').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(restored))});
  const restore=page.getByRole('button',{name:'不足している固定費 1件を復元'});
