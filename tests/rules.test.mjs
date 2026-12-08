@@ -71,87 +71,6 @@ test('取引区分と支払い方法の検証、旧形式の消失防止',async(
 
 test('固定費予定の共有・個人の権限分離と値検証',async()=>{const a=member('a'),b=member('b'),out=member('outside');const p={name:'架空家賃',amount:100,day:31,category:'housing',active:true,createdBy:'a',createdAt:serverTimestamp(),updatedBy:'a',updatedAt:serverTimestamp()};await assertSucceeds(setDoc(doc(a,'fixedCosts/shared'),p));await assertSucceeds(getDoc(doc(b,'fixedCosts/shared')));await assertFails(getDoc(doc(out,'fixedCosts/shared')));await assertFails(setDoc(doc(a,'fixedCosts/bad'),{...p,day:32}));await assertFails(setDoc(doc(a,'fixedCosts/badamount'),{...p,amount:-1}));const path='personalSettings/a/fixedCosts/private';await assertSucceeds(setDoc(doc(a,path),p));await assertSucceeds(getDocs(collection(a,'personalSettings/a/fixedCosts')));await assertFails(getDocs(collection(b,'personalSettings/a/fixedCosts')));await assertFails(getDoc(doc(b,path)));await assertFails(setDoc(doc(b,path),{...p,updatedBy:'b'}));await assertSucceeds(updateDoc(doc(a,path),{active:false,updatedAt:serverTimestamp()}));await assertFails(deleteDoc(doc(b,path)));await assertFails(deleteDoc(doc(out,path)));await assertSucceeds(deleteDoc(doc(a,path)));await assertSucceeds(updateDoc(doc(b,'fixedCosts/shared'),{active:false,updatedBy:'b',updatedAt:serverTimestamp()}));await assertFails(deleteDoc(doc(out,'fixedCosts/shared')));await assertSucceeds(deleteDoc(doc(b,'fixedCosts/shared')));});
 
-test('家賃補助の収入限定と旧フィールド省略拒否',async()=>{const a=member('a'),d=doc(a,'transactions/housing-support');await assertSucceeds(setDoc(d,{...tx('a'),kind:'income',housingSupport:true,parts:emptyParts()}));await assertFails(setDoc(doc(a,'transactions/bad-support'),{...tx('a'),housingSupport:true}));await assertFails(setDoc(doc(a,'transactions/bad-support2'),{...tx('a'),kind:'income',parts:emptyParts(),housingSupport:'yes'}));const {housingSupport,...rest}=(await getDoc(d)).data();await assertFails(setDoc(d,{...rest,updatedAt:serverTimestamp()}));});
-
-test('本人の明細取得はownerUidで限定し、別年を含む全期間の本人記録だけを返す',async()=>{
- const a=member('a'),b=member('b');
- await assertSucceeds(setDoc(doc(a,'personalTransactions/lazy-a-previous'),{...tx('a'),date:'2025-12-31',ownerUid:'a',visibility:'private'}));
- await assertSucceeds(setDoc(doc(a,'personalTransactions/lazy-a-current'),{...tx('a'),date:'2026-12-02',ownerUid:'a',visibility:'private'}));
- await assertSucceeds(setDoc(doc(b,'personalTransactions/lazy-b-current'),{...tx('b'),date:'2026-12-02',ownerUid:'b',visibility:'private'}));
- const own=(db,uid)=>getDocs(query(collection(db,'personalTransactions'),where('ownerUid','==',uid)));
- const result=await assertSucceeds(own(a,'a'));
- assert.ok(result.docs.some(d=>d.id==='lazy-a-previous'));
- assert.ok(result.docs.some(d=>d.id==='lazy-a-current'));
- assert.ok(result.docs.every(d=>d.data().ownerUid==='a'));
- await assertFails(own(b,'a'));
- await assertFails(own(member('disabled'),'a'));
- const ownAmount=(db,uid,amount)=>getDocs(query(collection(db,'personalTransactions'),where('ownerUid','==',uid),where('amount','==',amount)));
- const equal=await assertSucceeds(ownAmount(a,'a',100));
- assert.ok(equal.docs.some(d=>d.id==='lazy-a-current'));
- assert.ok(equal.docs.every(d=>d.data().ownerUid==='a'&&d.data().amount===100));
- assert.equal((await assertSucceeds(ownAmount(a,'a',987654))).size,0);
- await assertFails(ownAmount(b,'a',100));
- await assertFails(ownAmount(member('disabled'),'a',100));
-});
-
-// Isolated experiment uses a separate demo project and test-only rules.
-import './ledger-link-experiment.test.mjs';
-
-test('管理者取込済みの個人メールは本人だけ編集でき、一般クライアントは作成や取得元変更不可',async()=>{
- const a=member('a'),b=member('b'),path='personalTransactions/admin-import-test';
- await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),path),{...tx('a'),source:'mail',ownerUid:'a',visibility:'private',createdBy:'importer',updatedBy:'importer',kind:'expense',paymentMethod:'card'}));
- await assertSucceeds(getDoc(doc(a,path)));await assertFails(getDoc(doc(b,path)));
- await assertSucceeds(updateDoc(doc(a,path),{status:'confirmed',updatedBy:'a',updatedAt:serverTimestamp()}));
- await assertFails(updateDoc(doc(a,path),{source:'manual',updatedBy:'a',updatedAt:serverTimestamp()}));
- await assertFails(updateDoc(doc(a,path),{ownerUid:'b',updatedBy:'a',updatedAt:serverTimestamp()}));
- await assertFails(updateDoc(doc(b,path),{status:'excluded',updatedBy:'b',updatedAt:serverTimestamp()}));
- await assertFails(setDoc(doc(a,'personalTransactions/client-mail'),{...tx('a'),source:'mail',ownerUid:'a',visibility:'private'}));
-});
-
-test('銀行通知候補は取引と別のコレクションに隔離し、個人は本人のみ、クライアント書込は拒否',async()=>{
- const shared='bankCandidates/bank-test',personal='personalSettings/a/bankCandidates/bank-test';
- await env.withSecurityRulesDisabled(async ctx=>{for(const path of [shared,personal])await setDoc(doc(ctx.firestore(),path),{kind:'incoming',date:'2026-12-04',amount:1234,review:'unreviewed'})});
- const a=member('a'),b=member('b');
- await assertSucceeds(getDoc(doc(a,shared)));await assertSucceeds(getDoc(doc(b,shared)));
- await assertSucceeds(getDocs(collection(a,'bankCandidates')));await assertSucceeds(getDoc(doc(a,personal)));
- await assertSucceeds(getDocs(collection(a,'personalSettings/a/bankCandidates')));
- await assertFails(getDoc(doc(b,personal)));await assertFails(getDocs(collection(b,'personalSettings/a/bankCandidates')));
- for(const db of [member('disabled'),member('outside'),env.unauthenticatedContext().firestore()]){
-  await assertFails(getDoc(doc(db,shared)));await assertFails(getDoc(doc(db,personal)));
- }
- for(const [db,path] of [[a,shared],[b,shared],[a,personal]]){
-  await assertFails(updateDoc(doc(db,path),{review:'registered'}));await assertFails(deleteDoc(doc(db,path)));await assertFails(setDoc(doc(db,path+'-forged'),{review:'unreviewed'}));
- }
- assert.equal((await getDoc(doc(a,'transactions/bank-test'))).exists(),false);
-});
-
-import {resolveBankCandidate,bankCandidateDraft} from '../public/bank-candidates.mjs';
-test('銀行候補の確認・取引作成は原子的に一度だけ許可し、予定や改ざんを拒否する',async()=>{
- const a=member('a'),b=member('b'),id=n=>'bank_'+n.repeat(64);
- const make=(n,scope,kind='incoming')=>({id:id(n),scope,kind,date:'2026-12-04',amount:1234,review:'unreviewed',...(scope==='personal'?{ownerUid:'a'}:{})});
- const rows=[make('1','shared'),make('2','personal'),make('3','shared','debitPlanned'),make('4','shared','outgoing'),make('5','personal')];
- const path=r=>r.scope==='personal'?'personalSettings/a/bankCandidates/'+r.id:'bankCandidates/'+r.id;
- await env.withSecurityRulesDisabled(async ctx=>{for(const row of rows){const {id,...data}=row;await setDoc(doc(ctx.firestore(),path(row)),data)}});
- const api={doc,runTransaction,serverTimestamp};
- const decision={confirmedActual:true,kind:'income',store:'架空銀行'};
- const resolve=(db,row,d=decision,uid='a')=>resolveBankCandidate({api,db,row,scope:row.scope,uid,decision:d});
- const review={review:'registered',reviewedBy:'a',reviewedAt:serverTimestamp()};
- const draft=(r,d=decision)=>({...bankCandidateDraft(r,d,r.scope,'a').draft,createdBy:'a',updatedBy:'a',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
- const s=rows[0],personal=rows[1],planned=rows[2],out=rows[3],privateDismiss=rows[4];
- await assertFails(setDoc(doc(a,'transactions',s.id),draft(s)));
- await assertFails(updateDoc(doc(a,path(s)),review));
- const forged=writeBatch(a);forged.set(doc(a,'transactions',s.id),{...draft(s),amount:999});forged.update(doc(a,path(s)),review);await assertFails(forged.commit());
- const race=await Promise.allSettled([resolve(a,s),resolve(a,s)]);assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
- const registered=(await getDoc(doc(a,'transactions',s.id))).data();assert.equal(registered.amount,1234);assert.equal(registered.kind,'income');assert.equal((await getDoc(doc(a,path(s)))).data().review,'registered');
- await assertFails(updateDoc(doc(a,path(s)),{review:'unreviewed',reviewedBy:'a',reviewedAt:serverTimestamp()}));
- await assertFails(getDoc(doc(b,path(personal))));
- await assertFails(setDoc(doc(b,'personalTransactions',personal.id),{...tx('b'),ownerUid:'b',visibility:'private'}));
- await assertSucceeds(resolve(a,personal));await assertFails(getDoc(doc(b,'personalTransactions',personal.id)));
- const invalid=writeBatch(a);invalid.set(doc(a,'transactions',planned.id),{...tx('a'),date:planned.date,amount:planned.amount,parts:singleParts('unknown',planned.amount)});invalid.update(doc(a,path(planned)),review);await assertFails(invalid.commit());
- await assertSucceeds(resolve(a,planned,{dismiss:true}));assert.equal((await getDoc(doc(a,path(planned)))).data().review,'dismissed');assert.equal((await getDoc(doc(a,'transactions',planned.id))).exists(),false);
- const settle={...decision,kind:'settlement'};await assertSucceeds(resolve(a,out,settle));assert.equal((await getDoc(doc(a,'transactions',out.id))).data().kind,'settlement');
- await assertSucceeds(resolve(a,privateDismiss,{dismiss:true}));assert.equal((await getDoc(doc(a,path(privateDismiss)))).data().review,'dismissed');
-});
 
 test('固定費の周期変更は年払いの保存と月払いの削除が同時に成立する',async()=>{
  const marker='  match /{doc=**}';
@@ -244,4 +163,86 @@ test('固定費の周期変更は年払いの保存と月払いの削除が同�
  }finally{
   await conversionEnv.cleanup();
  }
+});
+
+test('家賃補助の収入限定と旧フィールド省略拒否',async()=>{const a=member('a'),d=doc(a,'transactions/housing-support');await assertSucceeds(setDoc(d,{...tx('a'),kind:'income',housingSupport:true,parts:emptyParts()}));await assertFails(setDoc(doc(a,'transactions/bad-support'),{...tx('a'),housingSupport:true}));await assertFails(setDoc(doc(a,'transactions/bad-support2'),{...tx('a'),kind:'income',parts:emptyParts(),housingSupport:'yes'}));const {housingSupport,...rest}=(await getDoc(d)).data();await assertFails(setDoc(d,{...rest,updatedAt:serverTimestamp()}));});
+
+test('本人の明細取得はownerUidで限定し、別年を含む全期間の本人記録だけを返す',async()=>{
+ const a=member('a'),b=member('b');
+ await assertSucceeds(setDoc(doc(a,'personalTransactions/lazy-a-previous'),{...tx('a'),date:'2025-12-31',ownerUid:'a',visibility:'private'}));
+ await assertSucceeds(setDoc(doc(a,'personalTransactions/lazy-a-current'),{...tx('a'),date:'2026-12-02',ownerUid:'a',visibility:'private'}));
+ await assertSucceeds(setDoc(doc(b,'personalTransactions/lazy-b-current'),{...tx('b'),date:'2026-12-02',ownerUid:'b',visibility:'private'}));
+ const own=(db,uid)=>getDocs(query(collection(db,'personalTransactions'),where('ownerUid','==',uid)));
+ const result=await assertSucceeds(own(a,'a'));
+ assert.ok(result.docs.some(d=>d.id==='lazy-a-previous'));
+ assert.ok(result.docs.some(d=>d.id==='lazy-a-current'));
+ assert.ok(result.docs.every(d=>d.data().ownerUid==='a'));
+ await assertFails(own(b,'a'));
+ await assertFails(own(member('disabled'),'a'));
+ const ownAmount=(db,uid,amount)=>getDocs(query(collection(db,'personalTransactions'),where('ownerUid','==',uid),where('amount','==',amount)));
+ const equal=await assertSucceeds(ownAmount(a,'a',100));
+ assert.ok(equal.docs.some(d=>d.id==='lazy-a-current'));
+ assert.ok(equal.docs.every(d=>d.data().ownerUid==='a'&&d.data().amount===100));
+ assert.equal((await assertSucceeds(ownAmount(a,'a',987654))).size,0);
+ await assertFails(ownAmount(b,'a',100));
+ await assertFails(ownAmount(member('disabled'),'a',100));
+});
+
+// Isolated experiment uses a separate demo project and test-only rules.
+import './ledger-link-experiment.test.mjs';
+
+test('管理者取込済みの個人メールは本人だけ編集でき、一般クライアントは作成や取得元変更不可',async()=>{
+ const a=member('a'),b=member('b'),path='personalTransactions/admin-import-test';
+ await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),path),{...tx('a'),source:'mail',ownerUid:'a',visibility:'private',createdBy:'importer',updatedBy:'importer',kind:'expense',paymentMethod:'card'}));
+ await assertSucceeds(getDoc(doc(a,path)));await assertFails(getDoc(doc(b,path)));
+ await assertSucceeds(updateDoc(doc(a,path),{status:'confirmed',updatedBy:'a',updatedAt:serverTimestamp()}));
+ await assertFails(updateDoc(doc(a,path),{source:'manual',updatedBy:'a',updatedAt:serverTimestamp()}));
+ await assertFails(updateDoc(doc(a,path),{ownerUid:'b',updatedBy:'a',updatedAt:serverTimestamp()}));
+ await assertFails(updateDoc(doc(b,path),{status:'excluded',updatedBy:'b',updatedAt:serverTimestamp()}));
+ await assertFails(setDoc(doc(a,'personalTransactions/client-mail'),{...tx('a'),source:'mail',ownerUid:'a',visibility:'private'}));
+});
+
+test('銀行通知候補は取引と別のコレクションに隔離し、個人は本人のみ、クライアント書込は拒否',async()=>{
+ const shared='bankCandidates/bank-test',personal='personalSettings/a/bankCandidates/bank-test';
+ await env.withSecurityRulesDisabled(async ctx=>{for(const path of [shared,personal])await setDoc(doc(ctx.firestore(),path),{kind:'incoming',date:'2026-12-04',amount:1234,review:'unreviewed'})});
+ const a=member('a'),b=member('b');
+ await assertSucceeds(getDoc(doc(a,shared)));await assertSucceeds(getDoc(doc(b,shared)));
+ await assertSucceeds(getDocs(collection(a,'bankCandidates')));await assertSucceeds(getDoc(doc(a,personal)));
+ await assertSucceeds(getDocs(collection(a,'personalSettings/a/bankCandidates')));
+ await assertFails(getDoc(doc(b,personal)));await assertFails(getDocs(collection(b,'personalSettings/a/bankCandidates')));
+ for(const db of [member('disabled'),member('outside'),env.unauthenticatedContext().firestore()]){
+  await assertFails(getDoc(doc(db,shared)));await assertFails(getDoc(doc(db,personal)));
+ }
+ for(const [db,path] of [[a,shared],[b,shared],[a,personal]]){
+  await assertFails(updateDoc(doc(db,path),{review:'registered'}));await assertFails(deleteDoc(doc(db,path)));await assertFails(setDoc(doc(db,path+'-forged'),{review:'unreviewed'}));
+ }
+ assert.equal((await getDoc(doc(a,'transactions/bank-test'))).exists(),false);
+});
+
+import {resolveBankCandidate,bankCandidateDraft} from '../public/bank-candidates.mjs';
+test('銀行候補の確認・取引作成は原子的に一度だけ許可し、予定や改ざんを拒否する',async()=>{
+ const a=member('a'),b=member('b'),id=n=>'bank_'+n.repeat(64);
+ const make=(n,scope,kind='incoming')=>({id:id(n),scope,kind,date:'2026-12-04',amount:1234,review:'unreviewed',...(scope==='personal'?{ownerUid:'a'}:{})});
+ const rows=[make('1','shared'),make('2','personal'),make('3','shared','debitPlanned'),make('4','shared','outgoing'),make('5','personal')];
+ const path=r=>r.scope==='personal'?'personalSettings/a/bankCandidates/'+r.id:'bankCandidates/'+r.id;
+ await env.withSecurityRulesDisabled(async ctx=>{for(const row of rows){const {id,...data}=row;await setDoc(doc(ctx.firestore(),path(row)),data)}});
+ const api={doc,runTransaction,serverTimestamp};
+ const decision={confirmedActual:true,kind:'income',store:'架空銀行'};
+ const resolve=(db,row,d=decision,uid='a')=>resolveBankCandidate({api,db,row,scope:row.scope,uid,decision:d});
+ const review={review:'registered',reviewedBy:'a',reviewedAt:serverTimestamp()};
+ const draft=(r,d=decision)=>({...bankCandidateDraft(r,d,r.scope,'a').draft,createdBy:'a',updatedBy:'a',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+ const s=rows[0],personal=rows[1],planned=rows[2],out=rows[3],privateDismiss=rows[4];
+ await assertFails(setDoc(doc(a,'transactions',s.id),draft(s)));
+ await assertFails(updateDoc(doc(a,path(s)),review));
+ const forged=writeBatch(a);forged.set(doc(a,'transactions',s.id),{...draft(s),amount:999});forged.update(doc(a,path(s)),review);await assertFails(forged.commit());
+ const race=await Promise.allSettled([resolve(a,s),resolve(a,s)]);assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
+ const registered=(await getDoc(doc(a,'transactions',s.id))).data();assert.equal(registered.amount,1234);assert.equal(registered.kind,'income');assert.equal((await getDoc(doc(a,path(s)))).data().review,'registered');
+ await assertFails(updateDoc(doc(a,path(s)),{review:'unreviewed',reviewedBy:'a',reviewedAt:serverTimestamp()}));
+ await assertFails(getDoc(doc(b,path(personal))));
+ await assertFails(setDoc(doc(b,'personalTransactions',personal.id),{...tx('b'),ownerUid:'b',visibility:'private'}));
+ await assertSucceeds(resolve(a,personal));await assertFails(getDoc(doc(b,'personalTransactions',personal.id)));
+ const invalid=writeBatch(a);invalid.set(doc(a,'transactions',planned.id),{...tx('a'),date:planned.date,amount:planned.amount,parts:singleParts('unknown',planned.amount)});invalid.update(doc(a,path(planned)),review);await assertFails(invalid.commit());
+ await assertSucceeds(resolve(a,planned,{dismiss:true}));assert.equal((await getDoc(doc(a,path(planned)))).data().review,'dismissed');assert.equal((await getDoc(doc(a,'transactions',planned.id))).exists(),false);
+ const settle={...decision,kind:'settlement'};await assertSucceeds(resolve(a,out,settle));assert.equal((await getDoc(doc(a,'transactions',out.id))).data().kind,'settlement');
+ await assertSucceeds(resolve(a,privateDismiss,{dismiss:true}));assert.equal((await getDoc(doc(a,path(privateDismiss)))).data().review,'dismissed');
 });
