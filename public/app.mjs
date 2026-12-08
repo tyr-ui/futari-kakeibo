@@ -1,3 +1,4 @@
+import {readBalanceBaseline,saveBalanceBaseline} from './account-balance-baseline-store.mjs';
 import {loadBalanceEstimate} from './account-balance-read.mjs';
 import {assertFixedWriteScope,assertFixedWriteTarget} from './fixed-cost-save.mjs';
 import {validateBankCandidate,bankCandidateDraft,bankCandidateMatches,resolveBankCandidate} from './bank-candidates.mjs';
@@ -113,7 +114,7 @@ function draftSignature(){
 }
 // Keep inputs and draft values intact while an asynchronous save is pending.
 function lockPendingForm(form){const status=document.createElement('p');status.className='small';status.setAttribute('role','status');status.textContent='保存処理中です。';form.before(status);form.inert=true;form.setAttribute('aria-busy','true');return ()=>{form.inert=false;form.removeAttribute('aria-busy');status.remove()}}
-function hasDraft(){return draftBaseline!==null&&draftSignature()!==draftBaseline||Boolean(ocrController)||bankDraftDirty()}
+function hasDraft(){return draftBaseline!==null&&draftSignature()!==draftBaseline||Boolean(ocrController)||bankDraftDirty()||Boolean($('#baselineForm')?.dataset.dirty==='true')}
 function mayLeaveDraft(){return !hasDraft()||confirm('未保存の入力内容があります。破棄して移動しますか？')}
 window.addEventListener('beforeunload',event=>{if(hasDraft()){event.preventDefault();event.returnValue=''}});
 function modeBar(){return '<section class="ledger-switch" aria-label="家計の切替">'+[['shared','共通家計'],['personal','個人家計'],['visible','相手の共有明細']].map(([k,n])=>'<button type="button" data-mode="'+k+'" aria-pressed="'+(mode===k)+'">'+n+'</button>').join('')+'</section>'}
@@ -130,16 +131,53 @@ const bankLabels={incoming:'振込入金',outgoing:'口座出金',debitPlanned:'
 let demoBankRows=null;
 function bankDraftDirty(){const f=$('#bankDecision');return Boolean(f&&(f.elements.kind.value||f.elements.store.value||f.elements.confirmed.checked||(f.elements.category&&f.elements.category.value!=='unknown')))}
 function balanceSection(){
- return accountBalanceEnabled&&!demo?'<section class="card" id="accountBalancePanel" aria-label="口座の推定残高"><h2>口座の推定残高</h2><p class="small">対象は'+(mode==='personal'?'本人の口座':'共通口座')+'1つです。銀行へは接続しません。口座と照合済みの確定入出金だけを反映し、銀行の実残高を保証しません。</p><button type="button" id="balanceRead">今日の推定残高を取得</button><p id="balanceReadStatus" role="status" class="small">まだ取得していません。</p><div id="balanceReadResult" hidden></div></section>':'';
+ return accountBalanceEnabled&&!demo?'<section class="card" id="accountBalancePanel" aria-label="口座の推定残高"><h2>口座の推定残高</h2><p class="small">対象は'+(mode==='personal'?'本人の口座':'共通口座')+'1つです。銀行へは接続しません。口座と照合済みの確定入出金だけを反映し、銀行の実残高を保証しません。</p><button type="button" id="balanceRead">今日の推定残高を取得</button><p id="balanceReadStatus" role="status" class="small">まだ取得していません。</p><div id="balanceReadResult" hidden></div><button type="button" id="baselineOpen">基準残高を設定・見直す</button><div id="baselineEditor"></div></section>':'';
 }
 function wireBalanceRead(){
  const button=$('#balanceRead'),status=$('#balanceReadStatus'),result=$('#balanceReadResult');
  if(!button||!status||!result)return;
+ const open=$('#baselineOpen'),editor=$('#baselineEditor');
+ open.onclick=async()=>{
+  if(saving||open.disabled||button.disabled)return;
+  const scope=mode,uid=user?.uid,epoch=personalEpoch,shared=sharedEpoch,selected=month,asOf=today();
+  const current=()=>open.isConnected&&tab==='review'&&mode===scope&&user?.uid===uid&&auth?.currentUser?.uid===uid&&personalEpoch===epoch&&sharedEpoch===shared&&month===selected;
+  if(editor.querySelector('form')?.dataset.dirty==='true'&&!confirm('未保存の基準残高を破棄しますか？'))return;
+  editor.replaceChildren();open.disabled=true;button.disabled=true;
+  const notice=document.createElement('p');notice.setAttribute('role','status');notice.textContent='基準残高を取得中…';editor.append(notice);
+  try{
+   const existing=await readBalanceBaseline(api,db,uid,scope,current);
+   if(!current())return;
+   notice.textContent=existing?'現在の基準：'+existing.date+' 終了時点 '+yen(existing.balance):'基準残高は未設定です。';
+   const form=document.createElement('form');form.id='baselineForm';form.dataset.dirty='false';
+   form.innerHTML='<p class="small">銀行で確認した日付の終了時点の残高を入力してください。残高の差額を取引として登録することはありません。基準を更新すると以前の口座確認は新しい基準には引き継ぎません。</p><label for="baselineDate">基準日</label><input id="baselineDate" type="date" required><label for="baselineAmount">実残高（円）</label><input id="baselineAmount" type="number" inputmode="numeric" step="1" required>'+ (existing?'<label for="baselineOperation">変更方法</label><select id="baselineOperation"><option value="reconcile">新しい日付の実残高で照合</option><option value="correct">基準残高の誤りを訂正</option></select>':'')+'<button type="submit" class="primary">基準残高を保存</button><button type="button" id="baselineCancel">閉じる</button><p id="baselineError" role="status" class="small"></p>';
+   const date=form.querySelector('#baselineDate'),amount=form.querySelector('#baselineAmount'),error=form.querySelector('#baselineError');
+   date.max=asOf;date.value=existing?.date??asOf;amount.value=existing?String(existing.balance):'';
+   form.addEventListener('input',()=>{form.dataset.dirty='true'});
+   form.querySelector('#baselineCancel').onclick=()=>{if(saving)return;if(form.dataset.dirty==='true'&&!confirm('未保存の入力を破棄しますか？'))return;editor.replaceChildren()};
+   form.onsubmit=async event=>{
+    event.preventDefault();if(saving||!current())return;
+    const balance=amount.valueAsNumber,day=date.value,operation=existing?form.querySelector('#baselineOperation').value:'initialize';
+    if(amount.value===''||!Number.isSafeInteger(balance)||!day||day>asOf){error.textContent='日付と整数の円を確認してください。';return}
+    if(!confirm((scope==='personal'?'本人の口座':'共通口座')+'の基準残高を '+day+' '+yen(balance)+' に設定しますか？'))return;
+    saving=true;const unlock=lockPendingForm(form);open.disabled=true;button.disabled=true;
+    try{
+     const saved=await saveBalanceBaseline(api,db,uid,scope,{expectedRevision:existing?.revision??0,next:{date:day,balance},observedToday:today(),operation},current);
+     if(!current())return;
+     form.dataset.dirty='false';editor.replaceChildren();result.hidden=true;result.replaceChildren();status.textContent=saved.changed?'基準残高を保存しました。推定残高を取得し直してください。':'基準残高に変更はありません。';
+    }catch(err){if(current())error.textContent=err.message==='revision-conflict'?'別端末で基準残高が変更されました。取得し直してください。':err.message==='reconcile-date-must-advance'?'照合日は現在の基準日より後にしてください。同日・過去の訂正は変更方法を選び直してください。':'保存できませんでした。日付・残高・通信を確認してください。'}
+    finally{unlock();saving=false;if(current()){open.disabled=false;button.disabled=false}}
+   };
+   editor.append(form);
+  }catch{if(current())notice.textContent='基準残高を取得できませんでした。権限と通信を確認してください。'}
+  finally{if(current()){open.disabled=false;button.disabled=false}}
+ };
  button.onclick=async()=>{
   if(button.disabled||saving)return;
+  if(editor.querySelector('form')?.dataset.dirty==='true'&&!confirm('未保存の基準残高を破棄しますか？'))return;
+  editor.replaceChildren();
   const scope=mode,uid=user?.uid,epoch=personalEpoch,shared=sharedEpoch,selected=month,asOf=today();
   const current=()=>button.isConnected&&tab==='review'&&mode===scope&&user?.uid===uid&&auth?.currentUser?.uid===uid&&personalEpoch===epoch&&sharedEpoch===shared&&month===selected;
-  button.disabled=true;result.hidden=true;result.replaceChildren();status.textContent='推定残高を取得中…';
+  button.disabled=true;open.disabled=true;result.hidden=true;result.replaceChildren();status.textContent='推定残高を取得中…';
   try{
    const loaded=await loadBalanceEstimate(api,db,{scope,uid,asOf,isCurrent:current});
    if(!current())return;
@@ -155,7 +193,7 @@ function wireBalanceRead(){
    result.append(dl);result.hidden=false;
    status.textContent=summary.status==='partial'?'未反映の取引があります。実残高と照合してください。':'取得時点の推定値です。実残高と照合してください。';
   }catch{if(current())status.textContent='推定残高を取得できませんでした。'}
-  finally{if(current())button.disabled=false}
+  finally{if(current()){button.disabled=false;open.disabled=false}}
  };
 }
 function bankSection(){return '<section class="card" id="bankReview" aria-label="銀行通知の確認候補"><h2>銀行通知の確認候補</h2><p class="small">表示月に関係なく未確認の通知を取得します。確定明細と照合するまで収支には入りません。</p><button type="button" id="bankReload">銀行通知を読み込む</button><p id="bankStatus" role="status" class="small"></p><div id="bankRows"></div><div id="bankDetail"></div></section>'}
