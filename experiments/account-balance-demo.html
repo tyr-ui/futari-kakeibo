@@ -23,7 +23,7 @@
     <label for="asOf">集計日</label>
     <input type="date" id="asOf" value="2027-01-03" required>
     <label for="readState">明細の取得状況（試験）</label>
-    <select id="readState"><option value="ready">取得済み</option><option value="loading">取得中</option><option value="failed">取得失敗</option><option value="partial">取得期間不足</option><option value="unreviewed">未照合取引のある履歴</option></select>
+    <select id="readState"><option value="ready">取得済み</option><option value="loading">取得中</option><option value="failed">取得失敗</option><option value="partial">取得期間不足</option><option value="unreviewed">重複確認が未完了</option><option value="someUnresolved">取得済み・一部取引未反映</option></select>
     <button class="primary" type="submit">推定残高を計算する</button>
    </form>
   </section>
