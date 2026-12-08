@@ -56,3 +56,31 @@
     allow create: if member() && request.auth.uid == uid && eventCreate(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,eventId,true);
    }
   }
+
+  // Account attribution is stored separately from legacy transactions.
+  function reviewSnapshot(t) {
+   return {'date':t.date,'amount':t.amount,'status':t.status,'kind':kind(t),'paymentMethod':t.get('paymentMethod','unknown'),'store':t.store,'source':t.source};
+  }
+  function balanceReviewWrite(transactionPath,basePath,personal) {
+   let d = request.resource.data;
+   let t = get(transactionPath).data;
+   let b = get(basePath).data;
+   let fields = ['scope','baselineRevision','snapshot','impact','reviewedBy','reviewedAt'];
+   return d.keys().hasAll(fields) && d.keys().hasOnly(personal ? fields.concat(['ownerUid']) : fields)
+    && balanceIdentity(d,personal) && (!personal || t.ownerUid == request.auth.uid)
+    && d.baselineRevision == b.revision && t.date > b.date && t.status == 'confirmed'
+    && d.snapshot == reviewSnapshot(t)
+    && d.impact in ['in','out','none']
+    && (d.impact == 'none' || (!(kind(t) in ['expense','refund'] && t.get('paymentMethod','unknown') == 'card')
+      && (kind(t) in ['transfer','contribution'] || (kind(t) in ['income','refund'] ? d.impact == 'in' : d.impact == 'out'))))
+    && d.reviewedBy == request.auth.uid && d.reviewedAt == request.time
+    && (resource == null || resource.data.snapshot != d.snapshot || resource.data.baselineRevision != d.baselineRevision);
+  }
+  match /accountBalances/shared/reviews/{id} {
+   allow read: if member();
+   allow create,update: if member() && balanceReviewWrite(/databases/$(database)/documents/transactions/$(id),/databases/$(database)/documents/accountBalances/shared,false);
+  }
+  match /personalSettings/{uid}/accountBalances/current/reviews/{id} {
+   allow read: if member() && uid == request.auth.uid;
+   allow create,update: if member() && uid == request.auth.uid && balanceReviewWrite(/databases/$(database)/documents/personalTransactions/$(id),/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,true);
+  }
