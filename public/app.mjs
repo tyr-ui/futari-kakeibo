@@ -1,3 +1,4 @@
+import {assertFixedWriteScope,assertFixedWriteTarget} from './fixed-cost-save.mjs';
 import {validateBankCandidate,bankCandidateDraft,bankCandidateMatches,resolveBankCandidate} from './bank-candidates.mjs';
 import {personalNoticeDraft} from './personal-notice-draft.mjs';
 import {createLedgerBackup,parseLedgerBackup,backupMaxBytes} from './ledger-backup.mjs';
@@ -394,7 +395,21 @@ async function deleteFixed(old,scope,uid){
  if(user?.uid!==uid)return;
  if(scope==='personal')personalFixed=personalFixed.filter(p=>p.id!==old.id);else sharedFixed=sharedFixed.filter(p=>p.id!==old.id);
 }
-async function saveFixed(v,old,scope,uid){const id=old?.id||crypto.randomUUID();if(demo){const list=scope==='personal'?personalFixed:sharedFixed;const next=list.filter(p=>p.id!==id).concat({...v,id});if(scope==='personal')personalFixed=next;else sharedFixed=next;return}const ref=scope==='personal'?api.doc(db,'personalSettings',uid,'fixedCosts',id):api.doc(db,'fixedCosts',id);await api.runTransaction(db,async tx=>{if(old){const fresh=await tx.get(ref);if(!fresh.exists()||!fresh.data().updatedAt?.isEqual(old.updatedAt))throw Error('他の端末で変更されました。開き直してください。')}const stamp=api.serverTimestamp();tx.set(ref,{...v,createdBy:old?.createdBy||uid,createdAt:old?.createdAt||stamp,updatedBy:uid,updatedAt:stamp})})}
+async function saveFixed(v,old,scope,uid){
+ const assertCurrent=()=>{assertFixedWriteScope(scope,uid,mode,user?.uid);if(!demo)assertFixedWriteScope(scope,uid,mode,auth.currentUser?.uid)};
+ assertCurrent();
+ const id=old?.id||crypto.randomUUID();
+ if(demo){const list=scope==='personal'?personalFixed:sharedFixed;const next=list.filter(p=>p.id!==id).concat({...v,id});if(scope==='personal')personalFixed=next;else sharedFixed=next;return}
+ const ref=scope==='personal'?api.doc(db,'personalSettings',uid,'fixedCosts',id):api.doc(db,'fixedCosts',id);
+ await api.runTransaction(db,async tx=>{
+  assertCurrent();
+  const fresh=await tx.get(ref);
+  assertCurrent();
+  assertFixedWriteTarget(old,fresh.exists()?fresh.data():undefined);
+  const stamp=api.serverTimestamp();
+  tx.set(ref,{...v,createdBy:old?.createdBy||uid,createdAt:old?.createdAt||stamp,updatedBy:uid,updatedAt:stamp});
+ });
+}
 async function save(obj,old,learn){const id=old?.id||crypto.randomUUID(),scope=mode,uid=user.uid;if(scope==='visible')throw Error('閲覧専用です');if(demo){const next=rows.filter(r=>r.id!==id).concat({...obj,id}).sort((a,b)=>b.date.localeCompare(a.date));if(scope==='personal')personalRows=next;else sharedRows=next;selectData();return}const ref=api.doc(db,scope==='personal'?'personalTransactions':'transactions',id);await api.runTransaction(db,async tx=>{if(old){const fresh=await tx.get(ref);if(!fresh.exists()||!fresh.data().updatedAt?.isEqual(old.updatedAt))throw Error('他の端末で変更されました。明細を開き直してください。')}const stamp=api.serverTimestamp();tx.set(ref,{...obj,createdBy:old?.createdBy||uid,createdAt:old?.createdAt||stamp,updatedBy:uid,updatedAt:stamp});if(learn&&scope==='shared'){const key=normalize(obj.store);const data=new TextEncoder().encode(key);const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('');tx.set(api.doc(db,'merchantRules',hash),{key,category:learn})}})}
 nav.querySelectorAll('button').forEach(b=>b.onclick=()=>changeTab(b.dataset.tab));
 function stop(){layoutOwner=null;layout=normalizeLayout(null);layoutNotice='';draftBaseline=null;abortOcr();closeVisible();closePersonal();closeSharedYear();loadSharedYear=null;loadedSharedYear='';indexedRows=null;indexedCandidates=()=>[];clearTimeout(loadTimer);loadTimer=null;ready.clear();mode='shared';sharedFixed=[];personalFixed=[];fixedEdit=null;sharedRows=[];personalRows=[];visibleRows=[];sharedBudget={amount:0,housingSupport:0};personalBudget={amount:0,housingSupport:0};tab='home';edit=null;filter='';statusFilter='';search='';reviewFilter='';unsubs.forEach(fn=>fn());unsubs=[];rows=[];rules=[];sync=null;settings={amount:0,housingSupport:0};user=null;nav.hidden=true;$('#logout').hidden=true}
