@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc, serverTimestamp, deleteDoc, collection, query, where, getDocs, updateDoc, runTransaction, writeBatch } from 'firebase/firestore';
 import { singleParts, emptyParts } from '../public/core.mjs';
+import {recurringFixedStore} from '../public/recurring-fixed-store.mjs';
+import {getDocsFromServer} from 'firebase/firestore';
 import {convertMonthlyFixedCost,fixedCostConversionProject} from '../experiments/fixed-cost-conversion.mjs';
 import {previewFixedCostRestore} from '../experiments/fixed-cost-restore-preview.mjs';
 import {createLedgerBackup,parseLedgerBackup} from '../public/ledger-backup.mjs';
@@ -163,6 +165,38 @@ test('固定費の周期変更と復元では試験用コレクションに原�
   await assertFails(getDoc(doc(b,'personalSettings/a/annualFixedCosts/sample')));
   assert.deepEqual((await getDoc(monthly)).data(),replacement);
   assert.deepEqual((await getDoc(annual)).data(),converted);
+
+  await t.test('通常画面用の保存モジュールは両周期を確認し、周期変更・拒否・家計分離を原子的に扱う',async()=>{
+   const api={doc,collection,getDocsFromServer,runTransaction,serverTimestamp};
+   let current=true;
+   const shared=recurringFixedStore(api,a,{scope:'shared',uid:'a',isCurrent:()=>current});
+   const personal=recurringFixedStore(api,a,{scope:'personal',uid:'a',isCurrent:()=>current});
+   const id='screen-recurring',monthly={name:'架空年会費',amount:1000,day:31,category:'other',active:true};
+   const yearly={...monthly,amount:12000,cycle:'annual',paymentMonth:6};
+   await shared.save(id,monthly);
+   const old={...(await getDoc(doc(a,'fixedCosts',id))).data(),id};
+   await assert.rejects(shared.save(id,monthly),/同じID/);
+   await personal.save(id,yearly);
+   await shared.save(id,yearly,old);
+   assert.equal((await getDoc(doc(a,'fixedCosts',id))).exists(),false);
+   const annualRef=doc(a,'annualFixedCosts',id);
+   const saved={...(await getDoc(annualRef)).data(),id};
+   assert.equal(saved.paymentMonth,6);
+   // An outdated monthly form cannot recreate the old path.
+   await assert.rejects(shared.save(id,monthly,old),/同じID/);
+   const own=(await personal.load()).annual.find(x=>x.id===id);
+   assert.equal(own.amount,12000);
+   await assertFails(getDoc(doc(b,'personalSettings/a/annualFixedCosts',id)));
+   current=false;
+   await assert.rejects(shared.save('screen-cancelled',yearly),/家計が切り替わりました/);
+   current=true;
+   // A denied delete must also roll back the new monthly document.
+   await assertFails(shared.save(id,monthly,saved));
+   assert.equal((await getDoc(doc(a,'fixedCosts',id))).exists(),false);
+   assert.equal((await getDoc(annualRef)).data().amount,12000);
+   // Existing test rules permit annual creation only; update/delete are tested
+   // separately when the production-compatible rules candidate is integrated.
+  });
 
   const makeBackup=(scope,fixedCosts)=>({format:'futari-ledger-recurring-backup-v2',scope,fixedCosts});
   const confirm=backup=>previewFixedCostRestore(backup,{scope:backup.scope,monthly:[],annual:[]});

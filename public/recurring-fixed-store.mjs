@@ -1,0 +1,61 @@
+import {validateRecurringFixedCost} from './annual-fixed-costs.mjs';
+import {assertFixedWriteTarget} from './fixed-cost-save.mjs';
+
+const validId=id=>typeof id==='string'&&id.length>0&&!id.includes('/')&&id!=='.'&&id!=='..'&&!/^__.*__$/.test(id)&&new TextEncoder().encode(id).length<=1500;
+const cycleOf=plan=>plan?.cycle==='annual'?'annual':'monthly';
+const collectionName={monthly:'fixedCosts',annual:'annualFixedCosts'};
+const fields=['name','amount','day','category','active'];
+export function recurringFixedStore(api,db,{scope,uid,isCurrent}){
+ if(!['shared','personal'].includes(scope)||!validId(uid)||typeof isCurrent!=='function')throw Error('固定費の家計を確認してください。');
+ const check=()=>{if(!isCurrent())throw Error('家計が切り替わりました。開き直してください。')};
+ const parent=scope==='personal'?['personalSettings',uid]:[];
+ const path=(cycle,id)=>api.doc(db,...parent,collectionName[cycle],id);
+ const checked=(row,cycle)=>{
+  if(!row||!validId(row.id)||cycleOf(row)!==cycle||(cycle==='monthly'&&(Object.hasOwn(row,'cycle')||Object.hasOwn(row,'paymentMonth'))))throw Error('固定費の保存先・形式を確認してください。');
+  validateRecurringFixedCost(row);return row;
+ };
+ const same=()=>Error('同じIDの固定費が別の周期にもあります。開き直してください。');
+ async function load(){
+  check();
+  const [m,a]=await Promise.all(['monthly','annual'].map(c=>api.getDocsFromServer(api.collection(db,...parent,collectionName[c]))));
+  check();
+  if([m,a].some(s=>s.metadata.fromCache||s.metadata.hasPendingWrites))throw Error('固定費の同期が完了していません。');
+  const monthly=m.docs.map(d=>checked({...d.data(),id:d.id},'monthly'));
+  const annual=a.docs.map(d=>checked({...d.data(),id:d.id},'annual'));
+  const ids=new Set(monthly.map(x=>x.id));if(annual.some(x=>ids.has(x.id)))throw same();
+  return {monthly,annual};
+ }
+ async function save(id,value,old=null){
+  check();if(!validId(id)||old&&old.id!==id)throw Error('固定費のIDを確認してください。');
+  validateRecurringFixedCost(value);
+  const target=cycleOf(value),source=old?cycleOf(old):target;
+  if(old)checked(old,source);
+  const record=Object.fromEntries(fields.map(k=>[k,value[k]]));
+  if(target==='annual')Object.assign(record,{cycle:'annual',paymentMonth:value.paymentMonth});
+  return api.runTransaction(db,async tx=>{
+   check();
+   const refs={monthly:path('monthly',id),annual:path('annual',id)};
+   const [m,a]=await Promise.all([tx.get(refs.monthly),tx.get(refs.annual)]);
+   check();
+   const snapshots={monthly:m,annual:a};
+   const opposite=source==='monthly'?'annual':'monthly';
+   if(snapshots[opposite].exists())throw same();
+   const fresh=snapshots[source].exists()?snapshots[source].data():undefined;
+   assertFixedWriteTarget(old,fresh);
+   const stamp=api.serverTimestamp(),moving=source!==target;
+   tx.set(refs[target],{...record,createdBy:old&&!moving?fresh.createdBy:uid,createdAt:old&&!moving?fresh.createdAt:stamp,updatedBy:uid,updatedAt:stamp});
+   if(moving)tx.delete(refs[source]);
+  });
+ }
+ async function remove(old){
+  check();if(!old)throw Error('削除対象を確認してください。');
+  const source=cycleOf(old);checked(old,source);
+  return api.runTransaction(db,async tx=>{
+   check();const sourceRef=path(source,old.id),otherRef=path(source==='monthly'?'annual':'monthly',old.id);
+   const [fresh,other]=await Promise.all([tx.get(sourceRef),tx.get(otherRef)]);
+   check();if(other.exists())throw same();
+   assertFixedWriteTarget(old,fresh.exists()?fresh.data():undefined);tx.delete(sourceRef);
+  });
+ }
+ return {load,save,remove};
+}
