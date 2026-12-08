@@ -1,0 +1,55 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';
+import {doc,setDoc,getDoc,updateDoc,deleteDoc,serverTimestamp,writeBatch} from 'firebase/firestore';
+import {balanceExperimentProject,saveBalanceBaselineExperiment} from '../experiments/account-balance-baseline-transaction.mjs';
+
+test('基準残高と履歴の原子的保存・権限・競合（試験用Rulesのみ）',async t=>{
+ const original=await readFile('firestore.rules','utf8'),fragment=await readFile('experiments/account-balance-trial.rules','utf8'),marker='  match /{doc=**}';
+ assert.equal(original.split(marker).length,2);
+ const env=await initializeTestEnvironment({projectId:balanceExperimentProject,firestore:{rules:original.replace(marker,fragment+marker)}});
+ try{
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async ctx=>{
+   for(const [uid,enabled] of [['a',true],['b',true],['disabled',false]])await setDoc(doc(ctx.firestore(),'members',uid),{enabled});
+  });
+  const google={email_verified:true,firebase:{sign_in_provider:'google.com'}};
+  const member=uid=>env.authenticatedContext(uid,google).firestore(),a=member('a'),b=member('b');
+  const shared=db=>doc(db,'accountBalances/shared'),privateA=db=>doc(db,'personalSettings/a/accountBalances/current');
+  const history=(base,revision)=>doc(base,'history','r'+revision);
+  const init={expectedRevision:0,next:{date:'2026-12-01',balance:100000},observedToday:'2026-12-08',operation:'initialize'};
+  const reconcile={expectedRevision:1,next:{date:'2026-12-08',balance:120000},observedToday:'2026-12-08',operation:'reconcile'};
+  const save=(db,uid,scope,change)=>saveBalanceBaselineExperiment(db,uid,scope,change);
+  await t.test('初回登録と履歴を同時に作り、本人・共用を分離',async()=>{
+   await assertSucceeds(save(a,'a','personal',init));await assertSucceeds(save(a,'a','shared',init));
+   assert.equal((await getDoc(privateA(a))).data().balance,100000);
+   assert.equal((await getDoc(history(privateA(a),1))).data().previous,null);
+   await assertFails(getDoc(privateA(b)));await assertFails(getDoc(history(privateA(b),1)));
+   await assertFails(save(b,'a','personal',reconcile));
+   for(const db of [member('outside'),member('disabled'),env.unauthenticatedContext().firestore()])await assertFails(getDoc(shared(db)));
+   await assertSucceeds(getDoc(shared(b)));
+  });
+  await t.test('共用の別端末同時更新は一方だけ成功し履歴が一件に確定',async()=>{
+   const results=await Promise.allSettled([save(a,'a','shared',reconcile),save(b,'b','shared',{...reconcile,next:{...reconcile.next,balance:130000}})]);
+   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+   assert.equal(results.filter(x=>x.status==='rejected').length,1);
+   const state=(await getDoc(shared(a))).data(),event=(await getDoc(history(shared(a),2))).data();
+   assert.equal(state.revision,2);assert.equal(event.next.balance,state.balance);assert.equal(event.actorUid,state.updatedBy);
+   assert.deepEqual(event.previous,{date:'2026-12-01',balance:100000});
+  });
+  await t.test('履歴なし更新・履歴単独作成・履歴改変削除を拒否',async()=>{
+   const base=shared(a),old=(await getDoc(base)).data();
+   await assertFails(updateDoc(base,{revision:3,balance:1,historyId:'r3',updatedBy:'a',updatedAt:serverTimestamp()}));
+   await assertFails(setDoc(history(base,3),{scope:'shared',revision:3,operation:'correct',actorUid:'a',previous:{date:old.date,balance:old.balance},next:{date:old.date,balance:1},createdAt:serverTimestamp()}));
+   await assertFails(updateDoc(history(base,1),{actorUid:'b'}));await assertFails(deleteDoc(history(base,1)));await assertFails(deleteDoc(base));
+   assert.deepEqual((await getDoc(base)).data(),old);assert.equal((await getDoc(history(base,3))).exists(),false);
+  });
+  await t.test('履歴の内容が一致しないバッチは全体を拒否',async()=>{
+   const base=shared(a),old=(await getDoc(base)).data(),batch=writeBatch(a);
+   batch.set(base,{...old,revision:3,balance:1,historyId:'r3',updatedBy:'a',updatedAt:serverTimestamp()});
+   batch.set(history(base,3),{scope:'shared',revision:3,operation:'correct',actorUid:'a',previous:{date:old.date,balance:999},next:{date:old.date,balance:1},createdAt:serverTimestamp()});
+   await assertFails(batch.commit());assert.deepEqual((await getDoc(base)).data(),old);assert.equal((await getDoc(history(base,3))).exists(),false);
+  });
+ }finally{await env.cleanup()}
+});
