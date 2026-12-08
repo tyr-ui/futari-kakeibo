@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>固定費の復元試験</title>
+ <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+ <main>
+  <h1>固定費の復元試験</h1>
+  <p>架空のバックアップを共通家計の試験データに復元します。</p>
+  <section class="card" aria-labelledby="sourceTitle">
+   <h2 id="sourceTitle">復元元のバックアップ</h2>
+   <label for="backup">試験用バックアップ</label>
+   <select id="backup">
+    <option value="recurring">月払い・年払いを含む形式</option>
+    <option value="legacy">旧形式（月払いのみ）</option>
+   </select>
+   <button type="button" class="primary" id="previewButton">復元候補を確認</button>
+  </section>
+  <p id="status" role="status"></p>
+  <section class="card" id="preview" aria-labelledby="previewTitle" hidden>
+   <h2 id="previewTitle" tabindex="-1">復元プレビュー</h2>
+   <p id="previewSummary"></p>
+   <ul id="candidates" aria-label="追加候補と競合" hidden></ul>
+   <button type="button" class="primary" id="apply" disabled>表示した固定費を追加する</button>
+  </section>
+  <section class="card" aria-labelledby="destinationTitle">
+   <h2 id="destinationTitle">試験用の共通家計にある固定費</h2>
+   <ul id="destination" aria-labelledby="destinationTitle"></ul>
+  </section>
+  <details class="card">
+   <summary>別端末からの変更を再現</summary>
+   <label for="change">再現する変更</label>
+   <select id="change">
+    <option value="same">同じ内容の年払いを追加</option>
+    <option value="different">金額の異なる年払いを追加</option>
+   </select>
+   <button type="button" id="simulate">別端末の変更を反映</button>
+  </details>
+ </main>
+ <script type="module" src="./fixed-cost-restore-demo.mjs"></script>
+</body>
+</html>
