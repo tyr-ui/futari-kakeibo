@@ -288,6 +288,54 @@ test('家計別JSONは除外明細、返金、固定費、予算と本人の共�
  assert.throws(()=>parseLedgerBackup(JSON.stringify({...shared,transactions:[{...shared.transactions[0],parts:singleParts('food',1)}]})));
 });
 
+import {previewFixedCostRestore} from '../experiments/fixed-cost-restore-preview.mjs';
+const restoreFields={name:'架空の固定費',amount:900,day:31,category:'other',active:true};
+const restoreMonthly={...restoreFields,id:'monthly'};
+const restoreAnnual={...restoreFields,id:'annual',amount:10800,active:false,cycle:'annual',paymentMonth:2};
+
+test('固定費復元の試案では旧形式を月払いに限定し、復元先が未取得なら止める',()=>{
+ const legacy=parseLedgerBackup(createLedgerBackup('shared',[],[restoreMonthly],{amount:0,housingSupport:0},'a'));
+ const destination={scope:'shared',monthly:[],annual:[restoreAnnual]};
+ const before=structuredClone(destination);
+ const preview=previewFixedCostRestore(legacy,destination);
+ assert.equal(preview.annualCoverage,'unknown');
+ assert.deepEqual(preview.additions,[{target:'monthly',id:restoreMonthly.id,record:restoreFields}]);
+ assert.deepEqual(preview.conflicts,[]);
+ assert.deepEqual(destination,before);
+ assert.throws(()=>previewFixedCostRestore(legacy,{...destination,annual:undefined}),/取得が完了/);
+ assert.throws(()=>previewFixedCostRestore(legacy,{...destination,scope:'personal'}),/家計が一致/);
+});
+
+test('固定費復元の試案は両周期を保持し、再試行で追加候補が重複しない',()=>{
+ const backup={format:'futari-ledger-recurring-backup-v2',scope:'personal',fixedCosts:[{...restoreMonthly,cycle:'monthly'},restoreAnnual]};
+ const destination={scope:'personal',monthly:[],annual:[]};
+ assert.deepEqual(previewFixedCostRestore(backup,destination),{
+  scope:'personal',annualCoverage:'included',conflicts:[],
+  additions:[
+   {target:'monthly',id:restoreMonthly.id,record:restoreFields},
+   {target:'annual',id:restoreAnnual.id,record:{...restoreFields,amount:10800,active:false,cycle:'annual',paymentMonth:2}}
+  ]
+ });
+ assert.deepEqual(previewFixedCostRestore(backup,{
+  ...destination,monthly:[restoreMonthly],annual:[restoreAnnual]
+ }).additions,[]);
+});
+
+test('固定費復元の試案は内容・周期の競合があれば追加候補を確定しない',()=>{
+ const backup={format:'futari-ledger-recurring-backup-v2',scope:'shared',fixedCosts:[restoreMonthly,restoreAnnual,{...restoreMonthly,id:'new'}]};
+ const result=previewFixedCostRestore(backup,{
+  scope:'shared',monthly:[{...restoreMonthly,amount:901},{...restoreMonthly,id:restoreAnnual.id}],annual:[]
+ });
+ assert.deepEqual(result.conflicts,[
+  {id:restoreMonthly.id,reason:'different-details'},
+  {id:restoreAnnual.id,reason:'different-cycle'}
+ ]);
+ assert.deepEqual(result.additions,[]);
+ assert.throws(()=>previewFixedCostRestore({...backup,fixedCosts:[restoreMonthly,restoreMonthly]},{
+  scope:'shared',monthly:[],annual:[]
+ }),/同じID/);
+});
+
 import {transferValuesMatch} from '../public/core.mjs';
 test('連携内容の一致は日付・店舗・総額・費目の一致だけを示す',()=>{
  const receipt={date:'2026-12-02',store:'架空店',receiptTotal:36000,category:'furniture'};
