@@ -30,6 +30,25 @@
    <h2 id="destinationTitle">試験用の共通家計にある固定費</h2>
    <ul id="destination" aria-labelledby="destinationTitle"></ul>
   </section>
+  <section class="card" aria-labelledby="totalsTitle">
+   <h2 id="totalsTitle">固定費の予定額</h2>
+   <label for="totalMonth">表示月</label>
+   <input id="totalMonth" type="month" value="2026-05" required>
+   <label for="annualRead">年払いの取得状況を再現</label>
+   <select id="annualRead">
+    <option value="ready">取得済み</option>
+    <option value="loading">取得中</option>
+    <option value="failed">取得に失敗</option>
+   </select>
+   <p id="totalsNotice" aria-live="polite"></p>
+   <dl id="totals" hidden>
+    <div class="row"><dt>月払いの合計（月額）</dt><dd class="num" id="monthlyTotal"></dd></div>
+    <div class="row"><dt>年払いの合計（年額）</dt><dd class="num" id="annualFees"></dd></div>
+    <div class="row"><dt>年間合計</dt><dd class="num" id="annualTotal"></dd></div>
+    <div class="row"><dt>月平均</dt><dd class="num" id="monthlyAverage"></dd></div>
+    <div class="row"><dt>表示月の支払予定</dt><dd class="num" id="dueTotal"></dd></div>
+   </dl>
+  </section>
   <details class="card">
    <summary>別端末からの変更を再現</summary>
    <label for="change">再現する変更</label>

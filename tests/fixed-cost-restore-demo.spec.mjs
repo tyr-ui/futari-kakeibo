@@ -68,3 +68,34 @@ test('年払い対応形式を確認して月払いと停止中の年払いを�
  await expect(page.getByText('追加候補 0 件',{exact:true})).toBeVisible();
  await expect(apply(page)).toBeDisabled();
 });
+
+test('月払い・年払い・年額・月平均・表示月の予定額を分け、停止中を集計から外す',async({page})=>{
+ await preview(page).click();
+ await apply(page).click();
+ const amounts=page.getByRole('region',{name:'固定費の予定額'});
+ for(const [id,value] of [['monthlyTotal','900円'],['annualFees','12,000円'],['annualTotal','22,800円'],['monthlyAverage','1,900円'],['dueTotal','12,900円']]){
+  await expect(amounts.locator('#'+id)).toHaveText(value);
+ }
+ await amounts.getByLabel('表示月').fill('2026-02');
+ await expect(amounts.locator('#dueTotal')).toHaveText('900円');
+ await expect(amounts.locator('#annualTotal')).toHaveText('22,800円');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('年払いの取得中と取得失敗時は古い合計を消し、取得後に再表示する',async({page})=>{
+ const amounts=page.getByRole('region',{name:'固定費の予定額'});
+ const state=amounts.getByLabel('年払いの取得状況を再現');
+ const total=amounts.locator('#annualTotal');
+ await expect(total).toBeVisible();
+ await state.selectOption('loading');
+ await expect(amounts.getByText('年払いを取得中です。',{exact:false})).toBeVisible();
+ await expect(total).toBeHidden();
+ await expect(total).toHaveText('');
+ await state.selectOption('failed');
+ await expect(amounts.getByText('年払いを取得できませんでした。',{exact:false})).toBeVisible();
+ await expect(total).toBeHidden();
+ await expect(amounts.locator('#dueTotal')).toHaveText('');
+ await state.selectOption('ready');
+ await expect(total).toBeVisible();
+ await expect(total).toHaveText('12,000円');
+});
