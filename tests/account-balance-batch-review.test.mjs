@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {balanceReviewGroups,previewBalanceBatch,confirmBalanceBatch} from '../experiments/account-balance-batch-review.mjs';
+import {estimateFromLedgerSnapshot,balanceReviewFingerprint} from '../experiments/account-balance-ledger-adapter.mjs';
+const uid='a',row=(id,kind,amount,extra={})=>({id,kind,amount,date:'2027-01-02',store:id,source:'manual',status:'confirmed',paymentMethod:'bank',ownerUid:uid,...extra});
+const a=row('salary','income',50000),b=row('refund','refund',-1000),c=row('bill','expense',3000),d=row('card-settlement','settlement',8000);
+const rows=[a,b,c,d,row('card','expense',8000,{paymentMethod:'card'}),row('transfer','transfer',5000),row('unknown','expense',3000,{paymentMethod:'unknown'}),row('pending','expense',2000,{status:'pending'})];
+const ctx=(r=rows,extra={})=>({scope:'personal',ownerUid:uid,baseline:{date:'2026-12-31',balance:100000},asOf:'2027-01-03',snapshot:{scope:'personal',viewerUid:uid,ownerUid:uid,allOwnerTransactions:true,complete:true,fromCache:false,hasPendingWrites:false,rows:r},...extra});
+const preview=(context=ctx(),choice='apply')=>previewBalanceBatch(context,{groupKey:'bank:in',selectedIds:['salary','refund'],choice});
+test('口座未確認の銀行入出金を方向別に並べ、カード利用と振替などを一括候補に混ぜない',()=>{
+ const r=balanceReviewGroups(ctx());
+ assert.equal(r.status,'ready');assert.deepEqual(r.groups.map(g=>[g.key,g.items.map(x=>x.id)]),[['bank:in',['salary','refund']],['bank:out',['bill','card-settlement']]]);
+ assert.equal(r.manualCount,2);assert.equal(estimateFromLedgerSnapshot(ctx()).estimatedBalance,100000);
+});
+test('選択した表示明細だけ明示確認し、個別確認済み明細を自動変更しない',()=>{
+ const context=ctx(),p=preview(context);
+ assert.equal(p.total,51000);
+ assert.throws(()=>confirmBalanceBatch(context,p));
+ const changes=confirmBalanceBatch(context,p,{confirmed:true});
+ assert.equal(changes.length,2);assert.equal(estimateFromLedgerSnapshot({...context,reviews:changes}).estimatedBalance,151000);
+ assert.equal(balanceReviewGroups({...context,reviews:changes}).groups.some(g=>g.key==='bank:in'),false);
+ const excluded=confirmBalanceBatch(context,preview(context,'none'),{confirmed:true});
+ assert.equal(estimateFromLedgerSnapshot({...context,reviews:excluded}).estimatedBalance,100000);
+});
+test('確認画面を開いた後の変更や重複候補追加、他の担当者による確認を拒否',()=>{
+ const p=preview();
+ for(const context of [ctx([{...a,amount:60000},...rows.slice(1)]),ctx([...rows,row('same','income',50000,{store:'salary',source:'mail'})]),ctx(rows,{reviews:[{scope:'personal',viewerUid:uid,id:a.id,fingerprint:balanceReviewFingerprint(a),impact:'in'}]})]){
+  assert.throws(()=>confirmBalanceBatch(context,p,{confirmed:true}));
+ }
+});
+test('取得失敗・対象家計・基準日変更・空選択・対象外IDを拒否',()=>{
+ const context=ctx(),p=preview();
+ assert.throws(()=>confirmBalanceBatch({...context,baseline:{...context.baseline,balance:1}},p,{confirmed:true}),/context-changed/);
+ assert.throws(()=>confirmBalanceBatch({...context,ownerUid:'b'},p,{confirmed:true}),/context-changed/);
+ assert.throws(()=>confirmBalanceBatch({...context,snapshot:{...context.snapshot,fromCache:true}},p,{confirmed:true}),/history-unavailable/);
+ for(const selectedIds of [[],['salary','salary'],['salary','transfer'],['card']])assert.throws(()=>previewBalanceBatch(context,{groupKey:'bank:in',selectedIds,choice:'apply'}));
+});
