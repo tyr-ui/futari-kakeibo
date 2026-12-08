@@ -6,6 +6,7 @@ import { doc, setDoc, getDoc, serverTimestamp, deleteDoc, collection, query, whe
 import { singleParts, emptyParts } from '../public/core.mjs';
 import {convertMonthlyFixedCost,fixedCostConversionProject} from '../experiments/fixed-cost-conversion.mjs';
 import {previewFixedCostRestore} from '../experiments/fixed-cost-restore-preview.mjs';
+import {createLedgerBackup,parseLedgerBackup} from '../public/ledger-backup.mjs';
 import {restoreFixedCostsExperiment} from '../experiments/fixed-cost-restore-transaction.mjs';
 let env;
 const google = { email_verified: true, firebase: { sign_in_provider: 'google.com' } };
@@ -224,6 +225,39 @@ test('固定費の周期変更と復元では試験用コレクションに原�
    assert.equal(await restore(a,'a',backup,current),0);
    assert.equal((await getDoc(doc(a,'fixedCosts',m))).exists(),false);
    await assertFails(getDoc(doc(b,'personalSettings/a/annualFixedCosts',an)));
+  });
+
+  await t.test('旧クライアントの読取・編集と旧バックアップは移動済みの年払いを月払いに戻さない',async()=>{
+   const id='legacy-cycle-moved';
+   const oldRef=doc(b,'fixedCosts',id),annualRef=doc(a,'annualFixedCosts',id);
+   await setDoc(doc(a,'fixedCosts',id),plan);
+   const stale=await getDoc(oldRef);
+   const exportLegacy=async()=>{
+    const snapshot=await getDocs(collection(b,'fixedCosts'));
+    const monthly=snapshot.docs.map(d=>({...d.data(),id:d.id}));
+    return parseLedgerBackup(createLedgerBackup('shared',[],monthly,{amount:0,housingSupport:0},'b'));
+   };
+   const archive=await exportLegacy();
+   assert.ok(archive.fixedCosts.some(item=>item.id===id));
+   await convertMonthlyFixedCost(a,'a','shared',{id,expectedUpdatedAt:stale.data().updatedAt,annualAmount:10800,paymentMonth:2});
+   const current=await exportLegacy();
+   assert.equal(current.format,'futari-ledger-backup-v1');
+   assert.ok(current.fixedCosts.length>0);
+   assert.equal(current.fixedCosts.some(item=>item.id===id),false);
+
+   // Match the existing editor's stale snapshot check before writing.
+   await assert.rejects(runTransaction(b,async tx=>{
+    const fresh=await tx.get(oldRef);
+    if(!fresh.exists()||!fresh.data().updatedAt.isEqual(stale.data().updatedAt))throw Error('開き直してください');
+    tx.update(oldRef,{amount:950,updatedAt:serverTimestamp(),updatedBy:'b'});
+   }),/開き直してください/);
+   const stored=(await getDoc(annualRef)).data();
+   const destination={scope:'shared',monthly:current.fixedCosts,annual:[{id,...stored}]};
+   const preview=previewFixedCostRestore(archive,destination);
+   assert.deepEqual(preview.conflicts,[{id,reason:'different-cycle'}]);
+   assert.deepEqual(preview.additions,[]);
+   assert.equal((await getDoc(oldRef)).exists(),false);
+   assert.equal((await getDoc(annualRef)).data().amount,10800);
   });
 
  }finally{

@@ -679,18 +679,35 @@ test('既存明細の金額修正で重複候補が生じた場合は確認し�
  await expect(page.locator('#results')).toContainText('4,280円');
 });
 
-test('家計のJSONを保存し、別内容のファイルを確認しても明細は変更されない',async({page})=>{
+test('家計のJSONの対象を明示し、形式確認で明細や固定費を変更しない',async({page})=>{
  await tab(page,'review').click();
- page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'固定費を管理'}).click();
+ await page.locator('#fixedNew').click();
+ const form=page.locator('#fixedForm');
+ await form.locator('[name=name]').fill('架空の月払い');
+ await form.locator('[name=amount]').fill('900');
+ await form.locator('#fixedSave').click();
+ await expect(form).toHaveCount(0);
+ await tab(page,'review').click();
+ await expect(page.locator('#ledgerBackupPanel')).toContainText('年払いの固定費は対象外です。');
+ let message='';
+ page.once('dialog',d=>{message=d.message();return d.accept()});
  const download=page.waitForEvent('download');
  await page.getByRole('button',{name:'この家計のJSONを保存'}).click();
  const saved=JSON.parse(await (await import('node:fs/promises')).readFile(await (await download).path(),'utf8'));
+ expect(message).toContain('月払いの固定費');
+ expect(message).toContain('年払いの固定費は対象外です。');
  expect(saved.scope).toBe('shared');expect(saved.transactions.length).toBe(6);
+ expect(saved.format).toBe('futari-ledger-backup-v1');
+ expect(saved.fixedCosts).toHaveLength(1);
+ expect(saved.fixedCosts[0]).toMatchObject({name:'架空の月払い',amount:900});
+ expect(saved.fixedCosts[0]).not.toHaveProperty('cycle');
  const file=page.getByLabel('保存したJSONの形式を確認');
  await file.setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('broken')});
  await expect(page.locator('#backupLedgerStatus')).toContainText('JSONの書式');
  await file.setInputFiles({name:'check.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...saved,transactions:[]}))});
- await expect(page.locator('#backupLedgerStatus')).toContainText('明細 0件');
+ await expect(page.locator('#backupLedgerStatus')).toContainText('明細 0件・月払いの固定費 1件');
+ await expect(page.locator('#backupLedgerStatus')).toContainText('この形式の対象は月払いです。');
  page.once('dialog',d=>d.accept());const again=page.waitForEvent('download');await page.getByRole('button',{name:'この家計のJSONを保存'}).click();
  expect(JSON.parse(await (await import('node:fs/promises')).readFile(await (await again).path(),'utf8'))).toEqual(saved);
 });
