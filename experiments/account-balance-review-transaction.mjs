@@ -1,15 +1,12 @@
 // Emulator-only persistence for explicitly confirmed reviews, not production UI.
 import {doc,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {transactionType} from '../public/core.mjs';
-import {balanceReviewFingerprint} from './account-balance-ledger-adapter.mjs';
+import {balanceReviewFingerprint,readBalanceReview} from './account-balance-ledger-adapter.mjs';
 import {confirmBalanceBatch,confirmIndividualBalanceReview,balanceBatchLimit} from './account-balance-batch-review.mjs';
 import {balanceExperimentProject} from './account-balance-baseline-transaction.mjs';
 const reviewedSnapshot=r=>({date:r.date,amount:r.amount,status:r.status,kind:transactionType(r),paymentMethod:r.paymentMethod??'unknown',store:r.store,source:r.source});
 // Both shared members read the same persisted attribution; personal paths remain private.
-export function readBalanceReview(record,id,scope,viewerUid,baselineRevision){
- if(!record||record.scope!==scope||record.baselineRevision!==baselineRevision||(scope==='personal'?record.ownerUid!==viewerUid:Object.hasOwn(record,'ownerUid')))return null;
- return {scope,viewerUid,id,fingerprint:balanceReviewFingerprint(record.snapshot),impact:record.impact};
-}
+export {readBalanceReview};
 export async function saveBalanceReviewsExperiment(db,context,preview,{confirmed,expectedRevision}={}){
  if(db?.app?.options?.projectId!==balanceExperimentProject)throw Error('experiment-project-only');
  const {scope,ownerUid:uid}=context;

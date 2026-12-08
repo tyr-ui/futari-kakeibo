@@ -15,6 +15,10 @@ const fixtures=new Map([
   ['/__fixture/fixed-cost-restore-demo.mjs',resolve('experiments/fixed-cost-restore-demo.mjs')],
   ['/__fixture/fixed-cost-restore-preview.mjs',resolve('experiments/fixed-cost-restore-preview.mjs')],
   ['/__fixture/experiments/annual-fixed-costs.mjs',resolve('experiments/annual-fixed-costs.mjs')],
+  ['/public/account-balance-estimate.mjs',resolve('public/account-balance-estimate.mjs')],
+  ['/public/account-balance-ledger-adapter.mjs',resolve('public/account-balance-ledger-adapter.mjs')],
+  ['/__fixture/public/account-balance-estimate.mjs',resolve('public/account-balance-estimate.mjs')],
+  ['/__fixture/public/account-balance-ledger-adapter.mjs',resolve('public/account-balance-ledger-adapter.mjs')],
   ['/__fixture/public/core.mjs',resolve('public/core.mjs')]
 ]);
 const types={'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json'};
