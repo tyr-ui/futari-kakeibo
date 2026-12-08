@@ -65,7 +65,7 @@
    let d = request.resource.data;
    let t = get(transactionPath).data;
    let b = get(basePath).data;
-   let fields = ['scope','baselineRevision','snapshot','impact','reviewedBy','reviewedAt'];
+   let fields = ['scope','baselineRevision','reviewRevision','snapshot','impact','reviewedBy','reviewedAt'];
    return d.keys().hasAll(fields) && d.keys().hasOnly(personal ? fields.concat(['ownerUid']) : fields)
     && balanceIdentity(d,personal) && (!personal || t.ownerUid == request.auth.uid)
     && d.baselineRevision == b.revision && t.date > b.date && t.status == 'confirmed'
@@ -74,7 +74,9 @@
     && (d.impact == 'none' || (!(kind(t) in ['expense','refund'] && t.get('paymentMethod','unknown') == 'card')
       && (kind(t) in ['transfer','contribution'] || (kind(t) in ['income','refund'] ? d.impact == 'in' : d.impact == 'out'))))
     && d.reviewedBy == request.auth.uid && d.reviewedAt == request.time
-    && (resource == null || resource.data.snapshot != d.snapshot || resource.data.baselineRevision != d.baselineRevision);
+    && d.reviewRevision is int && d.reviewRevision > 0 && d.reviewRevision <= 9007199254740991
+    && (resource == null ? d.reviewRevision == 1 : d.reviewRevision == resource.data.reviewRevision + 1
+      && (resource.data.snapshot != d.snapshot || resource.data.baselineRevision != d.baselineRevision || resource.data.impact != d.impact));
   }
   match /accountBalances/shared/reviews/{id} {
    allow read: if member();
