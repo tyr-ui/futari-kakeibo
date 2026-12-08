@@ -6,6 +6,7 @@ import {doc,setDoc,getDoc,updateDoc,deleteDoc,serverTimestamp,writeBatch} from '
 import {emptyParts} from '../public/core.mjs';
 import {previewBalanceBatch} from '../experiments/account-balance-batch-review.mjs';
 import {estimateFromLedgerSnapshot} from '../experiments/account-balance-ledger-adapter.mjs';
+import {loadBalanceEstimateExperiment} from '../experiments/account-balance-read.mjs';
 import {readBalanceReview,saveBalanceReviewsExperiment} from '../experiments/account-balance-review-transaction.mjs';
 import {balanceExperimentProject,saveBalanceBaselineExperiment} from '../experiments/account-balance-baseline-transaction.mjs';
 
@@ -80,6 +81,18 @@ test('基準残高と履歴の原子的保存・権限・競合（試験用Rules
    const updated=ctx('shared',changed,bstate);
    await saveBalanceReviewsExperiment(a,updated,make(updated),{confirmed:true,expectedRevision:2});
    assert.equal((await getDoc(doc(base,'reviews',s.id))).data().snapshot.amount,1500);
+   // Read the actual stored documents and calculate without injected fixture snapshots.
+   const sharedA=await loadBalanceEstimateExperiment(a,{scope:'shared',uid:'a',asOf:'2026-12-10'});
+   const sharedB=await loadBalanceEstimateExperiment(b,{scope:'shared',uid:'b',asOf:'2026-12-10'});
+   assert.equal(sharedA.result.estimatedBalance,bstate.balance+1500);
+   assert.equal(sharedB.result.estimatedBalance,sharedA.result.estimatedBalance);
+   const personalA=await loadBalanceEstimateExperiment(a,{scope:'personal',uid:'a',asOf:'2026-12-10'});
+   assert.equal(personalA.result.estimatedBalance,102000);
+   assert.equal((await loadBalanceEstimateExperiment(b,{scope:'personal',uid:'b',asOf:'2026-12-10'})).result.reason,'baseline-unset');
+   assert.equal((await loadBalanceEstimateExperiment(b,{scope:'personal',uid:'a',asOf:'2026-12-10'})).result.estimatedBalance,null);
+   assert.equal((await loadBalanceEstimateExperiment(a,{scope:'shared',uid:'a',asOf:'2028-01-01'})).result.reason,'incomplete-history');
+   assert.equal((await loadBalanceEstimateExperiment(member('disabled'),{scope:'shared',uid:'disabled',asOf:'2026-12-10'})).result.estimatedBalance,null);
+
   });
  }finally{await env.cleanup()}
 });
