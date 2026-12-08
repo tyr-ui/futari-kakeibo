@@ -51,3 +51,26 @@ test('取得失敗・未取得・取得期間不足では古い計算額を消�
  await expect(page.getByRole('status')).toContainText('取得期間が不足');
  await expect(balance(page)).toHaveText('');
 });
+
+test('基準日・集計日・取得状態を金額と一緒に家計別で保持する',async({page})=>{
+ const date=page.getByLabel('基準日（終了時点）'),asOf=page.getByLabel('集計日'),scope=page.getByLabel('対象家計'),state=page.getByLabel('明細の取得状況（試験）');
+ await amount(page).fill('100000');await date.fill('2027-01-02');await asOf.fill('2027-01-02');await calc(page).click();
+ await expect(balance(page)).toHaveText('100,000円');
+ await state.selectOption('failed');
+ await scope.selectOption('shared');
+ await expect(amount(page)).toHaveValue('');await expect(date).toHaveValue('2026-12-31');await expect(asOf).toHaveValue('2027-01-03');await expect(state).toHaveValue('ready');
+ await amount(page).fill('20000');await calc(page).click();await expect(balance(page)).toHaveText('50,000円');
+ await scope.selectOption('personal');
+ await expect(amount(page)).toHaveValue('100000');await expect(date).toHaveValue('2027-01-02');await expect(asOf).toHaveValue('2027-01-02');await expect(state).toHaveValue('failed');await expect(balance(page)).toHaveText('');
+ await state.selectOption('ready');await calc(page).click();await expect(balance(page)).toHaveText('100,000円');
+});
+test('一部未反映の取引があるときは金額を完全な推定値と表示しない',async({page})=>{
+ await amount(page).fill('100000');
+ await page.getByLabel('明細の取得状況（試験）').selectOption('someUnresolved');await calc(page).click();
+ await expect(page.locator('#balanceLabel')).toHaveText('一部反映した推定残高');
+ await expect(balance(page)).toHaveText('310,000円');
+ await expect(page.locator('#pending')).toHaveText('1件');await expect(page.locator('#unresolved')).toHaveText('2件');
+ await expect(page.getByRole('status')).toHaveText('未反映の取引があります。');
+ await page.getByLabel('対象家計').selectOption('shared');
+ await expect(balance(page)).toHaveText('');
+});
