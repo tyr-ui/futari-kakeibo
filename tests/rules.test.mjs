@@ -5,6 +5,8 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { doc, setDoc, getDoc, serverTimestamp, deleteDoc, collection, query, where, getDocs, updateDoc, runTransaction, writeBatch } from 'firebase/firestore';
 import { singleParts, emptyParts } from '../public/core.mjs';
 import {convertMonthlyFixedCost,fixedCostConversionProject} from '../experiments/fixed-cost-conversion.mjs';
+import {previewFixedCostRestore} from '../experiments/fixed-cost-restore-preview.mjs';
+import {restoreFixedCostsExperiment} from '../experiments/fixed-cost-restore-transaction.mjs';
 let env;
 const google = { email_verified: true, firebase: { sign_in_provider: 'google.com' } };
 const member = uid => env.authenticatedContext(uid, google).firestore();
@@ -72,7 +74,7 @@ test('取引区分と支払い方法の検証、旧形式の消失防止',async(
 test('固定費予定の共有・個人の権限分離と値検証',async()=>{const a=member('a'),b=member('b'),out=member('outside');const p={name:'架空家賃',amount:100,day:31,category:'housing',active:true,createdBy:'a',createdAt:serverTimestamp(),updatedBy:'a',updatedAt:serverTimestamp()};await assertSucceeds(setDoc(doc(a,'fixedCosts/shared'),p));await assertSucceeds(getDoc(doc(b,'fixedCosts/shared')));await assertFails(getDoc(doc(out,'fixedCosts/shared')));await assertFails(setDoc(doc(a,'fixedCosts/bad'),{...p,day:32}));await assertFails(setDoc(doc(a,'fixedCosts/badamount'),{...p,amount:-1}));const path='personalSettings/a/fixedCosts/private';await assertSucceeds(setDoc(doc(a,path),p));await assertSucceeds(getDocs(collection(a,'personalSettings/a/fixedCosts')));await assertFails(getDocs(collection(b,'personalSettings/a/fixedCosts')));await assertFails(getDoc(doc(b,path)));await assertFails(setDoc(doc(b,path),{...p,updatedBy:'b'}));await assertSucceeds(updateDoc(doc(a,path),{active:false,updatedAt:serverTimestamp()}));await assertFails(deleteDoc(doc(b,path)));await assertFails(deleteDoc(doc(out,path)));await assertSucceeds(deleteDoc(doc(a,path)));await assertSucceeds(updateDoc(doc(b,'fixedCosts/shared'),{active:false,updatedBy:'b',updatedAt:serverTimestamp()}));await assertFails(deleteDoc(doc(out,'fixedCosts/shared')));await assertSucceeds(deleteDoc(doc(b,'fixedCosts/shared')));});
 
 
-test('固定費の周期変更は年払いの保存と月払いの削除が同時に成立する',async()=>{
+test('固定費の周期変更と復元では試験用コレクションに原子的に保存する',async t=>{
  const marker='  match /{doc=**}';
  const rules=await readFile('firestore.rules','utf8');
  assert.equal(rules.split(marker).length,2);
@@ -92,7 +94,7 @@ test('固定費の周期変更は年払いの保存と月払いの削除が同�
   }
   match /annualFixedCosts/{id} {
    allow read: if member();
-   allow create: if member() && annualConversionCreate();
+   allow create: if member() && id != 'restore-denied' && annualConversionCreate();
   }
   match /personalSettings/{uid}/annualFixedCosts/{id} {
    allow read: if member() && request.auth.uid == uid;
@@ -160,6 +162,70 @@ test('固定費の周期変更は年払いの保存と月払いの削除が同�
   await assertFails(getDoc(doc(b,'personalSettings/a/annualFixedCosts/sample')));
   assert.deepEqual((await getDoc(monthly)).data(),replacement);
   assert.deepEqual((await getDoc(annual)).data(),converted);
+
+  const makeBackup=(scope,fixedCosts)=>({format:'futari-ledger-recurring-backup-v2',scope,fixedCosts});
+  const confirm=backup=>previewFixedCostRestore(backup,{scope:backup.scope,monthly:[],annual:[]});
+  const monthlyPlan=id=>({id,name:'架空の定期費',amount:900,day:31,category:'other',active:true});
+  const annualPlan=id=>({...monthlyPlan(id),cycle:'annual',paymentMonth:2,amount:10800,active:false});
+  const restore=(db,uid,backup,preview=confirm(backup))=>
+   restoreFixedCostsExperiment(db,uid,backup.scope,backup,preview,()=>true);
+
+  await t.test('年払いの作成が拒否されると同じ復元の月払いも保存されない',async()=>{
+   const m=doc(a,'fixedCosts','restore-uncommitted'),an=doc(a,'annualFixedCosts','restore-denied');
+   const backup=makeBackup('shared',[monthlyPlan(m.id),annualPlan(an.id)]);
+   await assertFails(restore(a,'a',backup));
+   assert.equal((await getDoc(m)).exists(),false);
+   assert.equal((await getDoc(an)).exists(),false);
+  });
+
+  await t.test('プレビュー後に別端末が同じIDを登録すると既存予定と追加候補を変更しない',async()=>{
+   const conflict=doc(b,'fixedCosts','restore-concurrent'),fresh=doc(a,'fixedCosts','restore-other');
+   const backup=makeBackup('shared',[annualPlan(conflict.id),monthlyPlan(fresh.id)]);
+   const preview=confirm(backup);
+   await setDoc(conflict,{...plan,createdBy:'b',updatedBy:'b'});
+   const original=(await getDoc(conflict)).data();
+   await assert.rejects(restore(a,'a',backup,preview),/復元候補が変わりました/);
+   assert.deepEqual((await getDoc(conflict)).data(),original);
+   assert.equal((await getDoc(doc(a,'annualFixedCosts',conflict.id))).exists(),false);
+   assert.equal((await getDoc(fresh)).exists(),false);
+  });
+
+  await t.test('2端末が同じIDを別周期で復元しても片方の復元だけが完了する',async()=>{
+   const bothId='restore-race',leftId='restore-left',rightId='restore-right';
+   const requests=[
+    [a,'a',makeBackup('shared',[monthlyPlan(bothId),annualPlan(leftId)])],
+    [b,'b',makeBackup('shared',[annualPlan(bothId),monthlyPlan(rightId)])]
+   ];
+   const outcomes=await Promise.allSettled(requests.map(([db,uid,backup])=>restore(db,uid,backup)));
+   assert.equal(outcomes.filter(result=>result.status==='fulfilled').length,1);
+   const monthlyWon=outcomes[0].status==='fulfilled';
+   assert.equal(outcomes[monthlyWon?0:1].value,2);
+   assert.equal((await getDoc(doc(a,'fixedCosts',bothId))).exists(),monthlyWon);
+   assert.equal((await getDoc(doc(a,'annualFixedCosts',bothId))).exists(),!monthlyWon);
+   assert.equal((await getDoc(doc(a,'annualFixedCosts',leftId))).exists(),monthlyWon);
+   assert.equal((await getDoc(doc(a,'fixedCosts',rightId))).exists(),!monthlyWon);
+  });
+
+  await t.test('個人家計の復元で停止中の年払いを保持し、再試行で重複しない',async()=>{
+   const m='restore-personal-monthly',an='restore-personal-annual';
+   const backup=makeBackup('personal',[monthlyPlan(m),annualPlan(an)]);
+   const monthlyRef=doc(a,'personalSettings/a/fixedCosts',m);
+   const annualRef=doc(a,'personalSettings/a/annualFixedCosts',an);
+   await assertFails(restore(b,'a',backup));
+   const confirmed=confirm(backup);
+   assert.equal(await restore(a,'a',backup,confirmed),2);
+   await assert.rejects(restore(a,'a',backup,confirmed),/復元候補が変わりました/);
+   const monthly=(await getDoc(monthlyRef)).data(),annual=(await getDoc(annualRef)).data();
+   assert.equal(Object.hasOwn(monthly,'cycle'),false);
+   assert.deepEqual([annual.cycle,annual.amount,annual.paymentMonth,annual.active],['annual',10800,2,false]);
+   const current=previewFixedCostRestore(backup,{
+    scope:'personal',monthly:[{...monthly,id:m}],annual:[{...annual,id:an}]
+   });
+   assert.equal(await restore(a,'a',backup,current),0);
+   assert.equal((await getDoc(doc(a,'fixedCosts',m))).exists(),false);
+   await assertFails(getDoc(doc(b,'personalSettings/a/annualFixedCosts',an)));
+  });
+
  }finally{
   await conversionEnv.cleanup();
  }
