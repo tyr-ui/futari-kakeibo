@@ -1,0 +1,41 @@
+// Emulator-only server read integration for #144. Call on explicit refresh.
+import {doc,collection,query,where,orderBy,getDocFromServer,getDocsFromServer} from 'firebase/firestore';
+import {validDate,ledgerYearWindow} from '../public/core.mjs';
+import {balanceExperimentProject} from './account-balance-baseline-transaction.mjs';
+import {readBalanceReview} from './account-balance-review-transaction.mjs';
+import {estimateFromLedgerSnapshot} from './account-balance-ledger-adapter.mjs';
+
+const unavailable=reason=>({result:{status:'unavailable',reason,estimatedBalance:null},context:null,revision:null});
+const fresh=s=>s.metadata.fromCache===false&&s.metadata.hasPendingWrites===false;
+export async function loadBalanceEstimateExperiment(db,{scope,uid,asOf}={}){
+ if(db?.app?.options?.projectId!==balanceExperimentProject)throw Error('experiment-project-only');
+ if(!['personal','shared'].includes(scope)||typeof uid!=='string'||!uid||uid.includes('/')||typeof asOf!=='string'||!validDate(asOf))return unavailable('invalid-scope-or-date');
+ const personal=scope==='personal',base=doc(db,personal?'personalSettings/'+uid+'/accountBalances/current':'accountBalances/shared');
+ try{
+  const start=await getDocFromServer(base);
+  if(!fresh(start))return unavailable('incomplete-history');
+  if(!start.exists())return unavailable('baseline-unset');
+  const b=start.data(),baseline={date:b.date,balance:b.balance};
+  if(b.scope!==scope||(personal?b.ownerUid!==uid:Object.hasOwn(b,'ownerUid'))||!Number.isSafeInteger(b.revision)||b.revision<=0||typeof b.date!=='string'||!validDate(b.date)||!Number.isSafeInteger(b.balance)||b.date>asOf)return unavailable('invalid-baseline');
+  const year=asOf.slice(0,4),range=ledgerYearWindow(year+'-01');
+  // Avoid querying a shared history that cannot cover the calculation interval.
+  if(!personal){
+   const earliest=new Date(Date.parse(b.date)-86400000).toISOString().slice(0,10);
+   const latest=new Date(Date.parse(asOf)+2*86400000).toISOString().slice(0,10);
+   if(range.start>earliest||range.end<=latest)return unavailable('incomplete-history');
+  }
+  const ledger=personal?query(collection(db,'personalTransactions'),where('ownerUid','==',uid)):query(collection(db,'transactions'),where('date','>=',range.start),where('date','<',range.end),orderBy('date','desc'));
+  const reviewQuery=query(collection(base,'reviews'),where('baselineRevision','==',b.revision));
+  const [txs,reviewDocs]=await Promise.all([getDocsFromServer(ledger),getDocsFromServer(reviewQuery)]);
+  if(!fresh(txs)||!fresh(reviewDocs))return unavailable('incomplete-history');
+  const reviews=reviewDocs.docs.map(d=>readBalanceReview(d.data(),d.id,scope,uid,b.revision));
+  if(reviews.some(r=>!r))return unavailable('invalid-reviews');
+  // Separate queries are not an atomic snapshot. A baseline change is detected;
+  // transaction changes are fingerprint-checked by the calculator and on save.
+  const end=await getDocFromServer(base);
+  if(!fresh(end)||!end.exists()||end.data().revision!==b.revision||end.data().date!==b.date||end.data().balance!==b.balance)return unavailable('baseline-changed');
+  const context={scope,ownerUid:uid,baseline,asOf,reviews,snapshot:{scope,viewerUid:uid,ownerUid:personal?uid:undefined,allOwnerTransactions:personal,year,complete:true,fromCache:false,hasPendingWrites:false,rows:txs.docs.map(d=>({...d.data(),id:d.id}))}};
+  const result=estimateFromLedgerSnapshot(context);
+  return result.status==='unavailable'?unavailable(result.reason):{result,context,revision:b.revision};
+ }catch{return unavailable('read-failed');}
+}
