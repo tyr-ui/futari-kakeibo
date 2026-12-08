@@ -7,7 +7,7 @@ import {emptyParts} from '../public/core.mjs';
 import {previewBalanceBatch} from '../experiments/account-balance-batch-review.mjs';
 import {estimateFromLedgerSnapshot} from '../experiments/account-balance-ledger-adapter.mjs';
 import {loadBalanceEstimateExperiment} from '../experiments/account-balance-read.mjs';
-import {readBalanceReview,saveBalanceReviewsExperiment} from '../experiments/account-balance-review-transaction.mjs';
+import {readBalanceReview,saveBalanceReviewsExperiment,correctBalanceReviewExperiment} from '../experiments/account-balance-review-transaction.mjs';
 import {balanceExperimentProject,saveBalanceBaselineExperiment} from '../experiments/account-balance-baseline-transaction.mjs';
 
 test('基準残高と履歴の原子的保存・権限・競合（試験用Rulesのみ）',async t=>{
@@ -92,6 +92,18 @@ test('基準残高と履歴の原子的保存・権限・競合（試験用Rules
    assert.equal((await loadBalanceEstimateExperiment(b,{scope:'personal',uid:'a',asOf:'2026-12-10'})).result.estimatedBalance,null);
    assert.equal((await loadBalanceEstimateExperiment(a,{scope:'shared',uid:'a',asOf:'2028-01-01'})).result.reason,'incomplete-history');
    assert.equal((await loadBalanceEstimateExperiment(member('disabled'),{scope:'shared',uid:'disabled',asOf:'2026-12-10'})).result.estimatedBalance,null);
+   const reviewRef=doc(base,'reviews',s.id),latestReview=(await getDoc(reviewRef)).data();
+   const correction={scope:'shared',uid:'a',id:s.id,expectedRevision:2,expectedReviewRevision:latestReview.reviewRevision,expectedFingerprint:readBalanceReview(latestReview,s.id,'shared','a',2).fingerprint,impact:'none',confirmed:true};
+   await assert.rejects(correctBalanceReviewExperiment(a,{...correction,confirmed:false}),/invalid-correction/);
+   await assert.rejects(correctBalanceReviewExperiment(a,{...correction,impact:'out'}),/invalid-impact/);
+   await correctBalanceReviewExperiment(a,correction);
+   assert.equal((await loadBalanceEstimateExperiment(b,{scope:'shared',uid:'b',asOf:'2026-12-10'})).result.estimatedBalance,bstate.balance);
+   await assert.rejects(correctBalanceReviewExperiment(a,correction),/review-changed/);
+   await assertFails(updateDoc(reviewRef,{impact:'in',reviewedBy:'a',reviewedAt:serverTimestamp()}));
+   await correctBalanceReviewExperiment(b,{...correction,uid:'b',expectedReviewRevision:latestReview.reviewRevision+1,impact:'in'});
+   assert.equal((await loadBalanceEstimateExperiment(a,{scope:'shared',uid:'a',asOf:'2026-12-10'})).result.estimatedBalance,bstate.balance+1500);
+   assert.equal((await getDoc(reviewRef)).data().reviewRevision,latestReview.reviewRevision+2);
+
 
   });
  }finally{await env.cleanup()}
