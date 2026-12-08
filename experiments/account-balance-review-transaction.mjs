@@ -2,7 +2,7 @@
 import {doc,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {transactionType} from '../public/core.mjs';
 import {balanceReviewFingerprint} from './account-balance-ledger-adapter.mjs';
-import {confirmBalanceBatch} from './account-balance-batch-review.mjs';
+import {confirmBalanceBatch,confirmIndividualBalanceReview,balanceBatchLimit} from './account-balance-batch-review.mjs';
 import {balanceExperimentProject} from './account-balance-baseline-transaction.mjs';
 const reviewedSnapshot=r=>({date:r.date,amount:r.amount,status:r.status,kind:transactionType(r),paymentMethod:r.paymentMethod??'unknown',store:r.store,source:r.source});
 // Both shared members read the same persisted attribution; personal paths remain private.
@@ -14,9 +14,9 @@ export async function saveBalanceReviewsExperiment(db,context,preview,{confirmed
  if(db?.app?.options?.projectId!==balanceExperimentProject)throw Error('experiment-project-only');
  const {scope,ownerUid:uid}=context;
  if(typeof uid!=='string'||!uid||uid.includes('/')||!['personal','shared'].includes(scope)||!Number.isSafeInteger(expectedRevision)||expectedRevision<=0)throw Error('invalid-scope');
- const changes=confirmBalanceBatch(context,preview,{confirmed});
+ const changes=preview?.type==='individual'?confirmIndividualBalanceReview(context,preview,{confirmed}):confirmBalanceBatch(context,preview,{confirmed});
  // Conservative batch size: each Rules write checks the baseline and source.
- if(changes.length>5||changes.some(c=>!c.id||c.id.includes('/')))throw Error('batch-limit');
+ if(changes.length>balanceBatchLimit||changes.some(c=>!c.id||c.id.includes('/')))throw Error('batch-limit');
  const base=doc(db,scope==='personal'?'personalSettings/'+uid+'/accountBalances/current':'accountBalances/shared');
  return runTransaction(db,async tx=>{
   const b=(await tx.get(base)).data();
