@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/core.test.mjs tests/account-balance-estimate.test.mjs tests/account-balance-ledger-adapter.test.mjs tests/account-balance-baseline.test.mjs",
-    "test:rules": "firebase emulators:exec --project demo-kakeibo --only firestore 'node --test tests/rules.test.mjs'",
+    "test:rules": "firebase emulators:exec --project demo-kakeibo --only firestore 'node --test --test-concurrency=1 tests/rules.test.mjs tests/account-balance-rules.test.mjs'",
     "prepare:ocr": "node scripts/prepare-ocr.mjs",
     "test:ui": "playwright test"
   },
