@@ -1,4 +1,4 @@
-import {balanceReviewGroups,previewBalanceBatch,confirmBalanceBatch} from './experiments/account-balance-batch-review.mjs';
+import {balanceReviewGroups,previewBalanceBatch,confirmBalanceBatch,balanceBatchLimit} from './experiments/account-balance-batch-review.mjs';
 import {estimateFromLedgerSnapshot} from './experiments/account-balance-ledger-adapter.mjs';
 const el=id=>document.getElementById(id),uid='demo-owner',yen=n=>n.toLocaleString('ja-JP')+'円';
 const row=(id,store,kind,amount,extra={})=>({id,store,kind,amount,date:'2027-01-02',source:'manual',status:'confirmed',paymentMethod:'bank',ownerUid:uid,...extra});
@@ -10,7 +10,7 @@ const context=()=>{const scope=el('scope').value;return {scope,ownerUid:uid,base
 const labels={'bank:in':'銀行の入金','bank:out':'銀行の出金','debit:in':'デビットの返金等','debit:out':'デビットの出金'};
 function closePreview(){preview=null;el('preview').hidden=true;el('previewItems').replaceChildren();el('previewSummary').textContent='';}
 function selected(){return [...el('items').querySelectorAll('input:checked')].map(x=>x.value);}
-function sync(){closePreview();el('previewButton').disabled=!selected().length||!el('choice').value;}
+function sync(){closePreview();const count=selected().length;el('previewButton').disabled=!count||count>balanceBatchLimit||!el('choice').value;}
 function drawItems(){
  const data=balanceReviewGroups(context()),group=data.groups.find(g=>g.key===el('group').value);
  el('items').replaceChildren();
