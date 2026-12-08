@@ -767,6 +767,7 @@ test('通常の固定費管理画面で年払いを登録・照合月確認・�
  await tab(page,'review').click();await page.getByRole('button',{name:'固定費を管理'}).click();
  await expect(page.getByRole('status').filter({hasText:'架空データで年払い'})).toBeVisible();
  const form=page.locator('#fixedForm'),total=page.locator('#recurringTotals');
+ const value=label=>total.locator('.row').filter({has:page.getByText(label,{exact:true})}).locator('dd');
  const add=async(name,amount,cycle,paymentMonth)=>{
   await page.locator('#fixedNew').click();
   await form.locator('[name=name]').fill(name);
@@ -779,19 +780,24 @@ test('通常の固定費管理画面で年払いを登録・照合月確認・�
  const current=await page.locator('#month').inputValue(),other=current.slice(5)==='01'?'2':'1';
  await add('架空月払い','1000','monthly');
  await add('架空年会費','12000','annual',other);
- await expect(total).toContainText('￥24,000');
- await expect(total).toContainText('￥2,000');
+ await expect(value('月払い合計（月額）')).toHaveText('1,000円');
+ await expect(value('年払い合計（年額）')).toHaveText('12,000円');
+ await expect(value('年間合計')).toHaveText('24,000円');
+ await expect(value('月平均')).toHaveText('2,000円');
+ await expect(value('表示月の支払予定')).toHaveText('1,000円');
  const annual=page.locator('article.item').filter({hasText:'架空年会費'});
  await expect(annual).toContainText('表示月は対象外');
  await page.locator('#month').fill(current.slice(0,5)+other.padStart(2,'0'));
  await expect(annual).not.toContainText('表示月は対象外');
- await expect(total).toContainText('￥13,000');
+ await expect(value('表示月の支払予定')).toHaveText('13,000円');
  await annual.getByRole('button',{name:'編集',exact:true}).click();
  await expect(form.locator('[name=cycle]')).toHaveValue('annual');
  await expect(form.locator('[name=paymentMonth]')).toHaveValue(other);
  page.once('dialog',d=>d.accept());
  await form.locator('#fixedStop').click();await expect(form).toHaveCount(0);
- await expect(total).not.toContainText('￥24,000');
+ await expect(value('年払い合計（年額）')).toHaveText('0円');
+ await expect(value('年間合計')).toHaveText('12,000円');
+ await expect(value('表示月の支払予定')).toHaveText('1,000円');
  await page.locator('.fixed-inactive summary').click();
  await expect(page.locator('.fixed-inactive')).toContainText('架空年会費');
  await scope(page,'personal').click();
