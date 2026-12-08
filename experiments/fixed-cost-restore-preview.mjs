@@ -3,6 +3,7 @@
 const legacyFormat='futari-ledger-backup-v1';
 const recurringFormat='futari-ledger-recurring-backup-v2';
 const fields=['name','amount','day','category','active'];
+const sameDetails=(a,b,annual)=>fields.every(key=>a[key]===b[key])&&(!annual||a.paymentMonth===b.paymentMonth);
 
 export function previewFixedCostRestore(backup,destination){
  if(![legacyFormat,recurringFormat].includes(backup?.format)||!Array.isArray(backup.fixedCosts))throw Error('検証済みのバックアップが必要です。');
@@ -25,7 +26,7 @@ export function previewFixedCostRestore(backup,destination){
   if(other){
    conflicts.push({id:plan.id,reason:'different-cycle'});
   }else if(current){
-   if(fields.some(key=>current[key]!==plan[key])||(isAnnual&&current.paymentMonth!==plan.paymentMonth)){
+   if(!sameDetails(current,plan,isAnnual)){
     conflicts.push({id:plan.id,reason:'different-details'});
    }
   }else{
@@ -40,4 +41,33 @@ export function previewFixedCostRestore(backup,destination){
   additions:conflicts.length?[]:additions,
   conflicts
  };
+}
+
+// readDestination must fetch both collections from the server for the same
+// confirmed household. A future writer must recheck inside its transaction.
+export async function recheckFixedCostRestore(backup,confirmed,readDestination,isCurrent){
+ const reviewAgain='復元候補が変わりました。最新の内容を確認してください。';
+ if(!Array.isArray(confirmed?.additions)||!Array.isArray(confirmed?.conflicts)||confirmed.conflicts.length){
+  throw Error('競合のない復元プレビューを先に確認してください。');
+ }
+ const expected=structuredClone(confirmed);
+ function checkContext(){
+  if(!isCurrent())throw Error('復元先の家計や画面が切り替わりました。');
+ }
+ checkContext();
+ const destination=await readDestination();
+ checkContext();
+ const latest=previewFixedCostRestore(backup,destination);
+ const byId=new Map(expected.additions.map(item=>[item.id,item]));
+ if(latest.conflicts.length||expected.scope!==latest.scope||expected.annualCoverage!==latest.annualCoverage||
+    expected.additions.length!==latest.additions.length||byId.size!==latest.additions.length){
+  throw Error(reviewAgain);
+ }
+ for(const item of latest.additions){
+  const prior=byId.get(item.id);
+  if(prior?.target!==item.target||!prior.record||!sameDetails(prior.record,item.record,item.target==='annual')){
+   throw Error(reviewAgain);
+  }
+ }
+ return latest;
 }
