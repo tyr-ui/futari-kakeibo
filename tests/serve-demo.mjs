@@ -4,6 +4,9 @@ import {createReadStream,statSync} from 'node:fs';
 import {resolve,extname,sep} from 'node:path';
 const root=resolve('public');
 const fixtures=new Map([
+  ['/__fixture/account-balance.html',resolve('experiments/account-balance-demo.html')],
+  ['/__fixture/account-balance-demo.mjs',resolve('experiments/account-balance-demo.mjs')],
+  ['/__fixture/experiments/account-balance-estimate.mjs',resolve('experiments/account-balance-estimate.mjs')],
   ['/__fixture/fixed-cost-restore.html',resolve('experiments/fixed-cost-restore-demo.html')],
   ['/__fixture/fixed-cost-restore-demo.mjs',resolve('experiments/fixed-cost-restore-demo.mjs')],
   ['/__fixture/fixed-cost-restore-preview.mjs',resolve('experiments/fixed-cost-restore-preview.mjs')],
