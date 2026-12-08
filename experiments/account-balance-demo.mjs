@@ -11,7 +11,9 @@ const rows=[
  row('shared-out','expense',20000,{scope:'shared'})
 ];
 const keys=['balance','net','applied','pending','unresolved','nonAccount'];
-const amounts=new Map();
+const defaults={baselineDate:'2026-12-31',baselineAmount:'',asOf:'2027-01-03',readState:'ready'};
+const draftKeys=Object.keys(defaults),drafts=new Map();
+const partialRows=[...rows,row('pending','expense',1000,{status:'pending'}),row('unknown','expense',2000,{accountMatch:undefined}),row('duplicate','settlement',30000)];
 const yen=n=>n.toLocaleString('ja-JP')+'円';
 function clear(message){
  el('result').hidden=true;
@@ -23,29 +25,30 @@ function inputChanged(){
  const message={loading:'明細を取得中です。',failed:'明細の取得に失敗しました。',partial:'取得期間が不足しています。',unreviewed:'明細の重複確認が完了していません。'}[state]??'入力内容を変更しました。再計算してください。';
  clear(message);
 }
+let activeScope=el('scope').value;
+function saveDraft(){drafts.set(activeScope,Object.fromEntries(draftKeys.map(key=>[key,el(key).value])));}
 el('scope').addEventListener('change',()=>{
- // Separate in-memory drafts: never carry a personal amount into shared scope.
- el('baselineAmount').value=amounts.get(el('scope').value)??'';
+ // A baseline amount is meaningful only together with its date and account scope.
+ saveDraft();
+ activeScope=el('scope').value;
+ const draft=drafts.get(activeScope)??defaults;
+ for(const key of draftKeys)el(key).value=draft[key];
  inputChanged();
 });
-el('baselineAmount').addEventListener('input',()=>{
- amounts.set(el('scope').value,el('baselineAmount').value);
- inputChanged();
-});
-for(const id of ['baselineDate','asOf','readState'])el(id).addEventListener('input',inputChanged);
+for(const key of draftKeys)el(key).addEventListener('input',()=>{saveDraft();inputChanged();});
 el('balanceForm').addEventListener('submit',event=>{
  event.preventDefault();
  clear('');
  const state=el('readState').value;
- if(state!=='ready'){inputChanged();return;}
+ if(!['ready','someUnresolved'].includes(state)){inputChanged();return;}
  const amount=el('baselineAmount').valueAsNumber;
  if(el('baselineAmount').value===''||!Number.isSafeInteger(amount)){clear('基準残高を整数の円で入力してください。');return;}
  const summary=estimateAccountBalance({
   baseline:{date:el('baselineDate').value,balance:amount},
   asOf:el('asOf').value,
   coverage:{from:'2026-12-31',through:'2027-01-03',complete:true},
-  scope:el('scope').value,ownerUid:'demo-owner',rows,
-  duplicateReviewComplete:true,unresolvedDuplicateIds:[]
+  scope:el('scope').value,ownerUid:'demo-owner',rows:state==='someUnresolved'?partialRows:rows,
+  duplicateReviewComplete:true,unresolvedDuplicateIds:state==='someUnresolved'?['duplicate']:[]
  });
  if(summary.status==='unavailable'){
   clear(summary.reason==='incomplete-history'?'取得期間が不足しています。':'基準日・集計日・明細を確認してください。');
