@@ -840,3 +840,19 @@ test('費目別円グラフは既存支出・未分類を保持し、負値と�
  const small=categoryComposition({sum:10001,p:{...emptyParts(),food:10000,unknown:1}});assert.ok(small.entries[1].percent<0.1);assert.equal(small.entries[1].key,'unknown');
  assert.equal(categoryComposition(totals([])).reason,'empty');assert.equal(categoryComposition({sum:0,p:{...emptyParts(),food:20,daily:-20}}).reason,'negative');assert.equal(categoryComposition({sum:50,p:{...emptyParts(),food:100,daily:-50}}).reason,'negative');assert.equal(categoryComposition({sum:10,p:{...emptyParts(),food:9}}).reason,'inconsistent');
 });
+
+test('同じ明細が複数の有効な固定費に一致するときだけ候補の重なりを示す',()=>{
+ const first={id:'first',name:'架空 Ａガス',amount:900,day:3,category:'utilities',active:true};
+ const second={...first,id:'second',name:'架空 aガス',day:25};
+ const row={...base,id:'invoice',date:'2026-12-24',store:'架空 Aガス',amount:900,parts:singleParts('utilities',900)};
+ const month='2026-12';
+ const summary=fixedSummary([first,second],[row],month);
+ assert.equal(summary.total,1800);
+ assert.deepEqual(summary.items.map(p=>[p.id,p.sharedCandidates,p.matches.map(r=>r.id)]),[
+  ['first',true,['invoice']],['second',true,['invoice']]
+ ]);
+ assert.equal(fixedSummary([first,{...second,active:false}],[row],month).items[0].sharedCandidates,false);
+ assert.equal(fixedSummary([first,{...second,amount:910}],[row],month).items[0].sharedCandidates,false);
+ assert.ok(fixedSummary([first,second],[{...row,status:'excluded'}],month).items.every(p=>!p.sharedCandidates));
+ assert.equal(totals([row]).sum,900);
+});

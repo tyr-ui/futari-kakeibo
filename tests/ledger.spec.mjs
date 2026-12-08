@@ -630,6 +630,30 @@ test('固定費で予定より高い月の明細を参考表示し、元の一�
 });
 
 
+test('同じ支払いが複数の固定費の候補になったときだけ一覧に注意を表示する',async({page})=>{
+ await tab(page,'review').click();
+ await page.getByRole('button',{name:'固定費を管理'}).click();
+ const form=page.locator('#fixedForm'), items=page.locator('article.item').filter({hasText:'東京ガス'});
+ const warning='同じ明細が複数の固定費の候補です。';
+ for(const [i,day] of ['5','20'].entries()){
+  await page.locator('#fixedNew').click();
+  await form.locator('[name=name]').fill('東京ガス');
+  await form.locator('[name=amount]').fill('14500');
+  await form.locator('[name=day]').fill(day);
+  await form.locator('#fixedSave').click();
+  await expect(form).toHaveCount(0);
+  await expect(items).toHaveCount(i+1);
+ }
+ await expect(items.filter({hasText:warning})).toHaveCount(2);
+ await expect(items.getByRole('button',{name:/確認済を確認/})).toHaveCount(2);
+ await items.last().getByRole('button',{name:'編集',exact:true}).click();
+ await form.locator('[name=active]').uncheck();
+ await form.locator('#fixedSave').click();
+ await expect(items).toHaveCount(1);
+ await expect(items.first()).not.toContainText(warning);
+ await expect(items.first().getByRole('button',{name:/確認済を確認/})).toBeVisible();
+});
+
 test('既存明細の金額修正で重複候補が生じた場合は確認し取消後も入力を保持する',async({page})=>{
  await tab(page,'add').click();
  const when=(await field(page,'date').inputValue()).slice(0,7)+'-24';
