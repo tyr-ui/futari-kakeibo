@@ -422,5 +422,16 @@ test('年払いの公開候補Rulesで登録・更新・停止・再開・逆方
   assert.equal(converted.amount,1000);assert.equal(Object.hasOwn(converted,'cycle'),false);
   await shared.remove(converted);assert.equal((await shared.load()).monthly.length,0);
   const personal=(await own.load()).annual[0];await own.remove(personal);assert.equal((await own.load()).annual.length,0);
+  const backup={format:'futari-ledger-recurring-backup-v2',scope:'personal',fixedCosts:[{id:'restore-month',...monthly},{id:'restore-year',...annual}]};
+  const preview=previewFixedCostRestore(backup,{scope:'personal',...(await own.load())});
+  assert.equal(await own.restore(backup,preview),2);
+  assert.equal((await own.load()).annual[0].id,'restore-year');
+  assert.equal((await own.load()).monthly[0].id,'restore-month');
+  await assert.rejects(own.restore(backup,preview),/復元候補が変わりました/);
+  await assertFails(getDoc(doc(b,'personalSettings/a/annualFixedCosts/restore-year')));
+  const bad={...backup,fixedCosts:[{id:'restore-new',...annual},{id:'restore-year',...annual,amount:999}]};
+  const conflict=previewFixedCostRestore(bad,{scope:'personal',...(await own.load())});
+  assert.equal(conflict.conflicts.length,1);await assert.rejects(own.restore(bad,conflict),/競合のない/);
+  assert.equal((await getDoc(doc(a,'personalSettings/a/annualFixedCosts/restore-new'))).exists(),false);
  }finally{await trial.cleanup()}
 });

@@ -51,4 +51,15 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  const reads=await page.evaluate(()=>window.recurringTest.reads);
  expect(reads.filter(p=>p==='personalSettings/a/fixedCosts')).toHaveLength(1);
  expect(reads.filter(p=>p==='personalSettings/a/annualFixedCosts')).toHaveLength(1);
+ const restored={...backup,fixedCosts:[...backup.fixedCosts,{id:'missing-fee',name:'架空復元会費',amount:3000,day:1,category:'other',active:true,cycle:'annual',paymentMonth:9}]};
+ await page.locator('#checkLedgerBackup').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(restored))});
+ const restore=page.getByRole('button',{name:'不足している固定費 1件を復元'});
+ await expect(restore).toBeVisible();
+ expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual(['annualFixedCosts/fee']);
+ page.once('dialog',d=>d.accept());await restore.click();
+ await expect(page.locator('#backupLedgerStatus')).toContainText('固定費を1件復元しました');
+ expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual(['annualFixedCosts/fee','personalSettings/a/annualFixedCosts/missing-fee']);
+ await page.getByRole('button',{name:'固定費を管理'}).click();
+ await expect(page.getByText('架空復元会費',{exact:true})).toBeVisible();
+ await expect(page.locator('#recurringTotals')).toContainText('9,000円');
 });

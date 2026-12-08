@@ -1,4 +1,5 @@
 import {validateRecurringFixedCost} from './annual-fixed-costs.mjs';
+import {recheckFixedCostRestore} from './fixed-cost-restore-preview.mjs';
 import {assertFixedWriteTarget} from './fixed-cost-save.mjs';
 
 const validId=id=>typeof id==='string'&&id.length>0&&!id.includes('/')&&id!=='.'&&id!=='..'&&!/^__.*__$/.test(id)&&new TextEncoder().encode(id).length<=1500;
@@ -57,5 +58,26 @@ export function recurringFixedStore(api,db,{scope,uid,isCurrent}){
    assertFixedWriteTarget(old,fresh.exists()?fresh.data():undefined);tx.delete(sourceRef);
   });
  }
- return {load,save,remove};
+ async function restore(backup,confirmed){
+  check();
+  if(backup?.scope!==scope||!Array.isArray(backup.fixedCosts)||backup.fixedCosts.length>50)throw Error('復元対象の固定費は50件以内にしてください。家計の一致も確認してください。');
+  const input=structuredClone(backup),expected=structuredClone(confirmed);
+  for(const plan of input.fixedCosts){if(!validId(plan.id))throw Error('復元する固定費のIDを確認してください。');validateRecurringFixedCost(plan)}
+  return api.runTransaction(db,async tx=>{
+   const latest=await recheckFixedCostRestore(input,expected,async()=>{
+    const monthly=[],annual=[];
+    for(const plan of input.fixedCosts){
+     const [m,a]=await Promise.all([tx.get(path('monthly',plan.id)),tx.get(path('annual',plan.id))]);
+     if(m.exists())monthly.push(checked({...m.data(),id:plan.id},'monthly'));
+     if(a.exists())annual.push(checked({...a.data(),id:plan.id},'annual'));
+    }
+    return {scope,monthly,annual};
+   },isCurrent);
+   check();
+   const stamp=api.serverTimestamp();
+   for(const {target,id,record} of latest.additions)tx.set(path(target,id),{...record,createdBy:uid,updatedBy:uid,createdAt:stamp,updatedAt:stamp});
+   return latest.additions.length;
+  });
+ }
+ return {load,save,remove,restore};
 }
