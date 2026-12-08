@@ -3,6 +3,7 @@
 import {candidateIndex,transactionType} from '../public/core.mjs';
 import {estimateFromLedgerSnapshot,balanceReviewFingerprint} from './account-balance-ledger-adapter.mjs';
 
+export const balanceBatchLimit=5;
 export function balanceReviewGroups(context){
  const result=estimateFromLedgerSnapshot(context);
  if(result.status==='unavailable')return {status:'unavailable',reason:result.reason,groups:[],manualCount:0};
@@ -28,7 +29,7 @@ export function balanceReviewGroups(context){
  return {status:'ready',groups:[...groups.values()],manualCount};
 }
 export function previewBalanceBatch(context,{groupKey,selectedIds,choice}={}){
- if(!['apply','none'].includes(choice)||!Array.isArray(selectedIds)||!selectedIds.length||selectedIds.length>100||new Set(selectedIds).size!==selectedIds.length)throw Error('invalid-selection');
+ if(!['apply','none'].includes(choice)||!Array.isArray(selectedIds)||!selectedIds.length||selectedIds.length>balanceBatchLimit||new Set(selectedIds).size!==selectedIds.length)throw Error('invalid-selection');
  const result=balanceReviewGroups(context);
  if(result.status!=='ready')throw Error('history-unavailable');
  const group=result.groups.find(g=>g.key===groupKey);
@@ -48,4 +49,28 @@ export function confirmBalanceBatch(context,preview,{confirmed}={}){
  // The persistence layer must check the current ledger and review revisions
  // again in its write transaction. This returns a plan, not persisted reviews.
  return changes;
+}
+
+// Individual review is required for transfers, cash and ambiguous methods.
+// Duplicate candidates are not resolved by this action.
+export function previewIndividualBalanceReview(context,{id,impact}={}){
+ const estimate=estimateFromLedgerSnapshot(context);
+ if(estimate.status==='unavailable')throw Error('history-unavailable');
+ const row=context.snapshot.rows.find(r=>r.id===id);
+ if(!row||row.status!=='confirmed'||row.date<=context.baseline.date||row.date>context.asOf)throw Error('invalid-selection');
+ const kind=transactionType(row),method=row.paymentMethod??'unknown',fingerprint=balanceReviewFingerprint(row);
+ if(context.reviews?.some(r=>r.id===id&&r.fingerprint===fingerprint))throw Error('review-changed');
+ if(candidateIndex(context.snapshot.rows)(row).length)throw Error('duplicate-review-required');
+ if(!Number.isSafeInteger(row.amount)||Math.abs(row.amount)>100000000||(kind==='refund'?row.amount>=0:row.amount<=0))throw Error('invalid-selection');
+ if(method==='card'&&['expense','refund'].includes(kind))throw Error('not-account-transaction');
+ const allowed=['transfer','contribution'].includes(kind)?['in','out','none']:['income','refund'].includes(kind)?['in','none']:['out','none'];
+ if(!allowed.includes(impact))throw Error('invalid-impact');
+ return {type:'individual',scope:context.scope,viewerUid:context.ownerUid,baseline:{...context.baseline},asOf:context.asOf,impact,items:[{id:row.id,date:row.date,store:row.store,amount:row.amount,fingerprint}],total:Math.abs(row.amount)};
+}
+export function confirmIndividualBalanceReview(context,preview,{confirmed}={}){
+ if(confirmed!==true||preview?.type!=='individual'||preview.items?.length!==1)throw Error('explicit-confirmation-required');
+ if(preview.scope!==context.scope||preview.viewerUid!==context.ownerUid||preview.baseline?.date!==context.baseline?.date||preview.baseline?.balance!==context.baseline?.balance||preview.asOf!==context.asOf)throw Error('context-changed');
+ const current=previewIndividualBalanceReview(context,{id:preview.items[0].id,impact:preview.impact});
+ if(current.items[0].fingerprint!==preview.items[0].fingerprint||current.total!==preview.total)throw Error('selection-changed');
+ return [{scope:current.scope,viewerUid:current.viewerUid,id:current.items[0].id,fingerprint:current.items[0].fingerprint,impact:current.impact}];
 }
