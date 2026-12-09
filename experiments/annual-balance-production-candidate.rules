@@ -1,0 +1,226 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signed() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+  function member() { return signed() && exists(/databases/$(database)/documents/members/$(request.auth.uid)) && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.enabled == true; }
+  function part(x,a) {return x is int && (a > 0 ? (x >= 0 && x <= a) : (x <= 0 && x >= a));}
+  function parts(p,a) {
+   return p is map && p.keys().hasAll(['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']) && p.keys().hasOnly(['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']) &&
+   part(p.housing,a)&&part(p.food,a)&&part(p.daily,a)&&part(p.utilities,a)&&part(p.communication,a)&&part(p.dining,a)&&part(p.furniture,a)&&part(p.moving,a)&&part(p.transport,a)&&part(p.leisure,a)&&part(p.other,a)&&part(p.unknown,a)&&
+   p.housing+p.food+p.daily+p.utilities+p.communication+p.dining+p.furniture+p.moving+p.transport+p.leisure+p.other+p.unknown==a;
+  }
+  function kind(d) {return d.get('kind',d.amount<0?'refund':'expense');}
+  function validType(d) {
+   return kind(d) in ['expense','refund','income','transfer','contribution','settlement'] &&
+    d.get('paymentMethod','unknown') in ['unknown','cash','card','debit','bank','emoney','other'] &&
+    (kind(d)=='refund' ? d.amount<0 : d.amount>0) && d.get('housingSupport',false) is bool && (!d.get('housingSupport',false) || kind(d)=='income') &&
+    parts(d.parts, kind(d) in ['expense','refund'] ? d.amount : 0);
+  }
+  function preserveType(old,next) {
+   return (!old.keys().hasAny(['kind']) || next.keys().hasAll(['kind'])) &&
+          (!old.keys().hasAny(['paymentMethod']) || next.keys().hasAll(['paymentMethod'])) && (!old.keys().hasAny(['housingSupport']) || next.keys().hasAll(['housingSupport']));
+  }
+  function valid(d, personal) {
+   return d.keys().hasAll(['date','store','amount','parts','source','status','note','createdBy','updatedBy','createdAt','updatedAt']) && d.keys().hasOnly(['date','store','amount','parts','source','status','note','createdBy','updatedBy','createdAt','updatedAt','ownerUid','visibility','kind','paymentMethod','housingSupport']) && (personal ? (d.keys().hasAll(['ownerUid','visibility']) && d.ownerUid==request.auth.uid && d.visibility in ['private','shared']) : !d.keys().hasAny(['ownerUid','visibility'])) &&
+    d.date is string && d.date.matches('20[0-9]{2}-[0-9]{2}-[0-9]{2}') && d.store is string && d.store.size()>0 && d.store.size()<=120 && d.amount is int && d.amount!=0 && d.amount>=-100000000 && d.amount<=100000000 && validType(d) && d.source in ['manual','mail'] && d.status in ['pending','confirmed','excluded'] && d.note is string && d.note.size()<=500 && d.createdBy is string && d.createdAt is timestamp && d.updatedBy==request.auth.uid && d.updatedAt==request.time;
+  }
+  function validFixed(d) {
+   return d.keys().hasAll(['name','amount','day','category','active','createdBy','createdAt','updatedBy','updatedAt']) && d.keys().hasOnly(['name','amount','day','category','active','createdBy','createdAt','updatedBy','updatedAt']) &&
+   d.name is string && d.name.size()>0 && d.name.size()<=120 && d.amount is int && d.amount>0 && d.amount<=100000000 && d.day is int && d.day>=1 && d.day<=31 && d.category in ['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown'] && d.active is bool && d.createdBy is string && d.createdAt is timestamp && d.updatedBy==request.auth.uid && d.updatedAt==request.time;
+  }
+  function fixedCreate(){return validFixed(request.resource.data) && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time;}
+  function fixedUpdate(){return validFixed(request.resource.data) && request.resource.data.createdBy==resource.data.createdBy && request.resource.data.createdAt==resource.data.createdAt;}
+  match /fixedCosts/{id} {
+   allow read: if member();
+   allow create: if member() && fixedCreate();
+   allow update: if member() && fixedUpdate();
+   allow delete: if member();
+  }
+  match /personalSettings/{uid}/fixedCosts/{id} {
+   allow read: if member() && request.auth.uid==uid;
+   allow create: if member() && request.auth.uid==uid && fixedCreate();
+   allow update: if member() && request.auth.uid==uid && fixedUpdate();
+   allow delete: if member() && request.auth.uid==uid;
+  }
+  function validAnnualFixed(d) {
+   let base = ['name','amount','day','category','active','createdBy','createdAt','updatedBy','updatedAt','cycle','paymentMonth'];
+   return d.keys().hasAll(base) && d.keys().hasOnly(base)
+    && d.cycle=='annual' && d.paymentMonth is int && d.paymentMonth>=1 && d.paymentMonth<=12
+    && d.name is string && d.name.size()>0 && d.name.size()<=120
+    && d.amount is int && d.amount>0 && d.amount<=100000000
+    && d.day is int && d.day>=1 && d.day<=31 && d.active is bool
+    && d.category in ['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']
+    && d.createdBy is string && d.createdAt is timestamp && d.updatedBy==request.auth.uid && d.updatedAt==request.time;
+  }
+  function annualFixedCreate(){return validAnnualFixed(request.resource.data) && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time;}
+  function annualFixedUpdate(){return validAnnualFixed(request.resource.data) && request.resource.data.createdBy==resource.data.createdBy && request.resource.data.createdAt==resource.data.createdAt;}
+  match /annualFixedCosts/{id} {
+   allow read: if member();
+   allow create: if member() && annualFixedCreate();
+   allow update: if member() && annualFixedUpdate();
+   allow delete: if member();
+  }
+  match /personalSettings/{uid}/annualFixedCosts/{id} {
+   allow read: if member() && request.auth.uid==uid;
+   allow create: if member() && request.auth.uid==uid && annualFixedCreate();
+   allow update: if member() && request.auth.uid==uid && annualFixedUpdate();
+   allow delete: if member() && request.auth.uid==uid;
+  }
+  match /members/{uid} { allow get: if signed() && request.auth.uid==uid; allow list, write: if false; }
+
+  function bankId(id) { return id.matches('bank_[a-f0-9]{64}'); }
+  function bankLink(c,t,personal) {
+   return c.date==t.date && c.amount==t.amount && t.status=='confirmed' && t.source=='manual' &&
+     (personal ? c.scope=='personal' && c.ownerUid==request.auth.uid && t.ownerUid==request.auth.uid && t.visibility=='private' : c.scope=='shared' && !c.keys().hasAny(['ownerUid'])) &&
+     ((c.kind=='incoming' && kind(t) in ['income','transfer','contribution']) ||
+      (c.kind=='outgoing' && kind(t) in ['expense','transfer','contribution','settlement']));
+  }
+  function bankCreate(id,path,personal) {
+   return !bankId(id) || (exists(path) && get(path).data.review=='unreviewed' &&
+     getAfter(path).data.review=='registered' && getAfter(path).data.reviewedBy==request.auth.uid &&
+     bankLink(get(path).data,request.resource.data,personal));
+  }
+  function bankReview(id,path,personal) {
+   let old=resource.data;
+   let next=request.resource.data;
+   return bankId(id) && old.review=='unreviewed' &&
+     (personal ? old.scope=='personal' && old.ownerUid==request.auth.uid : old.scope=='shared' && !old.keys().hasAny(['ownerUid'])) &&
+     next.diff(old).affectedKeys().hasOnly(['review','reviewedBy','reviewedAt']) &&
+     next.reviewedBy==request.auth.uid && next.reviewedAt==request.time &&
+     !exists(path) &&
+     ((next.review=='dismissed' && !existsAfter(path)) ||
+      (next.review=='registered' && existsAfter(path) &&
+       getAfter(path).data.createdBy==request.auth.uid && getAfter(path).data.createdAt==request.time &&
+       bankLink(old,getAfter(path).data,personal)));
+  }
+  match /transactions/{id} {
+    allow read: if member();
+    allow create: if member() && valid(request.resource.data, false) && request.resource.data.source=='manual' && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time && bankCreate(id,/databases/$(database)/documents/bankCandidates/$(id),false);
+    allow update: if member() && valid(request.resource.data, false) && request.resource.data.createdBy==resource.data.createdBy && request.resource.data.createdAt==resource.data.createdAt && request.resource.data.source==resource.data.source && preserveType(resource.data,request.resource.data);
+    allow delete: if false;
+  }
+  match /personalTransactions/{id} {
+    allow read: if member() && (resource.data.ownerUid==request.auth.uid || resource.data.visibility=='shared');
+    allow create: if member() && valid(request.resource.data, true) && request.resource.data.source=='manual' && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time && bankCreate(id,/databases/$(database)/documents/personalSettings/$(request.auth.uid)/bankCandidates/$(id),true);
+    allow update: if member() && resource.data.ownerUid==request.auth.uid && valid(request.resource.data, true) && request.resource.data.createdBy==resource.data.createdBy && request.resource.data.createdAt==resource.data.createdAt && request.resource.data.source==resource.data.source && preserveType(resource.data,request.resource.data);
+    allow delete: if false;
+  }
+  match /personalSettings/{uid} {
+    allow read: if member() && uid==request.auth.uid;
+    allow create,update: if member() && uid==request.auth.uid && request.resource.data.keys().hasOnly(['amount','housingSupport']) && request.resource.data.amount is int && request.resource.data.amount>=0 && request.resource.data.amount<=100000000 && request.resource.data.housingSupport is int && request.resource.data.housingSupport>=0 && request.resource.data.housingSupport<=100000000;
+    allow delete: if false;
+  }
+  match /settings/{id} { allow read: if member() && id=='budget'; allow create,update: if member() && id=='budget' && request.resource.data.keys().hasOnly(['amount','housingSupport']) && request.resource.data.amount is int && request.resource.data.amount>=0 && request.resource.data.amount<=100000000 && request.resource.data.housingSupport is int && request.resource.data.housingSupport>=0 && request.resource.data.housingSupport<=100000000; }
+  match /merchantRules/{id} { allow read: if member(); allow create,update: if member() && request.resource.data.keys().hasOnly(['key','category']) && request.resource.data.key is string && request.resource.data.key.size()<=120 && request.resource.data.category in ['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']; }
+  match /sync/{id} { allow read: if member() && id=='status'; allow write: if false; }
+
+  // Bank notice candidates are separate from every transaction and never shared by visibility.
+  // Only the trusted importer may create candidates. Members can resolve once.
+  match /bankCandidates/{id} {
+    allow read: if member();
+    allow update: if member() && bankReview(id,/databases/$(database)/documents/transactions/$(id),false);
+    allow create,delete: if false;
+  }
+  match /personalSettings/{uid}/bankCandidates/{id} {
+    allow read: if member() && request.auth.uid==uid;
+    allow update: if member() && request.auth.uid==uid && bankReview(id,/databases/$(database)/documents/personalTransactions/$(id),true);
+    allow create,delete: if false;
+  }
+
+  // Balance candidate paths; deployment requires separate approval.
+  function balanceIdentity(d, personal) {
+   return personal ? d.scope == 'personal' && d.ownerUid == request.auth.uid : d.scope == 'shared' && !d.keys().hasAny(['ownerUid']);
+  }
+  function balanceDate(d) {
+   return d is string && d.matches('20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
+  }
+  function balanceValue(d) {
+   return d.date is string && balanceDate(d.date) && d.balance is int && d.balance >= -9007199254740991 && d.balance <= 9007199254740991;
+  }
+  // A baseline represents a completed JST day, never today's partial balance.
+  function completedBalanceDay(d) {
+   let fields = d.split('-');
+   let day = timestamp.date(int(fields[0]),int(fields[1]),int(fields[2]));
+   return day.year()==int(fields[0]) && day.month()==int(fields[1]) && day.day()==int(fields[2])
+    && day < (request.time + duration.value(9,'h')).date();
+  }
+  function baselineFields(d, personal) {
+   let fields = ['scope','revision','date','balance','updatedBy','updatedAt','historyId'];
+   return d.keys().hasAll(fields) && d.keys().hasOnly(personal ? fields.concat(['ownerUid']) : fields)
+    && balanceIdentity(d,personal) && balanceValue(d) && completedBalanceDay(d.date) && d.revision is int && d.revision > 0 && d.revision <= 9007199254740991
+    && d.updatedBy == request.auth.uid && d.updatedAt == request.time
+    && d.historyId is string && d.historyId.matches('r[1-9][0-9]*');
+  }
+  function eventFields(e, personal) {
+   let fields = ['scope','revision','operation','actorUid','previous','next','createdAt'];
+   return e.keys().hasAll(fields) && e.keys().hasOnly(personal ? fields.concat(['ownerUid']) : fields)
+    && balanceIdentity(e,personal) && e.actorUid == request.auth.uid && e.createdAt == request.time
+    && e.next is map && e.next.keys().hasOnly(['date','balance']) && balanceValue(e.next);
+  }
+  function linkedEvent(e, d, old, personal) {
+   return eventFields(e,personal) && baselineFields(d,personal) && e.revision == d.revision
+    && e.next.date == d.date && e.next.balance == d.balance
+    && (old == null
+     ? e.previous == null && e.operation == 'initialize' && d.revision == 1
+     : e.previous == {'date':old.date,'balance':old.balance}
+      && d.revision == old.revision + 1
+      && (d.date != old.date || d.balance != old.balance)
+      && (e.operation == 'correct' || (e.operation == 'reconcile' && d.date > old.date)));
+  }
+  function baselineWrite(eventPath, personal) {
+   return !exists(eventPath) && existsAfter(eventPath)
+    && linkedEvent(getAfter(eventPath).data,request.resource.data,resource == null ? null : resource.data,personal);
+  }
+  function eventCreate(basePath, eventId, personal) {
+   return existsAfter(basePath) && getAfter(basePath).data.historyId == eventId
+    && linkedEvent(request.resource.data,getAfter(basePath).data,exists(basePath) ? get(basePath).data : null,personal);
+  }
+  match /accountBalances/shared {
+   allow read: if member();
+   allow create,update: if member() && baselineWrite(/databases/$(database)/documents/accountBalances/shared/history/$(request.resource.data.historyId),false);
+   match /history/{eventId} {
+    allow read: if member();
+    allow create: if member() && eventCreate(/databases/$(database)/documents/accountBalances/shared,eventId,false);
+   }
+  }
+  match /personalSettings/{uid}/accountBalances/current {
+   allow read: if member() && request.auth.uid == uid;
+   allow create,update: if member() && request.auth.uid == uid && baselineWrite(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/history/$(request.resource.data.historyId),true);
+   match /history/{eventId} {
+    allow read: if member() && request.auth.uid == uid;
+    allow create: if member() && request.auth.uid == uid && eventCreate(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,eventId,true);
+   }
+  }
+
+  // Account attribution is stored separately from legacy transactions.
+  function reviewSnapshot(t) {
+   return {'date':t.date,'amount':t.amount,'status':t.status,'kind':kind(t),'paymentMethod':t.get('paymentMethod','unknown'),'store':t.store,'source':t.source};
+  }
+  function balanceReviewWrite(transactionPath,basePath,personal) {
+   let d = request.resource.data;
+   let t = get(transactionPath).data;
+   let b = get(basePath).data;
+   let fields = ['scope','baselineRevision','reviewRevision','snapshot','impact','reviewedBy','reviewedAt'];
+   return d.keys().hasAll(fields) && d.keys().hasOnly(personal ? fields.concat(['ownerUid']) : fields)
+    && balanceIdentity(d,personal) && (!personal || t.ownerUid == request.auth.uid)
+    && d.baselineRevision == b.revision && t.date > b.date && t.status == 'confirmed'
+    && d.snapshot == reviewSnapshot(t)
+    && d.impact in ['in','out','none']
+    && (d.impact == 'none' || (!(kind(t) in ['expense','refund'] && t.get('paymentMethod','unknown') == 'card')
+      && (kind(t) in ['transfer','contribution'] || (kind(t) in ['income','refund'] ? d.impact == 'in' : d.impact == 'out'))))
+    && d.reviewedBy == request.auth.uid && d.reviewedAt == request.time
+    && d.reviewRevision is int && d.reviewRevision > 0 && d.reviewRevision <= 9007199254740991
+    && (resource == null ? d.reviewRevision == 1 : d.reviewRevision == resource.data.reviewRevision + 1
+      && (resource.data.snapshot != d.snapshot || resource.data.baselineRevision != d.baselineRevision || resource.data.impact != d.impact));
+  }
+  match /accountBalances/shared/reviews/{id} {
+   allow read: if member();
+   allow create,update: if member() && balanceReviewWrite(/databases/$(database)/documents/transactions/$(id),/databases/$(database)/documents/accountBalances/shared,false);
+  }
+  match /personalSettings/{uid}/accountBalances/current/reviews/{id} {
+   allow read: if member() && uid == request.auth.uid;
+   allow create,update: if member() && uid == request.auth.uid && balanceReviewWrite(/databases/$(database)/documents/personalTransactions/$(id),/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,true);
+  }
+  match /{doc=**} { allow read,write: if false; }
+ }
+}

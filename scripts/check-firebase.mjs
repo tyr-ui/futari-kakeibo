@@ -19,4 +19,8 @@ console.log('Dedicated Firebase project, Web app, Firestore and Hosting checked.
 
 // This also runs when manual deploy is unchecked. Only GET calls; no source or token logging.
 const {checkDeployedRules}=await import('./check-deployed-rules.mjs');
-await checkDeployedRules();
+const rulesReport=await checkDeployedRules();
+// The explicitly approved transition may start only from the previously verified
+// production source, or from the already deployed candidate (safe rerun).
+if(!rulesReport.match&&rulesReport.deployedSha256!=='70f6966c132b4a41c3d327452bbf0abdfc40bbdec8c1065dc945a46da158a2b2')throw Error('Unexpected deployed Rules: stop before publishing and review the difference.');
+
