@@ -79,7 +79,7 @@ test('固定費予定の共有・個人の権限分離と値検証',async()=>{co
 
 test('固定費の周期変更と復元では試験用コレクションに原子的に保存する',async t=>{
  const marker='  match /{doc=**}';
- const rules=await readFile('firestore.rules','utf8');
+ const rules=await readFile('experiments/firestore-pre-annual-balance.rules','utf8');
  assert.equal(rules.split(marker).length,2);
  // The annual paths are enabled only in this emulator project.
  const annualRules=`
@@ -382,7 +382,7 @@ test('銀行候補の確認・取引作成は原子的に一度だけ許可し�
 });
 
 test('年払いの公開候補Rulesで登録・更新・停止・再開・逆方向の周期変更・削除と本人の権限を検証する',async()=>{
- const base=await readFile('firestore.rules','utf8'),candidate=await readFile('experiments/annual-fixed-production-candidate.rules','utf8');
+ const base=await readFile('experiments/firestore-pre-annual-balance.rules','utf8'),candidate=await readFile('experiments/annual-fixed-production-candidate.rules','utf8');
  const start=candidate.indexOf('  function validAnnualFixed(d) {'),end=candidate.indexOf('  match /members/{uid} {',start);
  assert.ok(start>=0&&end>start);
  assert.equal(candidate.slice(0,start)+candidate.slice(end),base);
@@ -438,14 +438,16 @@ test('年払いの公開候補Rulesで登録・更新・停止・再開・逆方
 
 import {saveBalanceBaseline} from '../public/account-balance-baseline-store.mjs';
 test('統合公開候補Rulesで固定費・基準残高の権限分離とサーバー時刻の基準日制約を検証する',async()=>{
- const base=await readFile('firestore.rules','utf8'),annual=await readFile('experiments/annual-fixed-production-candidate.rules','utf8'),trial=await readFile('experiments/account-balance-trial.rules','utf8'),candidate=await readFile('experiments/annual-balance-production-candidate.rules','utf8');
+ const base=await readFile('experiments/firestore-pre-annual-balance.rules','utf8'),annual=await readFile('experiments/annual-fixed-production-candidate.rules','utf8'),trial=await readFile('experiments/account-balance-trial.rules','utf8'),candidate=await readFile('experiments/annual-balance-production-candidate.rules','utf8');
  const marker='  match /{doc=**}',start=annual.indexOf('  function validAnnualFixed(d) {'),end=annual.indexOf('  match /members/{uid} {',start);
  assert.equal(annual.slice(0,start)+annual.slice(end),base);
  const inserted=candidate.slice(annual.indexOf(marker),candidate.indexOf(marker));
  assert.equal(candidate.replace(inserted,''),annual);
  const withoutGuard=inserted.replace(/  \/\/ A baseline represents a completed JST day,[\s\S]*?(?=  function baselineFields)/,'').replace(' && completedBalanceDay(d.date)','').replace('  // Balance candidate paths; deployment requires separate approval.','  // Trial paths only. Injected by the emulator test, never deployed.');
  assert.equal(withoutGuard,trial);
- const env=await initializeTestEnvironment({projectId:'demo-kakeibo-combined-candidate',firestore:{rules:candidate}});
+ const production=await readFile('firestore.rules','utf8');
+ assert.equal(production,candidate,'Approved production Rules must equal the tested candidate');
+ const env=await initializeTestEnvironment({projectId:'demo-kakeibo-combined-candidate',firestore:{rules:production}});
  try{
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async ctx=>{for(const [uid,enabled] of [['a',true],['b',true],['disabled',false]])await setDoc(doc(ctx.firestore(),'members',uid),{enabled})});
