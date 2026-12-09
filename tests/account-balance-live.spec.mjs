@@ -1,0 +1,77 @@
+import {test,expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+test.beforeEach(async({page})=>{
+ const app=await readFile('public/app.mjs','utf8'),sdk=await readFile('tests/account-balance-live-sdk-fixture.mjs','utf8');
+ expect(app.split('const accountBalanceEnabled=false;')).toHaveLength(2);
+ await page.clock.setFixedTime(new Date('2026-12-09T03:00:00Z'));
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!=='http://127.0.0.1:4178')return route.abort();
+  if(url.pathname==='/app.mjs')return route.fulfill({contentType:'text/javascript',body:app.replace('const accountBalanceEnabled=false;','const accountBalanceEnabled=true;')});
+  if(url.pathname==='/firebase-sdk.mjs')return route.fulfill({contentType:'text/javascript',body:sdk});
+  if(url.pathname==='/__/firebase/init.json')return route.fulfill({contentType:'application/json',body:'{"projectId":"demo-balance-ui"}'});
+  return route.continue();
+ });
+ await page.goto('/');
+ await page.locator('#nav [data-tab="review"]').click();
+});
+const panel=page=>page.locator('#accountBalancePanel');
+async function load(page,amount){
+ await panel(page).getByRole('button',{name:'今日の推定残高を取得'}).click();
+ await expect(page.locator('#balanceReadResult')).toBeVisible();
+ await expect(page.locator('#balanceReadResult dl dd').first()).toHaveText(amount);
+}
+async function correction(page,store='架空共用入金'){
+ await page.getByText('照合済み取引を訂正（1件）',{exact:true}).click();
+ const choice=page.getByLabel(store+'の照合結果を訂正',{exact:true});
+ await expect(choice).toHaveValue('in');
+ const section=choice.locator('xpath=ancestor::section[1]');
+ const save=section.getByRole('button',{name:'訂正を保存',exact:true});
+ await expect(save).toBeDisabled();
+ await choice.selectOption('none');
+ return {choice,section,save};
+}
+test('取消と保存失敗で元明細を維持し、明示再試行で照合結果だけ訂正する',async({page})=>{
+ await load(page,'105,000円');
+ const {choice,section,save}=await correction(page);
+ const source=await page.evaluate(()=>window.balanceTest.record('transactions/shared-income'));
+ page.once('dialog',d=>d.dismiss());await save.click();
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ await expect(choice).toHaveValue('none');
+ await page.evaluate(()=>{window.balanceTest.failWrite=true});
+ page.once('dialog',d=>d.accept());await save.click();
+ await expect(section.getByRole('status')).toContainText('訂正できませんでした');
+ await expect(choice).toHaveValue('none');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ page.once('dialog',d=>d.accept());await save.click();
+ await expect(page.locator('#balanceReadStatus')).toContainText('照合結果を訂正しました');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual(['accountBalances/shared/reviews/shared-income']);
+ expect(await page.evaluate(()=>window.balanceTest.record('transactions/shared-income'))).toEqual(source);
+ await load(page,'100,000円');
+ await page.getByText('照合済み取引を訂正（1件）',{exact:true}).click();
+ await expect(page.getByLabel('架空共用入金の照合結果を訂正')).toHaveValue('none');
+});
+test('別端末が照合を更新したら再取得時とトランザクション時の両方で拒否する',async({page})=>{
+ await load(page,'105,000円');
+ let form=await correction(page);
+ await page.evaluate(()=>window.balanceTest.changeReview('shared'));
+ page.once('dialog',d=>d.accept());await form.save.click();
+ await expect(form.section.getByRole('status')).toContainText('訂正できませんでした');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ await load(page,'105,000円');form=await correction(page);
+ await page.evaluate(()=>{window.balanceTest.changeOnTransaction=true});
+ page.once('dialog',d=>d.accept());await form.save.click();
+ await expect(form.section.getByRole('status')).toContainText('訂正できませんでした');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+});
+test('個人家計へ切り替えたら共用の候補を破棄し本人の照合だけ訂正する',async({page})=>{
+ await load(page,'105,000円');await correction(page);
+ await page.locator('[data-mode="personal"]').click();
+ await expect(panel(page)).toContainText('本人の口座');
+ await expect(page.getByLabel('架空共用入金の照合結果を訂正')).toHaveCount(0);
+ await load(page,'203,000円');const form=await correction(page,'架空本人入金');
+ page.once('dialog',d=>d.accept());await form.save.click();
+ await expect(page.locator('#balanceReadStatus')).toContainText('照合結果を訂正しました');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual(['personalSettings/a/accountBalances/current/reviews/private-income']);
+ await load(page,'200,000円');
+});
