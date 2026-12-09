@@ -2,11 +2,11 @@ import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 test('年払いの通常画面と保存経路: 部分取得を拒否し、再試行・家計切替・保存後再取得を検証',async({page})=>{
  const app=await readFile('public/app.mjs','utf8'),sdk=await readFile('tests/recurring-live-sdk-fixture.mjs','utf8');
- expect(app.split('const annualLiveEnabled=false;')).toHaveLength(2);
+ expect(app.split('const annualLiveEnabled=true;')).toHaveLength(2);
+ expect(app.split('const accountBalanceEnabled=false;')).toHaveLength(2);
  await page.route('**/*',route=>{
   const url=new URL(route.request().url());
   if(url.origin!=='http://127.0.0.1:4178')return route.abort();
-  if(url.pathname==='/app.mjs')return route.fulfill({contentType:'text/javascript',body:app.replace('const annualLiveEnabled=false;','const annualLiveEnabled=true;')});
   if(url.pathname==='/firebase-sdk.mjs')return route.fulfill({contentType:'text/javascript',body:sdk});
   if(url.pathname==='/__/firebase/init.json')return route.fulfill({contentType:'application/json',body:'{"projectId":"demo-recurring-ui"}'});
   return route.continue();
@@ -15,6 +15,7 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  await expect(page.getByText('操作対象：共通家計',{exact:true})).toBeVisible();
  await expect(page.getByText('ホームは月払いのみ。',{exact:false})).toBeVisible();
  await page.locator('#nav [data-tab="review"]').click();
+ await expect(page.locator('#accountBalancePanel')).toHaveCount(0);
  await page.getByRole('button',{name:'固定費を管理'}).click();
  await expect(page.getByRole('alert')).toContainText('取得できません');
  await expect(page.locator('#recurringTotals')).toHaveCount(0);
