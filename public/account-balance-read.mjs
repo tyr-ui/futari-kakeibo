@@ -28,7 +28,7 @@ export async function loadBalanceEstimate(api,db,{scope,uid,asOf,isCurrent}={}){
   const [txs,reviewDocs]=await Promise.all([getDocsFromServer(ledger),getDocsFromServer(reviewQuery)]);
   if(!isCurrent())return unavailable('context-changed');
   if(!fresh(txs)||!fresh(reviewDocs))return unavailable('incomplete-history');
-  const reviews=reviewDocs.docs.map(d=>readBalanceReview(d.data(),d.id,scope,uid,b.revision));
+  const reviews=reviewDocs.docs.map(d=>{const data=d.data(),review=readBalanceReview(data,d.id,scope,uid,b.revision);return review&&Number.isSafeInteger(data.reviewRevision)&&data.reviewRevision>0?{...review,reviewRevision:data.reviewRevision}:null});
   if(reviews.some(r=>!r))return unavailable('invalid-reviews');
   // Separate queries are not an atomic snapshot. A baseline change is detected;
   // transaction changes are fingerprint-checked by the calculator and on save.
