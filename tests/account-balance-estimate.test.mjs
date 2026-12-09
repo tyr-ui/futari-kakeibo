@@ -45,3 +45,10 @@ test('同一の個人・共用範囲でも口座を特定できない銀行明�
   const r=run([row('unknown-account','income',20000,{accountMatch:undefined}),row('other-account','expense',3000,{accountMatch:false}),row('known-account','expense',1000),row('conflicting','income',8000,{accountMatch:false,accountImpact:'in'}),row('invalid','income',9000,{accountMatch:'true'}),row('explicit','income',4000,{accountMatch:undefined,accountImpact:'in'})]);
   assert.deepEqual(r,{status:'partial',estimatedBalance:103000,net:3000,applied:2,pending:0,unresolved:3,nonAccount:1});
 });
+
+test('前日終了時点の基準から当日の確定出金を反映し翌日も再計算する',()=>{
+ const baseline={date:'2027-01-01',balance:100000};
+ const rows=[row('same-day','expense',5000)];
+ assert.equal(run(rows,{baseline,asOf:'2027-01-02'}).estimatedBalance,95000);
+ assert.equal(run(rows,{baseline,asOf:'2027-01-03'}).estimatedBalance,95000);
+});
