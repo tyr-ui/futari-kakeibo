@@ -70,3 +70,35 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  await expect(page.getByText('架空復元会費',{exact:true})).toBeVisible();
  await expect(page.locator('#recurringTotals')).toContainText('9,000円');
 });
+
+
+test('ホームの年払い込み集計は明示取得のみ・失敗時は部分集計せず家計切替で破棄する',async({page})=>{
+ const sdk=await readFile('tests/recurring-live-sdk-fixture.mjs','utf8');
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!=='http://127.0.0.1:4178')return route.abort();
+  if(url.pathname==='/firebase-sdk.mjs')return route.fulfill({contentType:'text/javascript',body:sdk});
+  if(url.pathname==='/__/firebase/init.json')return route.fulfill({contentType:'application/json',body:'{"projectId":"demo-recurring-ui"}'});
+  return route.continue();
+ });
+ await page.goto('/');
+ const card=page.locator('[data-home-section="fixed"]');
+ await expect(card).toContainText('ホームは月払いのみ。');
+ expect(await page.evaluate(()=>window.recurringTest.reads.filter(p=>p==='annualFixedCosts'))).toEqual([]);
+ await card.getByRole('button',{name:'年払い込みの予定を取得',exact:true}).click();
+ await expect(card.getByRole('alert')).toContainText('取得できません');
+ await expect(card).not.toContainText('1,000円');
+ await page.evaluate(()=>{window.recurringTest.failAnnual=false;window.recurringTest.reads=[]});
+ await card.getByRole('button',{name:'年払い込みの予定を再試行'}).click();
+ await expect(card).toContainText('年払い込み月平均');
+ await expect(card).toContainText('2,000円');
+ expect(await page.evaluate(()=>window.recurringTest.reads.filter(p=>p==='annualFixedCosts').length)).toBe(2);
+ const month=page.locator('#month'),year=(await month.inputValue()).slice(0,4);
+ await month.fill(year+'-06');
+ await expect(card).toContainText('13,000円');
+ expect(await page.evaluate(()=>window.recurringTest.reads.filter(p=>p==='annualFixedCosts').length)).toBe(2);
+ await page.locator('[data-mode="personal"]').click();
+ await expect(card).toContainText('ホームは月払いのみ。');
+ await expect(card).not.toContainText('13,000円');
+ expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual([]);
+});
