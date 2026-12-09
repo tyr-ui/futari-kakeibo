@@ -16,3 +16,7 @@ if(!db||db.type!=='FIRESTORE_NATIVE'||![undefined,'DATABASE_EDITION_UNSPECIFIED'
 const sites=read(['hosting:sites:list'])?.sites;
 if(!Array.isArray(sites)||!sites.some(s=>s.name?.endsWith('/sites/'+project)||s.site===project||s.siteId===project))throw new Error('Expected default Hosting site');
 console.log('Dedicated Firebase project, Web app, Firestore and Hosting checked.');
+
+// This also runs when manual deploy is unchecked. Only GET calls; no source or token logging.
+const {checkDeployedRules}=await import('./check-deployed-rules.mjs');
+await checkDeployedRules();
