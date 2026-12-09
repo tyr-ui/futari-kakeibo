@@ -450,7 +450,7 @@ test('統合公開候補Rulesで固定費・基準残高の権限分離とサー
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async ctx=>{for(const [uid,enabled] of [['a',true],['b',true],['disabled',false]])await setDoc(doc(ctx.firestore(),'members',uid),{enabled})});
   const a=env.authenticatedContext('a',google).firestore(),b=env.authenticatedContext('b',google).firestore();
-  const api={doc,collection,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp};
+  const api={doc,collection,getDocsFromServer,runTransaction,serverTimestamp};
   const current=()=>true;
   const now=new Date(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
   const tomorrow=new Date(Date.parse(today)+86400000).toISOString().slice(0,10);
