@@ -21,7 +21,7 @@ test('修正履歴に変更前後を残し、取引としては作成しない',
  assert.equal(update({date:old.date,balance:old.balance}).changed,false);
 });
 test('再照合は後の日付、過去への変更は明示修正のみ',()=>{
- const next={date:'2026-12-08',balance:80000};
+ const next={date:'2026-12-07',balance:80000};
  assert.equal(update(next,{operation:'reconcile'}).history.operation,'reconcile');
  for(const date of ['2026-12-01','2026-11-30'])assert.throws(()=>update({date,balance:1},{operation:'reconcile'}),/reconcile-date-must-advance/);
  assert.equal(update({date:'2026-11-30',balance:1}).history.operation,'correct');
@@ -39,6 +39,18 @@ test('個人の別ユーザー・別家計を拒否し、共用履歴を個人�
  assert.throws(()=>update(params.next,{scope:'shared'}),/invalid-current/);
  const shared=planBaselineChange({...params,scope:'shared'});
  assert.equal(Object.hasOwn(shared.next,'ownerUid'),false);
- const other=update({date:'2026-12-08',balance:50000},{current:shared.next,scope:'shared',actorUid:'demo-partner',operation:'reconcile'});
+ const other=update({date:'2026-12-07',balance:50000},{current:shared.next,scope:'shared',actorUid:'demo-partner',operation:'reconcile'});
  assert.equal(other.history.actorUid,'demo-partner');assert.equal(other.next.scope,'shared');
+});
+
+import {lastCompletedBalanceDay} from '../public/account-balance-baseline.mjs';
+test('当日途中の基準残高を拒否し、前日終了時点のみ許容する',()=>{
+ assert.equal(lastCompletedBalanceDay('2027-01-01'),'2026-12-31');
+ assert.equal(lastCompletedBalanceDay('2028-03-01'),'2028-02-29');
+ assert.equal(lastCompletedBalanceDay('2000-01-01'),null);
+ assert.equal(lastCompletedBalanceDay('2027-02-30'),null);
+ assert.throws(()=>planBaselineChange({...params,next:{date:params.observedToday,balance:100000}}),/baseline-day-not-completed/);
+ assert.throws(()=>update({date:params.observedToday,balance:100000}),/baseline-day-not-completed/);
+ assert.throws(()=>update({date:params.observedToday,balance:100000},{operation:'reconcile'}),/baseline-day-not-completed/);
+ assert.equal(planBaselineChange({...params,next:{date:'2026-12-07',balance:100000}}).next.date,'2026-12-07');
 });
