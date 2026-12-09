@@ -59,3 +59,13 @@ test('個別候補の一覧は同じ検証条件を使い、重複や確認済�
  for(const {row,allowed} of candidates){assert.ok(allowed.includes('none'));for(const impact of allowed)assert.equal(previewIndividualBalanceReview(context,{id:row.id,impact}).items[0].id,row.id)}
  assert.deepEqual(individualBalanceCandidates({...context,snapshot:{...context.snapshot,fromCache:true}}),[]);
 });
+
+import {balanceCorrectionCandidates} from '../public/account-balance-batch-review.mjs';
+test('訂正候補は現在の確認済み取引だけを表示し、方向・変更・重複を検証する',()=>{
+ const review={scope:'personal',viewerUid:uid,id:a.id,fingerprint:balanceReviewFingerprint(a),impact:'in',reviewRevision:2};
+ const context=ctx(rows,{reviews:[review]});
+ const found=balanceCorrectionCandidates(context);
+ assert.deepEqual(found.map(c=>[c.row.id,c.allowed,c.review.reviewRevision]),[['salary',['in','none'],2]]);
+ assert.equal(estimateFromLedgerSnapshot({...context,reviews:[{...review,impact:'none'}]}).estimatedBalance,100000);
+ for(const altered of [ctx([{...a,amount:60000},...rows.slice(1)],{reviews:[review]}),ctx([...rows,row('duplicate','income',50000,{store:'salary',source:'mail'})],{reviews:[review]}),ctx(rows,{reviews:[{...review,reviewRevision:0}]}),ctx(rows,{reviews:[{...review,impact:'out'}]}),{...context,snapshot:{...context.snapshot,fromCache:true}}])assert.deepEqual(balanceCorrectionCandidates(altered),[]);
+});
