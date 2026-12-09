@@ -10,6 +10,10 @@ const docs=new Map([
  ['annualFixedCosts/fee',plan('架空共用年会費',12000,{cycle:'annual',paymentMonth:6})],
  ['personalSettings/a/annualFixedCosts/private',plan('架空個人年会費',6000,{cycle:'annual',paymentMonth:7})],
 ]);
+if(new URLSearchParams(location.search).has('fixedDetails')){
+ docs.set('fixedCosts/stopped',plan('架空停止月払い',500,{active:false,day:10}));
+ docs.set('annualFixedCosts/stopped-annual',plan('架空停止年払い',2400,{active:false,cycle:'annual',paymentMonth:2,day:28}));
+}
 const metadata={fromCache:false,hasPendingWrites:false};
 const auth={currentUser:{uid:'a'}};
 const control={failAnnual:true,holdAnnual:false,release:null,reads:[],writes:[],changeOnSecondRead:false};
