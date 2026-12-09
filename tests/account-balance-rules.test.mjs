@@ -11,7 +11,7 @@ import {readBalanceReview,saveBalanceReviewsExperiment,correctBalanceReviewExper
 import {balanceExperimentProject,saveBalanceBaselineExperiment} from '../experiments/account-balance-baseline-transaction.mjs';
 
 test('基準残高と履歴の原子的保存・権限・競合（試験用Rulesのみ）',async t=>{
- const original=await readFile('firestore.rules','utf8'),fragment=await readFile('experiments/account-balance-trial.rules','utf8'),marker='  match /{doc=**}';
+ const original=await readFile('experiments/firestore-pre-annual-balance.rules','utf8'),fragment=await readFile('experiments/account-balance-trial.rules','utf8'),marker='  match /{doc=**}';
  assert.equal(original.split(marker).length,2);
  const env=await initializeTestEnvironment({projectId:balanceExperimentProject,firestore:{rules:original.replace(marker,fragment+marker)}});
  try{
