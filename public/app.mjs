@@ -1,4 +1,5 @@
 import {readBalanceBaseline,saveBalanceBaseline} from './account-balance-baseline-store.mjs';
+import {lastCompletedBalanceDay} from './account-balance-baseline.mjs';
 import {previewIndividualBalanceReview,individualBalanceCandidates,balanceReviewGroups,previewBalanceBatch,balanceBatchLimit} from './account-balance-batch-review.mjs';
 import {saveBalanceReviews} from './account-balance-review-store.mjs';
 import {loadBalanceEstimate} from './account-balance-read.mjs';
@@ -151,22 +152,24 @@ function wireBalanceRead(){
    if(!current())return;
    notice.textContent=existing?'現在の基準：'+existing.date+' 終了時点 '+yen(existing.balance):'基準残高は未設定です。';
    const form=document.createElement('form');form.id='baselineForm';form.dataset.dirty='false';
-   form.innerHTML='<p class="small">銀行で確認した日付の終了時点の残高を入力してください。残高の差額を取引として登録することはありません。基準を更新すると以前の口座確認は新しい基準には引き継ぎません。</p><label for="baselineDate">基準日</label><input id="baselineDate" type="date" required><label for="baselineAmount">実残高（円）</label><input id="baselineAmount" type="number" inputmode="numeric" step="1" required>'+ (existing?'<label for="baselineOperation">変更方法</label><select id="baselineOperation"><option value="reconcile">新しい日付の実残高で照合</option><option value="correct">基準残高の誤りを訂正</option></select>':'')+'<button type="submit" class="primary">基準残高を保存</button><button type="button" id="baselineCancel">閉じる</button><p id="baselineError" role="status" class="small"></p>';
+   form.innerHTML='<p class="small">前日以前の、銀行で確認した日付の終了時点の残高を入力してください。当日途中の残高は基準にできません。残高の差額を取引として登録することはありません。基準を更新すると以前の口座確認は新しい基準には引き継ぎません。</p><label for="baselineDate">基準日</label><input id="baselineDate" type="date" required><label for="baselineAmount">実残高（円）</label><input id="baselineAmount" type="number" inputmode="numeric" step="1" required>'+ (existing?'<label for="baselineOperation">変更方法</label><select id="baselineOperation"><option value="reconcile">新しい日付の実残高で照合</option><option value="correct">基準残高の誤りを訂正</option></select>':'')+'<button type="submit" class="primary">基準残高を保存</button><button type="button" id="baselineCancel">閉じる</button><p id="baselineError" role="status" class="small"></p>';
    const date=form.querySelector('#baselineDate'),amount=form.querySelector('#baselineAmount'),error=form.querySelector('#baselineError');
-   date.max=asOf;date.value=existing?.date??asOf;amount.value=existing?String(existing.balance):'';
+   const completed=lastCompletedBalanceDay(asOf);
+   if(!completed){notice.textContent='登録可能な基準日を確認できません。';return}
+   date.max=completed;date.value=existing?.date??completed;amount.value=existing?String(existing.balance):'';
    form.addEventListener('input',()=>{form.dataset.dirty='true'});
    form.querySelector('#baselineCancel').onclick=()=>{if(saving)return;if(form.dataset.dirty==='true'&&!confirm('未保存の入力を破棄しますか？'))return;editor.replaceChildren()};
    form.onsubmit=async event=>{
     event.preventDefault();if(saving||!current())return;
     const balance=amount.valueAsNumber,day=date.value,operation=existing?form.querySelector('#baselineOperation').value:'initialize';
-    if(amount.value===''||!Number.isSafeInteger(balance)||!day||day>asOf){error.textContent='日付と整数の円を確認してください。';return}
+    if(amount.value===''||!Number.isSafeInteger(balance)||!day||day>date.max){error.textContent='前日以前の基準日と整数の円を確認してください。';return}
     if(!confirm((scope==='personal'?'本人の口座':'共通口座')+'の基準残高を '+day+' '+yen(balance)+' に設定しますか？'))return;
     saving=true;const unlock=lockPendingForm(form);open.disabled=true;button.disabled=true;
     try{
      const saved=await saveBalanceBaseline(api,db,uid,scope,{expectedRevision:existing?.revision??0,next:{date:day,balance},observedToday:today(),operation},current);
      if(!current())return;
      form.dataset.dirty='false';editor.replaceChildren();result.hidden=true;result.replaceChildren();status.textContent=saved.changed?'基準残高を保存しました。推定残高を取得し直してください。':'基準残高に変更はありません。';
-    }catch(err){if(current())error.textContent=err.message==='revision-conflict'?'別端末で基準残高が変更されました。取得し直してください。':err.message==='reconcile-date-must-advance'?'照合日は現在の基準日より後にしてください。同日・過去の訂正は変更方法を選び直してください。':'保存できませんでした。日付・残高・通信を確認してください。'}
+    }catch(err){if(current())error.textContent=err.message==='revision-conflict'?'別端末で基準残高が変更されました。取得し直してください。':err.message==='baseline-day-not-completed'?'当日途中の残高は基準にできません。前日以前の終了残高を確認してください。':err.message==='reconcile-date-must-advance'?'照合日は現在の基準日より後にしてください。同日・過去の訂正は変更方法を選び直してください。':'保存できませんでした。日付・残高・通信を確認してください。'}
     finally{unlock();saving=false;if(current()){open.disabled=false;button.disabled=false}}
    };
    editor.append(form);
