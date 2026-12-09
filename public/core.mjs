@@ -4,7 +4,9 @@ export const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',ye
 export const normalize=s=>s.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
 // Parse the search once, then reuse it for every row in the displayed month.
 export function ledgerSearchPredicate(query){
- const q=normalize(query);
+ // Join only explicit currency tokens; bare numbers in store names remain text.
+ const q=normalize(query).replace(/(^| )(-?(?:\d+|\d{1,3}(?:,\d{3})+)) 円(?= |$)/g,'$1$2円')
+  .replace(/(^| )(-?¥) (\d+|\d{1,3}(?:,\d{3})+)(?= |$)/g,'$1$2$3');
  if(!q)return ()=>true;
  if(/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\s*円)?$/.test(q)){
   const amount=Number(q.replace(/[,\s円]/g,''));
@@ -17,7 +19,8 @@ export function ledgerSearchPredicate(query){
    continue;
   }
   const date=term.match(/^(?:(\d{4})\/)?(\d{1,2})\/(\d{1,2})$/)
-   ??term.match(/^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日$/);
+   ??term.match(/^(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日$/)
+   ??term.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if(date)dates.push([date[1]?Number(date[1]):null,Number(date[2]),Number(date[3])]);
   else words.push(term);
  }
