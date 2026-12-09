@@ -11,10 +11,17 @@ const identity=(scope,uid)=>scope==='personal'?{scope,ownerUid:uid}:{scope};
 function sameScope(record,scope,uid){
  return record?.scope===scope&&(scope==='personal'?record.ownerUid===uid:!Object.hasOwn(record,'ownerUid'));
 }
+export function lastCompletedBalanceDay(observedToday){
+ if(!dateValid(observedToday))return null;
+ const previous=new Date(Date.parse(observedToday)-86400000).toISOString().slice(0,10);
+ return dateValid(previous)?previous:null;
+}
 export function planBaselineChange({scope,actorUid,current,expectedRevision,next,observedToday,operation}={}){
  if(!['personal','shared'].includes(scope)||!nonempty(actorUid))throw Error('invalid-scope');
  if(!validRevision(expectedRevision)||current===undefined)throw Error('invalid-revision');
- if(!dateValid(observedToday)||!hasExactKeys(next,['date','balance'])||!validValue(next)||next.date>observedToday)throw Error('invalid-baseline');
+ const latest=lastCompletedBalanceDay(observedToday);
+ if(!latest||!hasExactKeys(next,['date','balance'])||!validValue(next)||next.date>observedToday)throw Error('invalid-baseline');
+ if(next.date>latest)throw Error('baseline-day-not-completed');
  const id=identity(scope,actorUid);
  if(current!==null){
   const keys=[...Object.keys(id),'revision','date','balance','updatedBy'];
