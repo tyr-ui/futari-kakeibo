@@ -435,3 +435,56 @@ test('年払いの公開候補Rulesで登録・更新・停止・再開・逆方
   assert.equal((await getDoc(doc(a,'personalSettings/a/annualFixedCosts/restore-new'))).exists(),false);
  }finally{await trial.cleanup()}
 });
+
+import {saveBalanceBaseline} from '../public/account-balance-baseline-store.mjs';
+test('統合公開候補Rulesで固定費・基準残高の権限分離とサーバー時刻の基準日制約を検証する',async()=>{
+ const base=await readFile('firestore.rules','utf8'),annual=await readFile('experiments/annual-fixed-production-candidate.rules','utf8'),trial=await readFile('experiments/account-balance-trial.rules','utf8'),candidate=await readFile('experiments/annual-balance-production-candidate.rules','utf8');
+ const marker='  match /{doc=**}',start=annual.indexOf('  function validAnnualFixed(d) {'),end=annual.indexOf('  match /members/{uid} {',start);
+ assert.equal(annual.slice(0,start)+annual.slice(end),base);
+ const inserted=candidate.slice(annual.indexOf(marker),candidate.indexOf(marker));
+ assert.equal(candidate.replace(inserted,''),annual);
+ const withoutGuard=inserted.replace(/  \/\/ A baseline represents a completed JST day,[\s\S]*?(?=  function baselineFields)/,'').replace(' && completedBalanceDay(d.date)','').replace('  // Balance candidate paths; deployment requires separate approval.','  // Trial paths only. Injected by the emulator test, never deployed.');
+ assert.equal(withoutGuard,trial);
+ const env=await initializeTestEnvironment({projectId:'demo-kakeibo-combined-candidate',firestore:{rules:candidate}});
+ try{
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async ctx=>{for(const [uid,enabled] of [['a',true],['b',true],['disabled',false]])await setDoc(doc(ctx.firestore(),'members',uid),{enabled})});
+  const a=env.authenticatedContext('a',google).firestore(),b=env.authenticatedContext('b',google).firestore();
+  const api={doc,collection,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp};
+  const current=()=>true;
+  const now=new Date(),today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+  const tomorrow=new Date(Date.parse(today)+86400000).toISOString().slice(0,10);
+  const prior=new Date(Date.parse(today)-86400000).toISOString().slice(0,10);
+  const init={expectedRevision:0,next:{date:prior,balance:100000},observedToday:today,operation:'initialize'};
+  await assertSucceeds(saveBalanceBaseline(api,a,'a','shared',init,current));
+  await assertSucceeds(saveBalanceBaseline(api,a,'a','personal',init,current));
+  const baseRef=doc(a,'accountBalances/shared'),privateRef=doc(a,'personalSettings/a/accountBalances/current');
+  const original=(await getDoc(baseRef)).data();
+  // Bypass the client validation deliberately; the Rules must reject these atomic writes.
+  for(const date of [today,tomorrow,'2024-02-30','2025-02-29']){
+   const batch=writeBatch(a);
+   batch.set(baseRef,{...original,date,balance:1,revision:2,historyId:'r2',updatedBy:'a',updatedAt:serverTimestamp()});
+   batch.set(doc(baseRef,'history','r2'),{scope:'shared',revision:2,operation:'correct',actorUid:'a',previous:{date:original.date,balance:original.balance},next:{date,balance:1},createdAt:serverTimestamp()});
+   await assertFails(batch.commit());
+   assert.equal((await getDoc(baseRef)).data().revision,1);
+   assert.equal((await getDoc(doc(baseRef,'history','r2'))).exists(),false);
+  }
+  const fixed=recurringFixedStore(api,a,{scope:'shared',uid:'a',isCurrent:current});
+  const own=recurringFixedStore(api,a,{scope:'personal',uid:'a',isCurrent:current});
+  const plan={name:'架空年会費',amount:12000,day:1,category:'other',active:true,cycle:'annual',paymentMonth:12};
+  await fixed.save('sample',plan);await own.save('sample',plan);
+  assert.equal((await fixed.load()).annual[0].amount,12000);
+  assert.equal((await getDoc(baseRef)).data().balance,100000);
+  await assertSucceeds(getDoc(doc(b,'accountBalances/shared')));
+  await assertSucceeds(getDoc(doc(b,'annualFixedCosts/sample')));
+  await assertFails(getDoc(doc(b,'personalSettings/a/accountBalances/current')));
+  await assertFails(getDoc(doc(b,'personalSettings/a/annualFixedCosts/sample')));
+  await assertFails(updateDoc(doc(b,'personalSettings/a/accountBalances/current'),{balance:1}));
+  await assertFails(deleteDoc(doc(b,'personalSettings/a/annualFixedCosts/sample')));
+  for(const db of [env.authenticatedContext('disabled',google).firestore(),env.authenticatedContext('outside',google).firestore(),env.unauthenticatedContext().firestore()]){
+   await assertFails(getDoc(doc(db,'accountBalances/shared')));
+   await assertFails(getDoc(doc(db,'annualFixedCosts/sample')));
+  }
+  assert.equal((await getDoc(privateRef)).data().balance,100000);
+ }finally{await env.cleanup()}
+});
