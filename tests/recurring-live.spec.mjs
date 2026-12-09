@@ -102,3 +102,29 @@ test('ホームの年払い込み集計は明示取得のみ・失敗時は部�
  await expect(card).not.toContainText('13,000円');
  expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual([]);
 });
+
+
+test('表示月以外の年払いと停止中の固定費も金額・周期・費目を確認できる',async({page})=>{
+ const sdk=await readFile('tests/recurring-live-sdk-fixture.mjs','utf8');
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!=='http://127.0.0.1:4178')return route.abort();
+  if(url.pathname==='/firebase-sdk.mjs')return route.fulfill({contentType:'text/javascript',body:sdk});
+  if(url.pathname==='/__/firebase/init.json')return route.fulfill({contentType:'application/json',body:'{"projectId":"demo-recurring-ui"}'});
+  return route.continue();
+ });
+ await page.setViewportSize({width:390,height:664});
+ await page.goto('/?fixedDetails');
+ await page.evaluate(()=>{window.recurringTest.failAnnual=false});
+ await page.locator('#nav [data-tab="review"]').click();
+ await page.getByRole('button',{name:'固定費を管理'}).click();
+ await expect(page.locator('#recurringTotals')).toBeVisible();
+ const month=page.locator('#month'),year=(await month.inputValue()).slice(0,4);await month.fill(year+'-01');
+ const annual=page.locator('article.item').filter({hasText:'架空共用年会費'});
+ await expect(annual).toContainText('年払い');await expect(annual).toContainText('6月31日予定');await expect(annual).toContainText('その他');await expect(annual).toContainText('12,000円');
+ const inactive=page.locator('details.fixed-inactive');await expect(inactive.locator('summary')).toContainText('2件');await inactive.locator('summary').click();
+ const monthly=inactive.locator('.item').filter({hasText:'架空停止月払い'}),yearly=inactive.locator('.item').filter({hasText:'架空停止年払い'});
+ await expect(monthly).toContainText('月払い ・ 毎月10日予定 ・ その他');await expect(monthly).toContainText('500円');
+ await expect(yearly).toContainText('年払い ・ 2月28日予定 ・ その他');await expect(yearly).toContainText('2,400円');
+ expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual([]);
+});
