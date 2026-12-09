@@ -84,3 +84,15 @@ export function confirmIndividualBalanceReview(context,preview,{confirmed}={}){
  if(current.items[0].fingerprint!==preview.items[0].fingerprint||current.total!==preview.total)throw Error('selection-changed');
  return [{scope:current.scope,viewerUid:current.viewerUid,id:current.items[0].id,fingerprint:current.items[0].fingerprint,impact:current.impact}];
 }
+
+// Corrections reuse individual eligibility, but require an existing current review.
+export function balanceCorrectionCandidates(context){
+ if(estimateFromLedgerSnapshot(context).status==='unavailable')return [];
+ const reviewed=new Map((context.reviews??[]).map(r=>[r.id,r])),match=candidateIndex(context.snapshot.rows),rows=[];
+ for(const row of context.snapshot.rows){
+  const review=reviewed.get(row.id);
+  if(!review||review.fingerprint!==balanceReviewFingerprint(row)||!Number.isSafeInteger(review.reviewRevision)||review.reviewRevision<1)continue;
+  try{const candidate=individualCandidate(context,row,new Map(),match);if(candidate.allowed.includes(review.impact))rows.push({...candidate,review});}catch{}
+ }
+ return rows;
+}
