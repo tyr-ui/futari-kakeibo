@@ -16,7 +16,7 @@ export function recurringFixedStore(api,db,{scope,uid,isCurrent}){
   validateRecurringFixedCost(row);return row;
  };
  const same=()=>Error('同じIDの固定費が別の周期にもあります。開き直してください。');
- async function load(){
+ async function readPair(){
   check();
   const [m,a]=await Promise.all(['monthly','annual'].map(c=>api.getDocsFromServer(api.collection(db,...parent,collectionName[c]))));
   check();
@@ -27,9 +27,10 @@ export function recurringFixedStore(api,db,{scope,uid,isCurrent}){
   return {monthly,annual};
  }
  // Query reads of two collections are not a single snapshot in the Web SDK.
- // On explicit backup only, reject visible changes between two completed reads.
- async function loadForBackup(){
-  const first=await load(),second=await load();
+ // On explicit screen/backup retrieval, reject visible changes between two
+ // completed reads. This is not an atomic snapshot; do not poll automatically.
+ async function load(){
+  const first=await readPair(),second=await readPair();
   check();
   const equal=(before,after)=>{
    if(before.length!==after.length)return false;
@@ -41,9 +42,10 @@ export function recurringFixedStore(api,db,{scope,uid,isCurrent}){
      [...fields,'cycle','paymentMonth','createdBy','updatedBy'].every(k=>old[k]===row[k]);
    });
   };
-  if(!equal(first.monthly,second.monthly)||!equal(first.annual,second.annual))throw Error('固定費が取得中に変更されました。時間をおいて再度保存してください。');
+  if(!equal(first.monthly,second.monthly)||!equal(first.annual,second.annual))throw Error('固定費が取得中に変更されました。時間をおいて再取得してください。');
   return second;
  }
+ const loadForBackup=load;
  async function save(id,value,old=null){
   check();if(!validId(id)||old&&old.id!==id)throw Error('固定費のIDを確認してください。');
   validateRecurringFixedCost(value);
