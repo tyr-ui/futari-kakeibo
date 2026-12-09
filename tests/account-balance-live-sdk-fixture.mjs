@@ -1,6 +1,6 @@
 // Synthetic SDK for normal-screen balance tests. Never contacts Firebase.
 let clock=1;
-const stamp=()=>({n:clock++});
+const stamp=()=>({n:clock++,isEqual(other){return this.n===other?.n}});
 const baseline=(scope,balance)=>({scope,...(scope==='personal'?{ownerUid:'a'}:{}),revision:1,date:'2026-12-07',balance,updatedBy:'a',historyId:'r1',updatedAt:stamp()});
 const row=(store,amount,scope)=>({date:'2026-12-08',store,amount,kind:'income',paymentMethod:'bank',source:'manual',status:'confirmed',parts:{},note:'',...(scope==='personal'?{ownerUid:'a'}:{})});
 const shared=row('架空共用入金',5000,'shared'),personal=row('架空本人入金',3000,'personal');
@@ -11,8 +11,12 @@ const docs=new Map([
  ['accountBalances/shared',baseline('shared',100000)],['personalSettings/a/accountBalances/current',baseline('personal',200000)],
  ['accountBalances/shared/reviews/shared-income',review(shared,'shared')],['personalSettings/a/accountBalances/current/reviews/private-income',review(personal,'personal')]
 ]);
+// Annual data shares the same synthetic DB as balance records.
+const annual=(name,amount)=>({name,amount,day:1,category:'other',active:true,cycle:'annual',paymentMonth:12,createdBy:'a',updatedBy:'a',createdAt:stamp(),updatedAt:stamp()});
+docs.set('annualFixedCosts/shared-fee',annual('架空共用年会費',12000));
+docs.set('personalSettings/a/annualFixedCosts/private-fee',annual('架空本人年会費',6000));
 const metadata={fromCache:false,hasPendingWrites:false},auth={currentUser:{uid:'a'}};
-const control={writes:[],reads:[],failWrite:false,changeOnTransaction:false,changeReview(scope){const path=scope==='personal'?'personalSettings/a/accountBalances/current/reviews/private-income':'accountBalances/shared/reviews/shared-income';const old=docs.get(path);docs.set(path,{...old,reviewRevision:old.reviewRevision+1});},record(path){return structuredClone(docs.get(path))}};
+const control={writes:[],reads:[],failWrite:false,changeOnTransaction:false,changeReview(scope){const path=scope==='personal'?'personalSettings/a/accountBalances/current/reviews/private-income':'accountBalances/shared/reviews/shared-income';const old=docs.get(path);docs.set(path,{...old,reviewRevision:old.reviewRevision+1});},record(path){return JSON.parse(JSON.stringify(docs.get(path)))}};
 window.balanceTest=control;
 const ref=(kind,...segments)=>({kind,path:segments.map(s=>typeof s==='string'?s:s.path).join('/')});
 const snap=p=>{const data=docs.get(p);return {id:p.split('/').at(-1),exists:()=>data!==undefined,data:()=>data,metadata}};
