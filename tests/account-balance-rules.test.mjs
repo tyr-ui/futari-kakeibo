@@ -24,7 +24,7 @@ test('基準残高と履歴の原子的保存・権限・競合（試験用Rules
   const shared=db=>doc(db,'accountBalances/shared'),privateA=db=>doc(db,'personalSettings/a/accountBalances/current');
   const history=(base,revision)=>doc(base,'history','r'+revision);
   const init={expectedRevision:0,next:{date:'2026-12-01',balance:100000},observedToday:'2026-12-08',operation:'initialize'};
-  const reconcile={expectedRevision:1,next:{date:'2026-12-08',balance:120000},observedToday:'2026-12-08',operation:'reconcile'};
+  const reconcile={expectedRevision:1,next:{date:'2026-12-08',balance:120000},observedToday:'2026-12-09',operation:'reconcile'};
   const save=(db,uid,scope,change)=>saveBalanceBaselineExperiment(db,uid,scope,change);
   await t.test('初回登録と履歴を同時に作り、本人・共用を分離',async()=>{
    await assertSucceeds(save(a,'a','personal',init));await assertSucceeds(save(a,'a','shared',init));
