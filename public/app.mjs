@@ -1,7 +1,7 @@
 import {readBalanceBaseline,saveBalanceBaseline} from './account-balance-baseline-store.mjs';
 import {lastCompletedBalanceDay} from './account-balance-baseline.mjs';
-import {previewIndividualBalanceReview,individualBalanceCandidates,balanceReviewGroups,previewBalanceBatch,balanceBatchLimit} from './account-balance-batch-review.mjs';
-import {saveBalanceReviews} from './account-balance-review-store.mjs';
+import {previewIndividualBalanceReview,individualBalanceCandidates,balanceReviewGroups,previewBalanceBatch,balanceBatchLimit,balanceCorrectionCandidates} from './account-balance-batch-review.mjs';
+import {saveBalanceReviews,correctBalanceReview} from './account-balance-review-store.mjs';
 import {loadBalanceEstimate} from './account-balance-read.mjs';
 import {assertFixedWriteScope,assertFixedWriteTarget} from './fixed-cost-save.mjs';
 import {validateBankCandidate,bankCandidateDraft,bankCandidateMatches,resolveBankCandidate} from './bank-candidates.mjs';
@@ -198,6 +198,7 @@ function wireBalanceRead(){
    result.append(dl);result.hidden=false;
    wireBatchBalanceReviews(loaded,{result,button,open,status,current});
    wireIndividualBalanceReviews(loaded,{result,button,open,status,current});
+   wireBalanceCorrections(loaded,{result,button,open,status,current});
    status.textContent=summary.status==='partial'?'未反映の取引があります。実残高と照合してください。':'取得時点の推定値です。実残高と照合してください。';
   }catch{if(current())status.textContent='推定残高を取得できませんでした。'}
   finally{if(current()){button.disabled=false;open.disabled=false}}
@@ -283,6 +284,48 @@ function wireIndividualBalanceReviews(loaded,{result,button,open,status,current}
    };
   }
   if(limit<candidates.length){const more=document.createElement('button');more.type='button';more.textContent='さらに20件表示';more.onclick=()=>{limit+=20;draw()};list.append(more)}
+ }
+ draw();
+}
+function wireBalanceCorrections(loaded,{result,button,open,status,current}){
+ const {context,revision}=loaded,candidates=balanceCorrectionCandidates(context);
+ if(!candidates.length)return;
+ const labels={in:'この口座への入金',out:'この口座からの出金',none:'この口座の対象外'};
+ const section=document.createElement('details'),heading=document.createElement('summary'),list=document.createElement('div'),note=document.createElement('p');
+ heading.textContent='照合済み取引を訂正（'+candidates.length+'件）';
+ note.className='small';note.textContent='現在の照合結果を訂正します。元の明細は変更しません。重複候補や変更済みの明細は対象外です。';
+ section.append(heading,note,list);result.append(section);
+ let limit=20;
+ function draw(){
+  list.replaceChildren();
+  for(const {row,allowed,fingerprint,review} of candidates.slice(0,limit)){
+   const card=document.createElement('section'),title=document.createElement('p'),before=document.createElement('p'),choice=document.createElement('select'),save=document.createElement('button'),msg=document.createElement('p');
+   title.className='item';title.textContent=row.date+' ／ '+row.store+' ／ '+yen(row.amount);
+   before.textContent='現在：'+labels[review.impact];
+   choice.setAttribute('aria-label',row.store+'の照合結果を訂正');
+   for(const value of allowed){const option=document.createElement('option');option.value=value;option.textContent=labels[value];choice.append(option)}
+   choice.value=review.impact;save.type='button';save.textContent='訂正を保存';save.disabled=true;
+   choice.onchange=()=>{msg.textContent='';save.disabled=choice.value===review.impact};
+   msg.setAttribute('role','status');card.append(title,before,choice,save,msg);list.append(card);
+   save.onclick=async()=>{
+    if(saving||button.disabled||open.disabled||!current()||!allowed.includes(choice.value)||choice.value===review.impact)return;
+    const impact=choice.value;
+    if(!confirm(row.date+' '+row.store+' '+yen(row.amount)+' の照合結果を「'+labels[review.impact]+'」から「'+labels[impact]+'」へ訂正しますか？ 元の明細は変更しません。'))return;
+    saving=true;section.inert=true;button.disabled=true;open.disabled=true;
+    try{
+     const latest=await loadBalanceEstimate(api,db,{scope:context.scope,uid:context.ownerUid,asOf:context.asOf,isCurrent:current});
+     if(!current())return;
+     if(!latest.context||latest.revision!==revision)throw Error('baseline-changed');
+     const fresh=balanceCorrectionCandidates(latest.context).find(c=>c.row.id===row.id);
+     if(!fresh||fresh.fingerprint!==fingerprint||fresh.review.reviewRevision!==review.reviewRevision||fresh.review.impact!==review.impact||!fresh.allowed.includes(impact))throw Error('review-changed');
+     await correctBalanceReview(api,db,{scope:context.scope,uid:context.ownerUid,id:row.id,expectedRevision:revision,expectedReviewRevision:review.reviewRevision,expectedFingerprint:fingerprint,impact,confirmed:true,isCurrent:current});
+     if(!current())return;
+     result.hidden=true;result.replaceChildren();status.textContent='照合結果を訂正しました。推定残高を取得し直してください。';
+    }catch{if(current())msg.textContent='訂正できませんでした。明細・照合結果・基準残高の変更や通信を確認し、再取得してください。'}
+    finally{saving=false;section.inert=false;if(current()){button.disabled=false;open.disabled=false}}
+   };
+  }
+  if(limit<candidates.length){const more=document.createElement('button');more.type='button';more.textContent='さらに20件表示';more.onclick=()=>{if(!saving){limit+=20;draw()}};list.append(more)}
  }
  draw();
 }
