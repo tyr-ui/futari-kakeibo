@@ -93,3 +93,25 @@ test('only exact reviewed Firestore development dependency blobs pass the new pa
   assert.equal(reviewedDevDependencyPatch(...reviewed.slice(0,3)),false);
   assert.equal(reviewedDevDependencyPatch(reviewed[2],reviewed[3],reviewed[0],reviewed[1]),false);
 });
+
+import { inspectRulesRelease } from './check-deployed-rules.mjs'
+test('deployed rules check reads the current release twice and compares exact source hashes',async()=>{
+ const release='projects/futarikakeibo-f281b/releases/cloud.firestore',name='projects/futarikakeibo-f281b/rulesets/sample-1',local='rules_version = \'2\';\n';
+ const calls=[];
+ const get=async path=>{calls.push(path);return path===release?{rulesetName:name}:{name,source:{files:[{name:'firestore.rules',content:local}]}}};
+ const report=await inspectRulesRelease(get,local);
+ assert.equal(report.match,true);assert.equal(report.localSha256,report.deployedSha256);assert.match(report.localSha256,/^[a-f0-9]{64}$/);
+ assert.deepEqual(calls,[release,name,release]);
+ const mismatch=await inspectRulesRelease(get,local+'// change');
+ assert.equal(mismatch.match,false);assert.notEqual(mismatch.localSha256,mismatch.deployedSha256);
+ assert.deepEqual(Object.keys(report).sort(),['deployedSha256','localSha256','match']);
+});
+test('deployed rules check rejects cross-project, changed release and ambiguous source',async()=>{
+ const name='projects/futarikakeibo-f281b/rulesets/sample';
+ let calls=0;
+ await assert.rejects(inspectRulesRelease(async()=>{calls++;return {rulesetName:'projects/other/rulesets/sample'}},'local'),/Unexpected/);
+ assert.equal(calls,1);
+ await assert.rejects(inspectRulesRelease(async path=>path.includes('/releases/')?{rulesetName:name}:{name,source:{files:[{content:'a'},{content:'b'}]}},'local'),/single/);
+ let reads=0;
+ await assert.rejects(inspectRulesRelease(async path=>path.includes('/releases/')?{rulesetName:++reads===1?name:name+'-new'}:{name,source:{files:[{content:'a'}]}},'local'),/changed/);
+});
