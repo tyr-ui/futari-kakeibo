@@ -97,3 +97,28 @@ test('カード引落後の参考残高は家計切替で更新され、現在�
  await expect(panel.locator('#balanceReadResult > dl')).toContainText('205,000円');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('架空の引落予定を追加・取消すると参考残高だけ変化し、再読込で初期化する',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+ await page.setViewportSize({width:320,height:700});
+ await page.goto('/?demo=1&balance=1');
+ await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+ const panel=page.getByRole('region',{name:'口座の推定残高'}),scenario=panel.getByRole('region',{name:'カード引落後の参考残高'});
+ await panel.getByText('架空の引落予定を追加・取消',{exact:true}).click();
+ const form=panel.getByRole('form',{name:'架空の引落予定を追加'});
+ await form.getByLabel('架空の請求名').fill('架空追加請求');
+ await form.getByLabel('引落予定日').fill('2026-12-29');
+ await form.getByLabel('確定請求額（円）').fill('5000');
+ await form.getByLabel('この架空口座から引き落とすことを確認した').check();
+ await form.getByRole('button',{name:'架空の引落予定を追加',exact:true}).click();
+ await expect(scenario).toContainText('103,000円');
+ await expect(panel.locator('#balanceReadResult > dl')).toContainText('140,000円');
+ await panel.getByText('架空の引落予定を追加・取消',{exact:true}).click();
+ page.once('dialog',dialog=>dialog.accept());
+ await panel.getByRole('button',{name:'架空追加請求を取消',exact:true}).click();
+ await expect(scenario).toContainText('108,000円');
+ await page.reload();
+ await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+ await expect(scenario).toContainText('108,000円');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

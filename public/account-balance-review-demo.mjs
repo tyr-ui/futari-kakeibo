@@ -1,6 +1,7 @@
 // Demo-only source; no Firebase reads or writes. Use the real pure calculation.
 import {balanceHistoryWindow,balanceReviewFingerprint,estimateFromLedgerSnapshot} from './account-balance-ledger-adapter.mjs';
-import {singleParts,emptyParts,fixedSummary,validDate} from './core.mjs';
+import {singleParts,emptyParts,validDate} from './core.mjs';
+import {recurringFixedSummary} from './annual-fixed-costs.mjs';
 const shift=(date,days)=>new Date(Date.parse(date)+days*86400000).toISOString().slice(0,10);
 export function createBalanceDemo(asOf){
  const data={};
@@ -40,9 +41,9 @@ export function readDemoBalance(data,scope,rows,asOf){
 // Review-only candidates, not verified account obligations or a balance forecast.
 export function remainingDemoFixed(plans,rows,asOf){
  if(!validDate(asOf))throw Error('集計日が不正です');
- const fixed=fixedSummary(plans,rows,asOf.slice(0,7));
+ const fixed=recurringFixedSummary(plans,rows,asOf.slice(0,7));
  const items=[];let reviewCount=0,pastCount=0,total=0;
- for(const p of fixed.items){
+ for(const p of fixed.dueItems){
   // Even a unique confirmed exact match is only a candidate, not proof of payment.
   if(p.matches.length||p.references.length||p.sharedCandidates){reviewCount++;continue;}
   if(p.due<asOf){pastCount++;continue;}
@@ -86,4 +87,20 @@ export function demoDebitScenario({summary,records,scope,uid,accountId,asOf}){
  const after=summary.estimatedBalance-deduction;
  if(!linkedCount||!Number.isSafeInteger(deduction)||!Number.isSafeInteger(after))return null;
  return {after,deduction,linkedCount,sameDayCount,unlinkedCount,otherAccountCount,partial:summary.status==='partial'};
+}
+
+// Explicit fictional inputs only. Nothing is inferred from bank or card history.
+export function addDemoDebit(records,{scope,uid,accountId,asOf,id,label,date,amount,linked}){
+ scheduledDemoDebits(records,scope,uid,asOf);
+ const title=typeof label==='string'?label.trim():'';
+ if(!title||title.length>80||typeof id!=='string'||!id||records.some(r=>r.id===id)||!validDate(date)||date<asOf||date.slice(0,7)!==asOf.slice(0,7)||!Number.isSafeInteger(amount)||amount<=0||amount>100000000||typeof linked!=='boolean'||(linked&&(typeof accountId!=='string'||!accountId)))throw Error('今月の引落日・請求名・金額・口座を確認してください。');
+ const owned=r=>r.scope===scope&&(scope==='personal'?r.ownerUid===uid:r.ownerUid===undefined);
+ if(records.some(r=>owned(r)&&r.status==='scheduled'&&r.date===date&&r.amount===amount&&r.label===title))throw Error('同じ請求の引落予定がすでにあります。');
+ return [...records,{id,scope,ownerUid:scope==='personal'?uid:undefined,kind:'cardStatement',date,amount,status:'scheduled',label:title,...(linked?{accountId}:{})}];
+}
+export function cancelDemoDebit(records,{scope,uid,asOf,id}){
+ scheduledDemoDebits(records,scope,uid,asOf);
+ const matches=records.filter(r=>r.id===id&&r.scope===scope&&(scope==='personal'?r.ownerUid===uid:r.ownerUid===undefined)&&r.status==='scheduled');
+ if(matches.length!==1)throw Error('対象の予定を確認してください。');
+ return records.map(r=>r===matches[0]?{...r,status:'cancelled'}:r);
 }
