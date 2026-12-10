@@ -1,6 +1,6 @@
 // Synthetic SDK for normal-screen balance tests. Never contacts Firebase.
 let clock=1;
-const stamp=()=>({n:clock++,isEqual(other){return this.n===other?.n}});
+const stamp=()=>({n:clock++,seconds:1796800000,nanoseconds:clock,isEqual(other){return this.n===other?.n}});
 const baseline=(scope,balance)=>({scope,...(scope==='personal'?{ownerUid:'a'}:{}),revision:1,date:'2026-12-07',balance,updatedBy:'a',historyId:'r1',updatedAt:stamp()});
 const row=(store,amount,scope)=>({date:'2026-12-08',store,amount,kind:'income',paymentMethod:'bank',source:'manual',status:'confirmed',parts:{},note:'',...(scope==='personal'?{ownerUid:'a'}:{})});
 const shared=row('架空共用入金',5000,'shared'),personal=row('架空本人入金',3000,'personal');
@@ -11,6 +11,9 @@ const docs=new Map([
  ['accountBalances/shared',baseline('shared',100000)],['personalSettings/a/accountBalances/current',baseline('personal',200000)],
  ['accountBalances/shared/reviews/shared-income',review(shared,'shared')],['personalSettings/a/accountBalances/current/reviews/private-income',review(personal,'personal')]
 ]);
+for(const [path,scope,balance] of [['accountBalances/shared','shared',100000],['personalSettings/a/accountBalances/current','personal',200000]]){
+ docs.set(path+'/history/r1',{scope,...(scope==='personal'?{ownerUid:'a'}:{}),revision:1,operation:'initialize',actorUid:'a',previous:null,next:{date:'2026-12-07',balance},createdAt:stamp()});
+}
 // Annual data shares the same synthetic DB as balance records.
 const annual=(name,amount)=>({name,amount,day:1,category:'other',active:true,cycle:'annual',paymentMonth:12,createdBy:'a',updatedBy:'a',createdAt:stamp(),updatedAt:stamp()});
 docs.set('annualFixedCosts/shared-fee',annual('架空共用年会費',12000));

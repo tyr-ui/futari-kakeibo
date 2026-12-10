@@ -1,3 +1,4 @@
+import {balanceArchiveSection,wireBalanceArchive} from './account-balance-archive-ui.mjs';
 import {readBalanceBaseline,saveBalanceBaseline} from './account-balance-baseline-store.mjs';
 import {lastCompletedBalanceDay} from './account-balance-baseline.mjs';
 import {previewIndividualBalanceReview,individualBalanceCandidates,balanceReviewGroups,previewBalanceBatch,balanceBatchLimit,balanceCorrectionCandidates} from './account-balance-batch-review.mjs';
@@ -170,12 +171,18 @@ const bankLabels={incoming:'振込入金',outgoing:'口座出金',debitPlanned:'
 let demoBankRows=null;
 function bankDraftDirty(){const f=$('#bankDecision');return Boolean(f&&(f.elements.kind.value||f.elements.store.value||f.elements.confirmed.checked||(f.elements.category&&f.elements.category.value!=='unknown')))}
 function balanceSection(){
- return accountBalanceEnabled&&!demo?'<section class="card" id="accountBalancePanel" aria-label="口座の推定残高"><h2>口座の推定残高</h2><p class="small">対象は'+(mode==='personal'?'本人の口座':'共通口座')+'1つです。銀行へは接続しません。口座と照合済みの確定入出金だけを反映し、銀行の実残高を保証しません。</p><button type="button" id="balanceRead">今日の推定残高を取得</button><p id="balanceReadStatus" role="status" class="small">まだ取得していません。</p><div id="balanceReadResult" hidden></div><button type="button" id="baselineOpen">基準残高を設定・見直す</button><div id="baselineEditor"></div></section>':'';
+ return accountBalanceEnabled&&!demo?'<section class="card" id="accountBalancePanel" aria-label="口座の推定残高"><h2>口座の推定残高</h2><p class="small">対象は'+(mode==='personal'?'本人の口座':'共通口座')+'1つです。銀行へは接続しません。口座と照合済みの確定入出金だけを反映し、銀行の実残高を保証しません。</p><button type="button" id="balanceRead">今日の推定残高を取得</button><p id="balanceReadStatus" role="status" class="small">まだ取得していません。</p><div id="balanceReadResult" hidden></div><button type="button" id="baselineOpen">基準残高を設定・見直す</button><div id="baselineEditor"></div>'+balanceArchiveSection()+'</section>':'';
 }
 function wireBalanceRead(){
  const button=$('#balanceRead'),status=$('#balanceReadStatus'),result=$('#balanceReadResult');
  if(!button||!status||!result)return;
  const open=$('#baselineOpen'),editor=$('#baselineEditor');
+ const panel=$('#accountBalancePanel');
+ wireBalanceArchive({panel,api,db,today,getContext:()=>{
+  const scope=mode,uid=user?.uid,epoch=personalEpoch,shared=sharedEpoch,selected=month;
+  if(saving||!uid||!['shared','personal'].includes(scope)||editor.querySelector('form')?.dataset.dirty==='true')return null;
+  return {scope,uid,isCurrent:()=>panel.isConnected&&tab==='review'&&mode===scope&&user?.uid===uid&&auth?.currentUser?.uid===uid&&personalEpoch===epoch&&sharedEpoch===shared&&month===selected};
+ }});
  open.onclick=async()=>{
   if(saving||open.disabled||button.disabled)return;
   const scope=mode,uid=user?.uid,epoch=personalEpoch,shared=sharedEpoch,selected=month,asOf=today();
