@@ -381,7 +381,7 @@ function wireBalanceCorrections(loaded,{result,button,open,status,current}){
  }
  draw();
 }
-function bankSection(){return '<section class="card" id="bankReview" aria-label="銀行通知の確認候補"><h2>銀行通知の確認候補</h2><p class="small">表示月に関係なく未確認の通知を取得します。確定明細と照合するまで収支には入りません。</p><button type="button" id="bankReload">銀行通知を読み込む</button><p id="bankStatus" role="status" class="small"></p><div id="bankRows"></div><div id="bankDetail"></div></section>'}
+function bankSection(){return '<section class="card" id="bankReview" aria-label="銀行通知の確認候補"><h2>銀行通知の確認候補</h2><p class="small">表示月に関係なく未確認の通知を取得します。確定明細と照合するまで収支には入りません。</p><details><summary>振込などの通知が見つからないとき</summary><p class="small">金額が記載されていない通知は、この確認候補では扱えません。銀行の確定取引で日付・金額・入出金を確認し、既存明細との重複がない場合だけ取引を手入力してください。振込受付・引落予定・引落未済は確定入出金ではありません。残高には対象口座の実際の入出金を照合して反映します。</p></details><button type="button" id="bankReload">銀行通知を読み込む</button><p id="bankStatus" role="status" class="small"></p><div id="bankRows"></div><div id="bankDetail"></div></section>'}
 function wireBankReview(){
  const panel=$('#bankReview');if(!panel)return;
  const scope=mode,uid=user.uid,load=panel.querySelector('#bankReload'),status=panel.querySelector('#bankStatus'),list=panel.querySelector('#bankRows'),detail=panel.querySelector('#bankDetail');
