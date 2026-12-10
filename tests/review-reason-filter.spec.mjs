@@ -43,7 +43,8 @@ test('メールと手入力の重複候補だけを絞り込んで確認でき�
  await expect(section.locator('[data-edit]')).toHaveCount(2);
  await section.getByRole('button',{name:/架空手入力レシート/}).click();
  const duplicates=page.getByRole('region',{name:'重複候補の確認'});
- await expect(duplicates).toContainText('確認が終わるまでは両方とも集計されます');
+ await expect(duplicates).toContainText('確認前でも、表示月の支出対象となる明細はそれぞれ計上されます。');
+ await expect(duplicates.getByText('表示月の支出に計上中（4,280円）',{exact:true})).toHaveCount(2);
  await expect(duplicates.getByRole('button',{name:/西友/})).toBeVisible();
  await expect(duplicates.getByText('開いている明細（保存済み）',{exact:true})).toBeVisible();
  await expect(duplicates.getByText(/食費 4,280円/)).toBeVisible();
