@@ -171,7 +171,7 @@ const bankLabels={incoming:'振込入金',outgoing:'口座出金',debitPlanned:'
 let demoBankRows=null;
 function bankDraftDirty(){const f=$('#bankDecision');return Boolean(f&&(f.elements.kind.value||f.elements.store.value||f.elements.confirmed.checked||(f.elements.category&&f.elements.category.value!=='unknown')))}
 function balanceSection(){
- return accountBalanceEnabled&&!demo?'<section class="card" id="accountBalancePanel" aria-label="口座の推定残高"><h2>口座の推定残高</h2><p class="small">対象は'+(mode==='personal'?'本人の口座':'共通口座')+'1つです。銀行へは接続しません。口座と照合済みの確定入出金だけを反映し、銀行の実残高を保証しません。</p><button type="button" id="balanceRead">今日の推定残高を取得</button><p id="balanceReadStatus" role="status" class="small">まだ取得していません。</p><div id="balanceReadResult" hidden></div><button type="button" id="baselineOpen">基準残高を設定・見直す</button><div id="baselineEditor"></div>'+balanceArchiveSection()+'</section>':'';
+ return accountBalanceEnabled&&!demo?'<section class="card" id="accountBalancePanel" aria-label="口座の推定残高"><h2>口座の推定残高</h2><p class="small">対象は'+(mode==='personal'?'本人の口座':'共通口座')+'1つです。銀行へは接続しません。口座と照合済みの確定入出金だけを反映し、銀行の実残高を保証しません。</p><p class="small">初めて使う場合は、下の「基準残高を設定・見直す」から前日以前の終了残高を登録してください。その後、推定残高を取得して実際の口座入出金を照合します。</p><button type="button" id="balanceRead">今日の推定残高を取得</button><p id="balanceReadStatus" role="status" class="small">まだ取得していません。</p><div id="balanceReadResult" hidden></div><button type="button" id="baselineOpen">基準残高を設定・見直す</button><div id="baselineEditor"></div>'+balanceArchiveSection()+'</section>':'';
 }
 function wireBalanceRead(){
  const button=$('#balanceRead'),status=$('#balanceReadStatus'),result=$('#balanceReadResult');
@@ -216,6 +216,7 @@ function wireBalanceRead(){
     if(amount.value===''||!Number.isSafeInteger(balance)||!day||day>date.max){error.textContent='前日以前の基準日と整数の円を確認してください。';return}
     if(!confirm((scope==='personal'?'本人の口座':'共通口座')+'の基準残高を '+day+' '+yen(balance)+' に設定しますか？'))return;
     saving=true;const unlock=lockPendingForm(form);open.disabled=true;button.disabled=true;
+    result.hidden=true;result.replaceChildren();status.textContent='基準残高の保存処理後に推定残高を取得し直してください。';
     try{
      const saved=await saveBalanceBaseline(api,db,uid,scope,{expectedRevision:existing?.revision??0,next:{date:day,balance},observedToday:today(),operation},current);
      if(!current())return;
