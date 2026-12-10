@@ -30,9 +30,12 @@ test('メールと手入力の重複候補だけを絞り込んで確認でき�
  page.once('dialog',dialog=>dialog.accept());
  await page.locator('#save').click();
  await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+ await page.locator('#nav [data-tab="review"]').click();
+ await page.locator('#reviewFilter').selectOption('pending');
  await page.locator('#nav [data-tab="home"]').click();
  await expect(page.getByText('重複候補があります。明細を確認してください。',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'重複候補を確認する'}).click();
+ await expect(page.locator('#reviewFilter')).toHaveValue('duplicate');
  const filter=page.locator('#reviewFilter');
  await expect(filter.locator('option[value="mailManual"]')).toContainText('2件');
  await filter.selectOption('mailManual');
