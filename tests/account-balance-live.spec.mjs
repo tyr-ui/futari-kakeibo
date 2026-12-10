@@ -334,3 +334,35 @@ test('共通口座の取得上限超過で途中結果を表示せず、書込�
  await expect(panel(page).locator('#balanceReadResult')).toBeHidden();
  expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
 });
+
+test('既存同期で残高に関係する明細が変われば下書きを保持して再取得を案内する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await load(page,'105,000円');
+ const {choice}=await correction(page);
+ const before=await page.evaluate(()=>window.balanceTest.reads.length);
+ await page.evaluate(()=>window.balanceTest.changeLedgerRow('transactions/shared-income',{note:'架空メモ変更'}));
+ await expect(panel(page).locator('#balanceReadStatus')).toContainText('取得時点の推定値');
+ await expect(choice).toHaveValue('none');
+ await page.evaluate(()=>window.balanceTest.changeLedgerRow('transactions/shared-income',{amount:6000}));
+ await expect(panel(page).locator('#balanceReadStatus')).toContainText('同期で明細が変更されました');
+ await expect(choice).toHaveValue('none');
+ await expect(panel(page).locator('#balanceReadResult dl dd').first()).toHaveText('105,000円');
+ expect(await page.evaluate(()=>window.balanceTest.reads.length)).toBe(before);
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ page.once('dialog',d=>d.accept());await load(page,'100,000円');
+ await expect(panel(page).locator('#balanceReadStatus')).toContainText('未反映の取引があります');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+});
+test('本人の推定残高には共用明細の同期を混同せず、本人の変更だけ案内する',async({page})=>{
+ await page.locator('[data-mode="personal"]').click();
+ await load(page,'203,000円');
+ const before=await page.evaluate(()=>window.balanceTest.reads.length);
+ await page.evaluate(()=>window.balanceTest.changeLedgerRow('transactions/shared-income',{amount:6000}));
+ await expect(panel(page).locator('#balanceReadStatus')).toContainText('取得時点の推定値');
+ await page.evaluate(()=>window.balanceTest.changeLedgerRow('personalTransactions/private-income',{amount:4000}));
+ await expect(panel(page).locator('#balanceReadStatus')).toContainText('同期で明細が変更されました');
+ expect(await page.evaluate(()=>window.balanceTest.reads.length)).toBe(before);
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ await load(page,'200,000円');
+ await expect(panel(page).locator('#balanceReadStatus')).toContainText('未反映の取引があります');
+});

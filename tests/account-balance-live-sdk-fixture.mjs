@@ -26,6 +26,8 @@ control.addBankNotice=()=>{const id='bank_'+'a'.repeat(64);docs.set('bankCandida
 control.setSharedBaselineDate=date=>{const p='accountBalances/shared';docs.set(p,{...docs.get(p),date})};
 control.addSharedOverflow=()=>{for(let i=0;i<3001;i++)docs.set('transactions/overflow-'+i,row('架空上限確認'+i,100000+i,'shared'))};
 control.balanceQueries=[];
+const listeners=new Set();
+control.changeLedgerRow=(path,patch)=>{docs.set(path,{...docs.get(path),...patch});for(const listener of listeners){if(path.startsWith(listener.ref.path+'/')&&listener.ref.kind==='collection')listener.emit()}};
 window.balanceTest=control;
 const ref=(kind,...segments)=>({kind,path:segments.map(s=>typeof s==='string'?s:s.path).join('/')});
 const snap=p=>{const data=docs.get(p);return {id:p.split('/').at(-1),exists:()=>data!==undefined,data:()=>data,metadata}};
@@ -46,7 +48,7 @@ const firestore={
  initializeFirestore:()=>({}),memoryLocalCache:()=>({}),
  getDocFromServer:async r=>{control.reads.push(r.path);return read(r)},
  getDocsFromServer:async r=>{control.reads.push(r.path);return read(r)},
- onSnapshot:(r,_opts,cb)=>{let active=true;queueMicrotask(()=>{if(active)cb(read(r))});return()=>{active=false}},
+ onSnapshot:(r,_opts,cb)=>{let active=true;const listener={ref:r,emit:()=>{if(active)cb(read(r))}};listeners.add(listener);queueMicrotask(listener.emit);return()=>{active=false;listeners.delete(listener)}},
  serverTimestamp:stamp,
  runTransaction:async(_db,callback)=>{
   if(control.failWrite){control.failWrite=false;throw Error('synthetic write failure')}
