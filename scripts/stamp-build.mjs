@@ -17,7 +17,9 @@ export function stampCheckedOutBuild(){
   const committed=git(['show','HEAD:'+path]);
   // Repeated preparation is allowed, but a modified tracked source must not claim HEAD.
   git(['diff','--quiet','HEAD','--','.',':!'+path]);
-  if(committed===clean&&/^[a-f0-9]{40}$/.test(head))sha=head;
+  // Untracked, non-ignored deployable files also make the public tree different from HEAD.
+  const extraPublic=git(['ls-files','--others','--exclude-standard','--','public/']);
+  if(!extraPublic&&committed===clean&&/^[a-f0-9]{40}$/.test(head))sha=head;
  }catch{ /* A source archive or dirty build must be labelled unknown. */ }
  writeFileSync(path,stampSource(clean,sha));
 }
