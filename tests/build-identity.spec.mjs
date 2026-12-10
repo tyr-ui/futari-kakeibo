@@ -1,0 +1,20 @@
+import {test,expect} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+test('デモの識別子は現在のエントリに埋め込まれ、家計切替後も同じ',async({page})=>{
+ const source=readFileSync('public/app.mjs','utf8');
+ const id=source.match(/^const buildRevision = '([a-f0-9]*)'; \/\/ build-stamp$/m)?.[1];
+ expect(id).toBeDefined();
+ if(process.env.CI)expect(id).toBe(execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim().slice(0,12));
+ const remote=[];
+ await page.route('**/*',route=>{if(new URL(route.request().url()).origin==='http://127.0.0.1:4178')return route.continue();remote.push(route.request().url());return route.abort()});
+ await page.setViewportSize({width:320,height:700});
+ await page.goto('/?demo=1&balance=1');
+ const label=page.locator('[data-review-build]');
+ const expected='ビルド元：'+(id||'開発・識別子なし');
+ await expect(label).toHaveText(expected);
+ await page.locator('[data-mode="personal"]').click();
+ await expect(label).toHaveText(expected);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ expect(remote).toEqual([]);
+});
