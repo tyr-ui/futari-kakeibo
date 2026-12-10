@@ -5,7 +5,7 @@ import {previewIndividualBalanceReview,individualBalanceCandidates,balanceReview
 import {saveBalanceReviews,correctBalanceReview} from './account-balance-review-store.mjs';
 import {loadBalanceEstimate} from './account-balance-read.mjs';
 import {balanceReviewFingerprint} from './account-balance-ledger-adapter.mjs';
-import {createBalanceDemo,readDemoBalance} from './account-balance-review-demo.mjs';
+import {createBalanceDemo,readDemoBalance,remainingDemoFixed} from './account-balance-review-demo.mjs';
 import {previewFixedCostRestore} from './fixed-cost-restore-preview.mjs';
 import {recurringFixedStore} from './recurring-fixed-store.mjs';
 import {recurringFixedSummary,validateRecurringFixedCost} from './annual-fixed-costs.mjs';
@@ -223,6 +223,10 @@ function wireBalanceRead(){
    const loaded=readDemoBalance(balanceDemoData,mode,rows,today()),summary=loaded.result;
    if(summary.status==='unavailable'){status.textContent='架空データの計算に必要な情報がありません。';return}
    renderBalanceSummary(result,loaded,today());
+   const remaining=remainingDemoFixed(fixedPlans(),rows,today());
+   const section=document.createElement('section');section.setAttribute('aria-label','今月の残り固定費候補');
+   section.innerHTML='<h3>今月の残り固定費候補</h3><p class="small">架空デモ・今日以降の予定で照合候補のない固定費のみ。未払い確定額ではありません。</p><p><strong>'+yen(remaining.total)+'</strong>（'+remaining.items.length+'件）</p>'+(remaining.items.length?'<ul>'+remaining.items.map(p=>'<li>'+esc(p.due)+' '+esc(p.name)+' '+yen(p.amount)+'</li>').join('')+'</ul>':'')+'<p class="small">照合・金額確認が必要な予定 '+remaining.reviewCount+'件 ／ 期限を過ぎた未照合予定 '+remaining.pastCount+'件。支払済みとは判定していません。カード引落予定・その他の支払い・入金は未対応。この金額を推定残高から差し引いていません。</p>';
+   result.append(section);
    status.textContent=summary.status==='partial'?'デモ：未反映の取引があります。架空の推定値です。':'デモ：架空の推定値です。';
   };
   button.onclick=refresh;
