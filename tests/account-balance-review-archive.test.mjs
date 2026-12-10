@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadBalanceReviewArchive} from '../experiments/account-balance-archive-read.mjs';
-import {parseBalanceReviewArchive} from '../experiments/account-balance-review-archive.mjs';
+import {parseBalanceReviewArchive,previewBalanceReviewRecovery,createBalanceReviewArchive} from '../experiments/account-balance-review-archive.mjs';
 import {planBaselineChange} from '../public/account-balance-baseline.mjs';
 function fixture(scope='personal'){
  const uid='a',observedToday='2026-12-10';
@@ -42,4 +42,31 @@ test('誤った本人・基準・日時・方向・重複ID・カード利用の
   a=>{a.reviews[0].reviewedAt.nanoseconds=1e9},a=>{a.reviews.push(a.reviews[0])},
   a=>{Object.assign(a.reviews[0].snapshot,{kind:'expense',paymentMethod:'card'});a.reviews[0].impact='out'}
  ]){const a=JSON.parse(text);mutate(a);assert.throws(()=>parseBalanceReviewArchive(JSON.stringify(a),'personal','a'))}
+});
+
+test('v2復旧候補は空の宛先だけ許可し、履歴・照合記録は復元しない',async()=>{
+ for(const scope of ['personal','shared']){
+  const {run}=fixture(scope),source=await run(),uid='a',observedToday='2026-12-10';
+  const a=parseBalanceReviewArchive(source,scope,uid);
+  const empty=createBalanceReviewArchive(JSON.stringify({...a.baselineArchive,baseline:null,history:[]}),[],scope,uid);
+  const options={scope,uid,destinationText:empty,observedToday};
+  const p=previewBalanceReviewRecovery(source,options);
+  assert.equal(p.canInitialize,true);
+  assert.deepEqual(p.next,{date:'2026-12-07',balance:105000});
+  assert.equal(p.requiresExplicitConfirmation,true);
+  assert.equal(p.requiresSourceConfirmation,true);
+  assert.equal(p.historyRestored,false);
+  assert.equal(p.reviewsRestored,false);
+  assert.equal(p.archivedHistoryCount,2);
+  assert.equal(p.archivedReviewCount,2);
+  assert.equal(previewBalanceReviewRecovery(source,{...options,destinationText:source}).canInitialize,false);
+  assert.equal(previewBalanceReviewRecovery(empty,options).canInitialize,false);
+  assert.throws(()=>previewBalanceReviewRecovery(source,{...options,destinationText:undefined}));
+  assert.throws(()=>previewBalanceReviewRecovery(source,{...options,observedToday:'2026-12-07'}),/baseline-day-not-completed/);
+  const orphan=JSON.parse(empty);orphan.reviews=a.reviews;
+  assert.throws(()=>previewBalanceReviewRecovery(source,{...options,destinationText:JSON.stringify(orphan)}));
+  const broken=JSON.parse(source);broken.reviews[0].baselineRevision=999;
+  assert.throws(()=>previewBalanceReviewRecovery(JSON.stringify(broken),options));
+  if(scope==='personal')assert.throws(()=>previewBalanceReviewRecovery(source,{...options,uid:'b'}));
+ }
 });

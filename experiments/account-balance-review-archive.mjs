@@ -2,7 +2,7 @@
 // Each review is the latest stored revision for its transaction, not an audit log.
 import {backupMaxBytes} from '../public/ledger-backup.mjs';
 import {validDate,transactionTypes,paymentMethods} from '../public/core.mjs';
-import {parseBalanceArchive} from './account-balance-archive.mjs';
+import {parseBalanceArchive,previewBalanceRecovery} from './account-balance-archive.mjs';
 const exact=(v,ks)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===ks.length&&ks.every(k=>Object.hasOwn(v,k));
 const check=ok=>{if(!ok)throw Error('invalid-balance-review-archive')};
 const str=s=>typeof s==='string'&&s.trim().length>0;
@@ -29,4 +29,20 @@ export function createBalanceReviewArchive(baselineText,reviews,scope,uid){
  const baselineArchive=parseBalanceArchive(baselineText,scope,uid);
  const text=JSON.stringify({format:'futari-balance-archive-v2',baselineArchive,reviews});
  parseBalanceReviewArchive(text,scope,uid);return text;
+}
+
+// Read-only recovery candidate. The destination must be a fresh, complete v2
+// archive from loadBalanceReviewArchive, not a locally fabricated empty value.
+// A separate transaction must recheck absence before any future initialization.
+// Shared archives do not carry a household ID: provenance must be confirmed.
+export function previewBalanceReviewRecovery(sourceText,{scope,uid,destinationText,observedToday}={}){
+ const source=parseBalanceReviewArchive(sourceText,scope,uid);
+ const destination=parseBalanceReviewArchive(destinationText,scope,uid);
+ const preview=previewBalanceRecovery(JSON.stringify(source.baselineArchive),{
+  scope,uid,current:destination.baselineArchive.baseline,observedToday
+ });
+ return {...preview,historyRestored:false,reviewsRestored:false,
+  archivedHistoryCount:source.baselineArchive.history.length,
+  archivedReviewCount:source.reviews.length,
+  requiresSourceConfirmation:true};
 }
