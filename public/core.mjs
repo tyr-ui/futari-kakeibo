@@ -71,6 +71,13 @@ export function personalMerchantSuggestion(row,history,uid){
  return null;
 }
 export function totals(rows){const p=emptyParts();let sum=0,pending=0,income=0,transfer=0,contribution=0,settlement=0;for(const r of rows){if(r.status==='excluded')continue;if(r.status==='pending')pending++;const kind=transactionType(r);if(kind==='income')income+=r.amount;else if(kind==='transfer')transfer+=r.amount;else if(kind==='contribution')contribution+=r.amount;else if(kind==='settlement')settlement+=r.amount;else if(isExpense(r)){sum+=r.amount;for(const [k] of categories)p[k]+=r.parts[k]||0;}}return {sum,p,pending,ordinary:sum-p.moving-p.furniture,income,transfer,contribution,settlement}}
+// Explain only the saved row's contribution to the selected month's expenditure.
+export function duplicateExpenseImpact(row,month){
+ if(row.status==='excluded')return '除外済み・支出に計上しない';
+ if(!row.date.startsWith(month+'-'))return '別の月（'+row.date.slice(0,7).replace('-','年')+'月）の明細・表示月の支出に計上しない';
+ if(!isExpense(row))return '表示月の支出対象外（'+transactionTypes[transactionType(row)]+'）';
+ return '表示月の支出に計上中（'+yen(row.amount)+'）';
+}
 // Build once per immutable snapshot. Preserve candidate order and exact matching.
 export function candidateIndex(rows){
  const buckets=new Map();

@@ -1035,3 +1035,13 @@ test('明示した通貨の空白を許容し、ISO日付をメモや店舗名�
  assert.equal(matchesLedgerSearch({...row,amount:-500},'西友 -500 円'),true);
  assert.equal(matchesLedgerSearch({...row,amount:-500},'西友 -¥ 500'),true);
 });
+
+import {duplicateExpenseImpact} from '../public/core.mjs';
+test('重複候補の表示月支出への影響を取引区分と除外状態で区別する',()=>{
+ const row={date:'2026-12-31',amount:4280,status:'pending',kind:'expense'};
+ assert.equal(duplicateExpenseImpact(row,'2026-12'),'表示月の支出に計上中（4,280円）');
+ assert.equal(duplicateExpenseImpact(row,'2027-01'),'別の月（2026年12月）の明細・表示月の支出に計上しない');
+ assert.equal(duplicateExpenseImpact({...row,kind:'income'},'2026-12'),'表示月の支出対象外（収入）');
+ assert.equal(duplicateExpenseImpact({...row,status:'excluded'},'2026-12'),'除外済み・支出に計上しない');
+ assert.equal(duplicateExpenseImpact({...row,amount:-4280,kind:'refund'},'2026-12'),'表示月の支出に計上中（-4,280円）');
+});
