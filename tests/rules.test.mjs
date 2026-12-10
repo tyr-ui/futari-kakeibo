@@ -5,7 +5,7 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { doc, setDoc, getDoc, serverTimestamp, deleteDoc, collection, query, where, getDocs, updateDoc, runTransaction, writeBatch } from 'firebase/firestore';
 import { singleParts, emptyParts } from '../public/core.mjs';
 import {recurringFixedStore} from '../public/recurring-fixed-store.mjs';
-import {getDocsFromServer,getDocFromServer,orderBy} from 'firebase/firestore';
+import {getDocsFromServer,getDocFromServer,orderBy,limit} from 'firebase/firestore';
 import {loadBalanceReviewArchive} from '../public/account-balance-archive-read.mjs';
 import {parseBalanceReviewArchive,createBalanceReviewArchive} from '../public/account-balance-review-archive.mjs';
 import {createBalanceArchive} from '../public/account-balance-archive.mjs';
@@ -507,7 +507,7 @@ test('現行Rulesと公開用残高処理で復旧・照合・出力・本人分
    for(const [uid,enabled] of [['a',true],['b',true],['disabled',false]])await setDoc(doc(ctx.firestore(),'members',uid),{enabled});
   });
   const member=uid=>integration.authenticatedContext(uid,google).firestore();
-  const a=member('a'),b=member('b'),api={doc,collection,query,where,orderBy,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp},isCurrent=()=>true;
+  const a=member('a'),b=member('b'),api={doc,collection,query,where,orderBy,limit,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp},isCurrent=()=>true;
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const next={date:'2026-12-01',balance:100000};
   const source=scope=>{
