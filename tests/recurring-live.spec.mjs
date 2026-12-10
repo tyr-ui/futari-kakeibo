@@ -121,10 +121,12 @@ test('表示月以外の年払いと停止中の固定費も金額・周期・�
  await expect(page.locator('#recurringTotals')).toBeVisible();
  const month=page.locator('#month'),year=(await month.inputValue()).slice(0,4);await month.fill(year+'-01');
  const annual=page.locator('article.item').filter({hasText:'架空共用年会費'});
- await expect(annual).toContainText('年払い');await expect(annual).toContainText('6月31日予定');await expect(annual).toContainText('その他');await expect(annual).toContainText('12,000円');
+ await expect(annual).toContainText('年払い');await expect(annual).toContainText('6月末予定（31日設定）');await expect(annual).not.toContainText('6月31日');await expect(annual).toContainText('その他');await expect(annual).toContainText('12,000円');
  const inactive=page.locator('details.fixed-inactive');await expect(inactive.locator('summary')).toContainText('2件');await inactive.locator('summary').click();
  const monthly=inactive.locator('.item').filter({hasText:'架空停止月払い'}),yearly=inactive.locator('.item').filter({hasText:'架空停止年払い'});
  await expect(monthly).toContainText('月払い ・ 毎月10日予定 ・ その他');await expect(monthly).toContainText('500円');
  await expect(yearly).toContainText('年払い ・ 2月28日予定 ・ その他');await expect(yearly).toContainText('2,400円');
+ await month.fill(year+'-06');await expect(annual).toContainText(year+'-06-30');await expect(annual).not.toContainText(year+'-06-31');
+ await month.fill(year+'-02');await expect(page.locator('article.item').filter({hasText:'架空月払い'})).toContainText(year+'-02-'+(Number(year)%4===0?'29':'28'));
  expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual([]);
 });
