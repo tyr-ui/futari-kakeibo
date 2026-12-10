@@ -23,6 +23,7 @@ const control={writes:[],reads:[],failWrite:false,changeOnTransaction:false,chan
 control.clearBalance=scope=>{const base=scope==='personal'?'personalSettings/a/accountBalances/current':'accountBalances/shared';for(const key of docs.keys())if(key===base||key.startsWith(base+'/'))docs.delete(key)};
 control.addReviewRows=()=>{for(let i=0;i<21;i++){const id='extra-'+i,r=row('架空追加照合'+i,10000+i*100,'shared');docs.set('transactions/'+id,r);docs.set('accountBalances/shared/reviews/'+id,review(r,'shared'))}for(let i=0;i<21;i++){const id='unreviewed-'+i,r=row('架空未照合'+i,30000+i*100,'shared');docs.set('transactions/'+id,r)}const debit={...row('架空デビット入金',80000,'shared'),paymentMethod:'debit'};docs.set('transactions/extra-debit',debit)};
 control.addBankNotice=()=>{const id='bank_'+'a'.repeat(64);docs.set('bankCandidates/'+id,{scope:'shared',kind:'incoming',date:'2026-12-08',amount:7777,review:'unreviewed'});return id};
+control.setSharedBaselineDate=date=>{const p='accountBalances/shared';docs.set(p,{...docs.get(p),date})};
 window.balanceTest=control;
 const ref=(kind,...segments)=>({kind,path:segments.map(s=>typeof s==='string'?s:s.path).join('/')});
 const snap=p=>{const data=docs.get(p);return {id:p.split('/').at(-1),exists:()=>data!==undefined,data:()=>data,metadata}};
