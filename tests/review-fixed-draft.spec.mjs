@@ -1,0 +1,31 @@
+import {test,expect} from '@playwright/test';
+test('拡張デモの固定費予定を共用と個人で分離し明細に加算しない',async({page})=>{
+ await page.setViewportSize({width:390,height:700});
+ await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+ await page.goto('/?demo=1&balance=1');
+ const fixed=page.locator('[data-home-section="fixed"]');
+ const budget=page.locator('[data-home-section="budget"]');
+ await expect(fixed).toContainText('64,800円');
+ await expect(budget.locator('.amount')).toHaveText('73,600円');
+ await page.locator('[data-mode="personal"]').click();
+ await expect(fixed).toContainText('36,200円');
+ await expect(budget.locator('.amount')).toHaveText('48,600円');
+ await page.reload();
+ await expect(fixed).toContainText('64,800円');
+});
+test('変更済みの取引入力は家計切替の取消で保持し承認時だけ離脱する',async({page})=>{
+ await page.goto('/?demo=1&balance=1');
+ await page.getByRole('button',{name:'＋ 取引を登録',exact:true}).click();
+ await page.locator('#entryStore').fill('架空の未保存入力');
+ const shared=page.locator('[data-mode="shared"]'),personal=page.locator('[data-mode="personal"]');
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('未保存の入力内容');await dialog.dismiss()});
+ await personal.click();
+ await expect(shared).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#entryStore')).toHaveValue('架空の未保存入力');
+ page.once('dialog',dialog=>dialog.accept());
+ await personal.click();
+ await expect(personal).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#entry')).toHaveCount(0);
+ await page.getByRole('button',{name:'＋ 取引を登録',exact:true}).click();
+ await expect(page.locator('#entryStore')).not.toHaveValue('架空の未保存入力');
+});

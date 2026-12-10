@@ -8,14 +8,16 @@ export function createBalanceDemo(asOf){
   const personal=scope==='personal',ownerUid='demo',baseline={date:shift(asOf,-7),balance:personal?90000:120000};
   const entries=[
    ['in',-5,'架空の入金',personal?150000:80000,personal?'income':'contribution','bank','confirmed','in'],
-   ['out',-3,'架空の口座引落',personal?35000:60000,'expense','bank','confirmed','out'],
+   ['out',-3,personal?'架空の個人固定費':'架空の共用家賃',personal?35000:60000,'expense','bank','confirmed','out'],
    ['card',-2,'架空のカード利用',8000,'expense','card','confirmed',null],
    ['pending',-1,'架空の未確定通知',2400,'expense','card','pending',null],
    ['unknown',-1,'架空の未照合出金',3200,'expense','bank','confirmed',null]
   ];
-  const rows=entries.map(([id,offset,store,amount,kind,paymentMethod,status])=>({id:'balance-demo-'+scope+'-'+id,date:shift(asOf,offset),store,amount,kind,paymentMethod,status,source:'manual',note:'架空データ',parts:kind==='expense'?singleParts('unknown',amount):emptyParts(),...(personal?{ownerUid,visibility:'private'}:{})}));
+  const rows=entries.map(([id,offset,store,amount,kind,paymentMethod,status])=>({id:'balance-demo-'+scope+'-'+id,date:shift(asOf,offset),store,amount,kind,paymentMethod,status,source:'manual',note:'架空データ',parts:kind==='expense'?singleParts(id==='out'?(personal?'unknown':'housing'):'unknown',amount):emptyParts(),...(personal?{ownerUid,visibility:'private'}:{})}));
   const reviews=entries.flatMap((entry,index)=>entry[7]?[{id:rows[index].id,scope,viewerUid:ownerUid,fingerprint:balanceReviewFingerprint(rows[index]),impact:entry[7]}]:[]);
-  data[scope]={baseline,rows,reviews,ownerUid};
+  const out=rows.find(r=>r.id.endsWith('-out'));
+  const fixed=[{id:'demo-fixed-'+scope+'-matched',name:out.store,amount:out.amount,day:Number(out.date.slice(8)),category:personal?'unknown':'housing',active:true},{id:'demo-fixed-'+scope+'-planned',name:personal?'架空の個人サービス':'架空の通信費',amount:personal?1200:4800,day:25,category:'unknown',active:true}];
+  data[scope]={baseline,rows,reviews,ownerUid,fixed,budget:{amount:personal?80000:160000,housingSupport:0}};
  }
  return data;
 }
