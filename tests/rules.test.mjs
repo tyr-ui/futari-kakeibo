@@ -5,7 +5,15 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { doc, setDoc, getDoc, serverTimestamp, deleteDoc, collection, query, where, getDocs, updateDoc, runTransaction, writeBatch } from 'firebase/firestore';
 import { singleParts, emptyParts } from '../public/core.mjs';
 import {recurringFixedStore} from '../public/recurring-fixed-store.mjs';
-import {getDocsFromServer} from 'firebase/firestore';
+import {getDocsFromServer,getDocFromServer,orderBy} from 'firebase/firestore';
+import {loadBalanceReviewArchive} from '../public/account-balance-archive-read.mjs';
+import {parseBalanceReviewArchive,createBalanceReviewArchive} from '../public/account-balance-review-archive.mjs';
+import {createBalanceArchive} from '../public/account-balance-archive.mjs';
+import {planBaselineChange} from '../public/account-balance-baseline.mjs';
+import {initializeBalanceFromArchive} from '../public/account-balance-recovery.mjs';
+import {loadBalanceEstimate} from '../public/account-balance-read.mjs';
+import {saveBalanceReviews} from '../public/account-balance-review-store.mjs';
+import {previewIndividualBalanceReview} from '../public/account-balance-batch-review.mjs';
 import {convertMonthlyFixedCost,fixedCostConversionProject} from '../experiments/fixed-cost-conversion.mjs';
 import {previewFixedCostRestore} from '../experiments/fixed-cost-restore-preview.mjs';
 import {createLedgerBackup,parseLedgerBackup} from '../public/ledger-backup.mjs';
@@ -489,4 +497,53 @@ test('統合公開候補Rulesで固定費・基準残高の権限分離とサー
   }
   assert.equal((await getDoc(privateRef)).data().balance,100000);
  }finally{await env.cleanup()}
+});
+
+test('現行Rulesと公開用残高処理で復旧・照合・出力・本人分離を一連で検証する',async()=>{
+ const integration=await initializeTestEnvironment({projectId:'demo-kakeibo-balance-recovery',firestore:{rules:await readFile('firestore.rules','utf8')}});
+ try{
+  await integration.clearFirestore();
+  await integration.withSecurityRulesDisabled(async ctx=>{
+   for(const [uid,enabled] of [['a',true],['b',true],['disabled',false]])await setDoc(doc(ctx.firestore(),'members',uid),{enabled});
+  });
+  const member=uid=>integration.authenticatedContext(uid,google).firestore();
+  const a=member('a'),b=member('b'),api={doc,collection,query,where,orderBy,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp},isCurrent=()=>true;
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const next={date:'2026-12-01',balance:100000};
+  const source=scope=>{
+   const plan=planBaselineChange({scope,actorUid:'a',current:null,expectedRevision:0,next,observedToday:today,operation:'initialize'});
+   return createBalanceReviewArchive(createBalanceArchive({scope,uid:'a',baseline:plan.next,history:[plan.history],complete:true,fromCache:false,hasPendingWrites:false}),[],scope,'a');
+  };
+  const options=(scope,uid)=>({sourceText:source(scope),scope,uid,approvedNext:next,sourceConfirmed:true,observedToday:()=>today,isCurrent});
+  const concurrent=await Promise.allSettled([initializeBalanceFromArchive(api,a,options('shared','a')),initializeBalanceFromArchive(api,b,options('shared','b'))]);
+  assert.equal(concurrent.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(concurrent.filter(r=>r.status==='rejected').length,1);
+  await assertSucceeds(initializeBalanceFromArchive(api,a,options('personal','a')));
+  await assert.rejects(initializeBalanceFromArchive(api,b,options('personal','b')));
+  await assert.rejects(initializeBalanceFromArchive(api,a,options('shared','a')));
+  const sharedRef=doc(a,'accountBalances/shared');
+  assert.equal((await getDoc(sharedRef)).data().revision,1);
+  assert.equal((await getDocs(collection(sharedRef,'history'))).size,1);
+  const addIncome=async(scope,id,amount)=>{
+   const data={date:'2026-12-02',store:id,kind:'income',paymentMethod:'bank',amount,parts:emptyParts(),source:'manual',status:'confirmed',note:'',createdBy:'a',updatedBy:'a',createdAt:serverTimestamp(),updatedAt:serverTimestamp(),...(scope==='personal'?{ownerUid:'a',visibility:'private'}:{})};
+   await setDoc(doc(a,scope==='personal'?'personalTransactions':'transactions',id),data);
+  };
+  await addIncome('shared','shared-in',1000);
+  await addIncome('personal','private-in',2000);
+  for(const [scope,id,expected] of [['shared','shared-in',101000],['personal','private-in',102000]]){
+   const read=()=>loadBalanceEstimate(api,a,{scope,uid:'a',asOf:'2026-12-10',isCurrent});
+   const first=await read();
+   assert.equal(first.revision,1);
+   const preview=previewIndividualBalanceReview(first.context,{id,impact:'in'});
+   await assertSucceeds(saveBalanceReviews(api,a,first.context,preview,{confirmed:true,expectedRevision:1,isCurrent}));
+   assert.equal((await read()).result.estimatedBalance,expected);
+   const archive=parseBalanceReviewArchive(await loadBalanceReviewArchive(api,a,{scope,uid:'a',isCurrent}),scope,'a');
+   assert.equal(archive.baselineArchive.history.length,1);
+   assert.deepEqual(archive.reviews.map(r=>r.id),[id]);
+  }
+  assert.equal((await loadBalanceEstimate(api,b,{scope:'shared',uid:'b',asOf:'2026-12-10',isCurrent})).result.estimatedBalance,101000);
+  await assert.rejects(loadBalanceReviewArchive(api,b,{scope:'personal',uid:'a',isCurrent}));
+  await assert.rejects(loadBalanceReviewArchive(api,member('disabled'),{scope:'shared',uid:'disabled',isCurrent}));
+  await assertFails(deleteDoc(doc(sharedRef,'history','r1')));
+ }finally{await integration.cleanup()}
 });
