@@ -20,6 +20,7 @@ test('要確認明細を確認理由で絞り込める',async({page})=>{
 test('メールと手入力の重複候補だけを絞り込んで確認できる',async({page})=>{
  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
  await page.goto('/?demo');
+ await expect(page.getByRole('button',{name:'重複候補を確認する'})).toHaveCount(0);
  await page.locator('#nav [data-tab="add"]').click();
  const field=name=>page.locator('#entry [name="'+name+'"]');
  await field('date').fill((await field('date').inputValue()).slice(0,7)+'-24');
@@ -30,6 +31,11 @@ test('メールと手入力の重複候補だけを絞り込んで確認でき�
  await page.locator('#save').click();
  await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
  await page.locator('#nav [data-tab="review"]').click();
+ await page.locator('#reviewFilter').selectOption('pending');
+ await page.locator('#nav [data-tab="home"]').click();
+ await expect(page.getByText('重複候補があります。明細を確認してください。',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'重複候補を確認する'}).click();
+ await expect(page.locator('#reviewFilter')).toHaveValue('duplicate');
  const filter=page.locator('#reviewFilter');
  await expect(filter.locator('option[value="mailManual"]')).toContainText('2件');
  await filter.selectOption('mailManual');
