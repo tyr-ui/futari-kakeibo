@@ -175,6 +175,13 @@ function bankDraftDirty(){const f=$('#bankDecision');return Boolean(f&&(f.elemen
 function balanceSection(){
  return accountBalanceEnabled&&!demo?'<section class="card" id="accountBalancePanel" aria-label="口座の推定残高"><h2>口座の推定残高</h2><p class="small">対象は'+(mode==='personal'?'本人の口座':'共通口座')+'1つです。銀行へは接続しません。口座と照合済みの確定入出金だけを反映し、銀行の実残高を保証しません。</p><p class="small">初めて使う場合は、下の「基準残高を設定・見直す」から前日以前の終了残高を登録してください。その後、推定残高を取得して実際の口座入出金を照合します。</p><button type="button" id="balanceRead">今日の推定残高を取得</button><p id="balanceReadStatus" role="status" class="small">まだ取得していません。</p><div id="balanceReadResult" hidden></div><button type="button" id="baselineOpen">基準残高を設定・見直す</button><div id="baselineEditor"></div>'+balanceArchiveSection()+'</section>':'';
 }
+const balanceBankChangedNotice='銀行通知から取引を登録しました。表示は登録前または登録中の取得結果です。推定残高を取得し直してください。';
+function markBalanceAfterBankRegistration(){
+ const panel=$('#accountBalancePanel'),result=$('#balanceReadResult'),status=$('#balanceReadStatus');
+ if(!panel||!result||!status)return;
+ panel.dataset.bankRevision=String(Number(panel.dataset.bankRevision||0)+1);
+ if(!result.hidden)status.textContent=balanceBankChangedNotice;
+}
 function wireBalanceRead(){
  const button=$('#balanceRead'),status=$('#balanceReadStatus'),result=$('#balanceReadResult');
  if(!button||!status||!result)return;
@@ -237,6 +244,7 @@ function wireBalanceRead(){
   editor.replaceChildren();
   const scope=mode,uid=user?.uid,epoch=personalEpoch,shared=sharedEpoch,selected=month,asOf=today();
   const current=()=>button.isConnected&&tab==='review'&&mode===scope&&user?.uid===uid&&auth?.currentUser?.uid===uid&&personalEpoch===epoch&&sharedEpoch===shared&&month===selected;
+  const bankRevision=panel.dataset.bankRevision;
   button.disabled=true;open.disabled=true;result.hidden=true;result.replaceChildren();status.textContent='推定残高を取得中…';
   try{
    const loaded=await loadBalanceEstimate(api,db,{scope,uid,asOf,isCurrent:current});
@@ -254,7 +262,7 @@ function wireBalanceRead(){
    wireBatchBalanceReviews(loaded,{result,button,open,status,current});
    wireIndividualBalanceReviews(loaded,{result,button,open,status,current});
    wireBalanceCorrections(loaded,{result,button,open,status,current});
-   status.textContent=summary.status==='partial'?'未反映の取引があります。実残高と照合してください。':'取得時点の推定値です。実残高と照合してください。';
+   status.textContent=bankRevision!==panel.dataset.bankRevision?balanceBankChangedNotice:summary.status==='partial'?'未反映の取引があります。実残高と照合してください。':'取得時点の推定値です。実残高と照合してください。';
   }catch{if(current())status.textContent='推定残高を取得できませんでした。'}
   finally{if(current()){button.disabled=false;open.disabled=false}}
  };
@@ -459,7 +467,7 @@ function wireBankReview(){
      existing.review=decision.dismiss?'dismissed':'registered';
     }else await resolveBankCandidate({api,db,row,scope,uid,decision});
     if(!current()||!f.isConnected)return;
-    completed=true;candidates=candidates.filter(r=>r.id!==row.id);detail.innerHTML='';showList();status.textContent=(decision.dismiss?'登録不要として処理しました。':'取引に登録しました。')+' 残り '+candidates.length+'件';
+    completed=true;if(!decision.dismiss)markBalanceAfterBankRegistration();candidates=candidates.filter(r=>r.id!==row.id);detail.innerHTML='';showList();status.textContent=(decision.dismiss?'登録不要として処理しました。':'取引に登録しました。')+' 残り '+candidates.length+'件';
    }catch(err){if(current()&&f.isConnected)msg.textContent='処理できませんでした。候補を再読込して確認してください。'+(demo?' '+err.message:'')}
    finally{unlock();saving=false;if(completed&&current()&&!hasDraft())refreshLedgerSnapshot()}
   }

@@ -22,6 +22,7 @@ const metadata={fromCache:false,hasPendingWrites:false},auth={currentUser:{uid:'
 const control={writes:[],reads:[],failWrite:false,changeOnTransaction:false,changeReview(scope){const path=scope==='personal'?'personalSettings/a/accountBalances/current/reviews/private-income':'accountBalances/shared/reviews/shared-income';const old=docs.get(path);docs.set(path,{...old,reviewRevision:old.reviewRevision+1});},record(path){return JSON.parse(JSON.stringify(docs.get(path)))}};
 control.clearBalance=scope=>{const base=scope==='personal'?'personalSettings/a/accountBalances/current':'accountBalances/shared';for(const key of docs.keys())if(key===base||key.startsWith(base+'/'))docs.delete(key)};
 control.addReviewRows=()=>{for(let i=0;i<21;i++){const id='extra-'+i,r=row('架空追加照合'+i,10000+i*100,'shared');docs.set('transactions/'+id,r);docs.set('accountBalances/shared/reviews/'+id,review(r,'shared'))}for(let i=0;i<21;i++){const id='unreviewed-'+i,r=row('架空未照合'+i,30000+i*100,'shared');docs.set('transactions/'+id,r)}const debit={...row('架空デビット入金',80000,'shared'),paymentMethod:'debit'};docs.set('transactions/extra-debit',debit)};
+control.addBankNotice=()=>{const id='bank_'+'a'.repeat(64);docs.set('bankCandidates/'+id,{scope:'shared',kind:'incoming',date:'2026-12-08',amount:7777,review:'unreviewed'});return id};
 window.balanceTest=control;
 const ref=(kind,...segments)=>({kind,path:segments.map(s=>typeof s==='string'?s:s.path).join('/')});
 const snap=p=>{const data=docs.get(p);return {id:p.split('/').at(-1),exists:()=>data!==undefined,data:()=>data,metadata}};
@@ -38,7 +39,7 @@ const firestore={
   if(control.failWrite){control.failWrite=false;throw Error('synthetic write failure')}
   if(control.changeOnTransaction){control.changeOnTransaction=false;control.changeReview('shared')}
   const staged=[];
-  const result=await callback({get:async r=>read(r),set:(r,d)=>staged.push([r.path,d]),delete:r=>staged.push([r.path,null])});
+  const result=await callback({get:async r=>read(r),set:(r,d)=>staged.push([r.path,d]),update:(r,d)=>staged.push([r.path,{...docs.get(r.path),...d}]),delete:r=>staged.push([r.path,null])});
   for(const [path,value] of staged){control.writes.push(path);if(value===null)docs.delete(path);else docs.set(path,value)}
   return result;
  }
