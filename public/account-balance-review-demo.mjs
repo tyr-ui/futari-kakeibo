@@ -7,11 +7,11 @@ export function createBalanceDemo(asOf){
  for(const scope of ['shared','personal']){
   const personal=scope==='personal',ownerUid='demo',baseline={date:shift(asOf,-7),balance:personal?90000:120000};
   const entries=[
-   ['in',-5,'架空の入金',personal?150000:80000,personal?'income':'contribution','bank','confirmed','in'],
+   ['in',-5,personal?'架空の給与入金':'架空の共用口座への拠出',personal?150000:80000,personal?'income':'contribution','bank','confirmed','in'],
    ['out',-3,personal?'架空の個人固定費':'架空の共用家賃',personal?35000:60000,'expense','bank','confirmed','out'],
-   ['card',-2,'架空のカード利用',8000,'expense','card','confirmed',null],
-   ['pending',-1,'架空の未確定通知',2400,'expense','card','pending',null],
-   ['unknown',-1,'架空の未照合出金',3200,'expense','bank','confirmed',null]
+   ['card',-2,personal?'架空の個人カード利用':'架空の共用カード利用',personal?7600:8000,'expense','card','confirmed',null],
+   ['pending',-1,personal?'架空の個人未確定通知':'架空の共用未確定通知',personal?2600:2400,'expense','card','pending',null],
+   ['unknown',-1,personal?'架空の個人未照合出金':'架空の共用未照合出金',personal?3400:3200,'expense','bank','confirmed',null]
   ];
   const rows=entries.map(([id,offset,store,amount,kind,paymentMethod,status])=>({id:'balance-demo-'+scope+'-'+id,date:shift(asOf,offset),store,amount,kind,paymentMethod,status,source:'manual',note:'架空データ',parts:kind==='expense'?singleParts(id==='out'?(personal?'unknown':'housing'):'unknown',amount):emptyParts(),...(personal?{ownerUid,visibility:'private'}:{})}));
   const reviews=entries.flatMap((entry,index)=>entry[7]?[{id:rows[index].id,scope,viewerUid:ownerUid,fingerprint:balanceReviewFingerprint(rows[index]),impact:entry[7]}]:[]);
