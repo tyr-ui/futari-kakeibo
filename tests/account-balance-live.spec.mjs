@@ -75,3 +75,30 @@ test('個人家計へ切り替えたら共用の候補を破棄し本人の照�
  expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual(['personalSettings/a/accountBalances/current/reviews/private-income']);
  await load(page,'200,000円');
 });
+
+
+test('基準残高の当日設定を拒否し、保存失敗時の入力保持と基準・履歴の同時保存を確認する',async({page})=>{
+ await panel(page).locator('#baselineOpen').click();
+ const form=page.locator('#baselineForm'),date=form.locator('#baselineDate'),amount=form.locator('#baselineAmount');
+ await expect(date).toHaveValue('2026-12-07');await expect(date).toHaveAttribute('max','2026-12-08');
+ await expect(amount).toHaveValue('100000');
+ await date.fill('2026-12-09');await amount.fill('110000');
+ expect(await date.evaluate(el=>el.validity.rangeOverflow)).toBe(true);
+ await form.getByRole('button',{name:'基準残高を保存'}).click();
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ await date.fill('2026-12-08');
+ const save=form.getByRole('button',{name:'基準残高を保存'});
+ page.once('dialog',d=>d.dismiss());await save.click();
+ await expect(amount).toHaveValue('110000');expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ await page.evaluate(()=>{window.balanceTest.failWrite=true});
+ page.once('dialog',d=>d.accept());await save.click();
+ await expect(form.locator('#baselineError')).toContainText('保存できませんでした');await expect(amount).toHaveValue('110000');await expect(date).toHaveValue('2026-12-08');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ page.once('dialog',d=>d.accept());await save.click();
+ await expect(page.locator('#balanceReadStatus')).toContainText('基準残高を保存しました');
+ const stored=await page.evaluate(()=>({writes:window.balanceTest.writes,baseline:window.balanceTest.record('accountBalances/shared'),history:window.balanceTest.record('accountBalances/shared/history/r2'),personal:window.balanceTest.record('personalSettings/a/accountBalances/current')}));
+ expect(stored.writes).toEqual(['accountBalances/shared','accountBalances/shared/history/r2']);
+ expect(stored.baseline).toMatchObject({scope:'shared',date:'2026-12-08',balance:110000,revision:2,historyId:'r2'});
+ expect(stored.history).toMatchObject({operation:'reconcile',revision:2,previous:{date:'2026-12-07',balance:100000},next:{date:'2026-12-08',balance:110000}});
+ expect(stored.personal).toMatchObject({balance:200000,revision:1});
+});
