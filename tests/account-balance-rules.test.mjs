@@ -90,11 +90,12 @@ test('基準残高と履歴の原子的保存・権限・競合（試験用Rules
    assert.equal(personalA.result.estimatedBalance,102000);
    assert.equal((await loadBalanceEstimateExperiment(b,{scope:'personal',uid:'b',asOf:'2026-12-10'})).result.reason,'baseline-unset');
    assert.equal((await loadBalanceEstimateExperiment(b,{scope:'personal',uid:'a',asOf:'2026-12-10'})).result.estimatedBalance,null);
-   const tooOld=await loadBalanceEstimateExperiment(a,{scope:'shared',uid:'a',asOf:'2028-01-01'});
-   assert.equal(tooOld.result.reason,'baseline-outside-shared-window');
-   assert.equal(tooOld.result.status,'unavailable');
-   assert.equal(tooOld.result.estimatedBalance,null);
-   assert.equal(tooOld.context,null);
+   // A genuine multi-year server query preserves the existing review across years.
+   for(const viewer of [a,b]){
+    const across=await loadBalanceEstimateExperiment(viewer,{scope:'shared',uid:viewer===a?'a':'b',asOf:'2028-01-01'});
+    assert.equal(across.result.estimatedBalance,bstate.balance+1500);
+    assert.equal(across.context.snapshot.range.end,'2028-01-04');
+   }
    assert.equal((await loadBalanceEstimateExperiment(member('disabled'),{scope:'shared',uid:'disabled',asOf:'2026-12-10'})).result.estimatedBalance,null);
    const reviewRef=doc(base,'reviews',s.id),latestReview=(await getDoc(reviewRef)).data();
    const correction={scope:'shared',uid:'a',id:s.id,expectedRevision:2,expectedReviewRevision:latestReview.reviewRevision,expectedFingerprint:readBalanceReview(latestReview,s.id,'shared','a',2).fingerprint,impact:'none',confirmed:true};

@@ -1,10 +1,17 @@
-// Trial adapter for #144. No network, persistence, or production imports.
+// Pure account-balance adapter. No network or persistence.
 import {validDate,ledgerYearWindow,candidateIndex,transactionType,paymentMethods,transactionTypes} from './core.mjs';
 import {estimateAccountBalance} from './account-balance-estimate.mjs';
 
 const dateValid=v=>typeof v==='string'&&validDate(v);
 const str=v=>typeof v==='string'&&v.length>0;
 const unavailable=reason=>({status:'unavailable',reason,estimatedBalance:null});
+// Include the +/-2-day duplicate horizon around (baseline.date, asOf].
+export function balanceHistoryWindow(baselineDay,asOf){
+ if(!dateValid(baselineDay)||!dateValid(asOf)||baselineDay>asOf)return null;
+ const shift=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+ const start=shift(baselineDay,-1),end=shift(asOf,3);
+ return {start:start<'2000-01-01'?'2000-01-01':start,end:end>'2100-01-01'?'2100-01-01':end};
+}
 // An attribution is valid only for the exact financial fields reviewed.
 // A changed date, amount, status, kind or payment method requires review again.
 export function balanceReviewFingerprint(row){
@@ -18,19 +25,23 @@ export function estimateFromLedgerSnapshot({baseline,asOf,scope,ownerUid,snapsho
  if(!snapshot||snapshot.scope!==scope||snapshot.viewerUid!==ownerUid||snapshot.fromCache!==false||snapshot.hasPendingWrites!==false||snapshot.complete!==true||!Array.isArray(snapshot.rows))return unavailable('incomplete-history');
  let range;
  if(scope==='shared'){
-  if(typeof snapshot.year!=='string'||!/^20\d{2}$/.test(snapshot.year))return unavailable('incomplete-history');
-  range=ledgerYearWindow(snapshot.year+'-01');
+  if(Object.hasOwn(snapshot,'range')){
+   const expected=balanceHistoryWindow(baseline.date,asOf);
+   if(snapshot.range?.start!==expected.start||snapshot.range?.end!==expected.end)return unavailable('incomplete-history');
+   range=expected;
+  }else{
+   // Legacy year-window contexts used by existing callers and tests.
+   if(typeof snapshot.year!=='string'||!/^20\d{2}$/.test(snapshot.year))return unavailable('incomplete-history');
+   range=ledgerYearWindow(snapshot.year+'-01');
+  }
  }else{
   if(snapshot.ownerUid!==ownerUid||snapshot.allOwnerTransactions!==true)return unavailable('incomplete-history');
   range={start:'2000-01-01',end:'2100-01-01'};
  }
  // Query end is exclusive. Include the existing ±2 day candidate horizon around
  // the balance period so that a potential duplicate near a boundary is not missed.
- const day=(d,offset)=>new Date(Date.parse(d)+offset*86400000).toISOString().slice(0,10);
- const earliest=day(baseline.date,-1),latest=day(asOf,2);
- const requiredStart=earliest<'2000-01-01'?'2000-01-01':earliest;
- const requiredLast=latest>'2099-12-31'?'2099-12-31':latest;
- if(range.start>requiredStart||range.end<=requiredLast)return unavailable('incomplete-history');
+ const required=balanceHistoryWindow(baseline.date,asOf);
+ if(range.start>required.start||range.end<required.end)return unavailable('incomplete-history');
  if(!Array.isArray(reviews))return unavailable('invalid-reviews');
  const reviewMap=new Map();
  for(const review of reviews){
