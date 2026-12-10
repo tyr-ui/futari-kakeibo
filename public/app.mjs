@@ -182,6 +182,7 @@ function wireBalanceRead(){
  beginRecovery:()=>{
   if(saving||open.disabled||button.disabled||editor.querySelector('form')?.dataset.dirty==='true')return null;
   saving=true;open.disabled=true;button.disabled=true;
+  editor.replaceChildren();result.hidden=true;result.replaceChildren();status.textContent='復旧処理後に推定残高を取得し直してください。';
   return ()=>{saving=false;if(panel.isConnected){open.disabled=false;button.disabled=false}};
  },
  onRecovered:()=>{editor.replaceChildren();result.hidden=true;result.replaceChildren();status.textContent='基準残高を設定しました。推定残高を取得し直してください。'},
