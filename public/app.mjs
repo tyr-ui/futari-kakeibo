@@ -5,7 +5,7 @@ import {previewIndividualBalanceReview,individualBalanceCandidates,balanceReview
 import {saveBalanceReviews,correctBalanceReview} from './account-balance-review-store.mjs';
 import {loadBalanceEstimate} from './account-balance-read.mjs';
 import {balanceReviewFingerprint} from './account-balance-ledger-adapter.mjs';
-import {createBalanceDemo,readDemoBalance,remainingDemoFixed} from './account-balance-review-demo.mjs';
+import {createBalanceDemo,readDemoBalance,remainingDemoFixed,scheduledDemoDebits} from './account-balance-review-demo.mjs';
 import {previewFixedCostRestore} from './fixed-cost-restore-preview.mjs';
 import {recurringFixedStore} from './recurring-fixed-store.mjs';
 import {recurringFixedSummary,validateRecurringFixedCost} from './annual-fixed-costs.mjs';
@@ -225,8 +225,14 @@ function wireBalanceRead(){
    renderBalanceSummary(result,loaded,today());
    const remaining=remainingDemoFixed(fixedPlans(),rows,today());
    const section=document.createElement('section');section.setAttribute('aria-label','今月の残り固定費候補');
-   section.innerHTML='<h3>今月の残り固定費候補</h3><p class="small">架空デモ・今日以降の予定で照合候補のない固定費のみ。未払い確定額ではありません。</p><p><strong>'+yen(remaining.total)+'</strong>（'+remaining.items.length+'件）</p>'+(remaining.items.length?'<ul>'+remaining.items.map(p=>'<li>'+esc(p.due)+' '+esc(p.name)+' '+yen(p.amount)+'</li>').join('')+'</ul>':'')+'<p class="small">照合・金額確認が必要な予定 '+remaining.reviewCount+'件 ／ 期限を過ぎた未照合予定 '+remaining.pastCount+'件。支払済みとは判定していません。カード引落予定・その他の支払い・入金は未対応。この金額を推定残高から差し引いていません。</p>';
+   section.innerHTML='<h3>今月の残り固定費候補</h3><p class="small">架空デモ・今日以降の予定で照合候補のない固定費のみ。未払い確定額ではありません。</p><p><strong>'+yen(remaining.total)+'</strong>（'+remaining.items.length+'件）</p>'+(remaining.items.length?'<ul>'+remaining.items.map(p=>'<li>'+esc(p.due)+' '+esc(p.name)+' '+yen(p.amount)+'</li>').join('')+'</ul>':'')+'<p class="small">照合・金額確認が必要な予定 '+remaining.reviewCount+'件 ／ 期限を過ぎた未照合予定 '+remaining.pastCount+'件。支払済みとは判定していません。固定費候補とカード請求には重複があり得るため合算しません。この金額を推定残高から差し引いていません。</p>';
    result.append(section);
+   const debitSection=document.createElement('section');debitSection.setAttribute('aria-label','今月のカード引落予定（架空請求）');
+   try{
+    const planned=scheduledDemoDebits(balanceDemoData[mode].debits,mode,user.uid,today());
+    debitSection.innerHTML='<h3>今月のカード引落予定（架空請求）</h3><p class="small">請求額と引落日が確定した架空のカード請求のみ。実際の請求額や未確認の銀行通知ではありません。</p><p><strong>'+yen(planned.total)+'</strong>（'+planned.items.length+'件）</p>'+(planned.items.length?'<ul>'+planned.items.map(p=>'<li>'+esc(p.date)+' '+esc(p.label)+' '+yen(p.amount)+'</li>').join('')+'</ul>':'')+'<p class="small">期限超過の未照合予定 '+planned.pastCount+'件。支払済み・取消済みは除外。固定費候補とは合算せず、推定残高からも差し引きません。その他の支払・入金、月末残高予測は未対応です。</p>';
+   }catch{debitSection.textContent='架空のカード引落予定を確認できません。合計は表示しません。'}
+   result.append(debitSection);
    status.textContent=summary.status==='partial'?'デモ：未反映の取引があります。架空の推定値です。':'デモ：架空の推定値です。';
   };
   button.onclick=refresh;

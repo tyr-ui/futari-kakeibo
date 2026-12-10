@@ -17,7 +17,12 @@ export function createBalanceDemo(asOf){
   const reviews=entries.flatMap((entry,index)=>entry[7]?[{id:rows[index].id,scope,viewerUid:ownerUid,fingerprint:balanceReviewFingerprint(rows[index]),impact:entry[7]}]:[]);
   const out=rows.find(r=>r.id.endsWith('-out'));
   const fixed=[{id:'demo-fixed-'+scope+'-matched',name:out.store,amount:out.amount,day:Number(out.date.slice(8)),category:personal?'unknown':'housing',active:true},{id:'demo-fixed-'+scope+'-planned',name:personal?'架空の個人サービス':'架空の通信費',amount:personal?1200:4800,day:25,category:'unknown',active:true}];
-  data[scope]={baseline,rows,reviews,ownerUid,fixed,budget:{amount:personal?80000:160000,housingSupport:0}};
+  // Fictional confirmed card statements only; never infer a bill from spending or bank notices.
+  const debits=[
+   {id:'demo-statement-'+scope+'-'+asOf.slice(0,7),scope,ownerUid:personal?ownerUid:undefined,kind:'cardStatement',date:asOf.slice(0,7)+'-27',amount:personal?18600:32000,status:'scheduled',label:personal?'架空の個人カード請求':'架空の共用カード請求'},
+   {id:'demo-paid-'+scope+'-'+asOf.slice(0,7),scope,ownerUid:personal?ownerUid:undefined,kind:'cardStatement',date:asOf.slice(0,7)+'-01',amount:personal?9000:12000,status:'paid',label:'架空の支払済み請求'},
+  ];
+  data[scope]={baseline,rows,reviews,ownerUid,fixed,debits,budget:{amount:personal?80000:160000,housingSupport:0}};
  }
  return data;
 }
@@ -44,4 +49,20 @@ export function remainingDemoFixed(plans,rows,asOf){
  }
  if(!Number.isSafeInteger(total))throw Error('固定費候補の合計が計算可能な範囲を超えています');
  return {items,total,reviewCount,pastCount};
+}
+
+// Demo fixture schedule only. Card billing amounts are not derived from ledger charges.
+export function scheduledDemoDebits(records,scope,uid,asOf){
+ if(!validDate(asOf)||!['shared','personal'].includes(scope)||!uid||!Array.isArray(records))throw Error('支払予定の集計条件が不正です');
+ const ids=new Set(),items=[];let total=0,pastCount=0;
+ for(const row of records){
+  if(!row||row.scope!==scope||(scope==='personal'?row.ownerUid!==uid:row.ownerUid!==undefined))continue;
+  if(typeof row.id!=='string'||!row.id||ids.has(row.id)||row.kind!=='cardStatement'||!validDate(row.date)||!Number.isSafeInteger(row.amount)||row.amount<=0||row.amount>100000000||!['scheduled','paid','cancelled'].includes(row.status)||typeof row.label!=='string'||!row.label.trim())throw Error('支払予定の形式または重複を確認してください');
+  ids.add(row.id);
+  if(row.status!=='scheduled'||!row.date.startsWith(asOf.slice(0,7)))continue;
+  if(row.date<asOf){pastCount++;continue;}
+  items.push({id:row.id,date:row.date,label:row.label,amount:row.amount});total+=row.amount;
+ }
+ if(!Number.isSafeInteger(total))throw Error('支払予定の合計が計算可能な範囲を超えています');
+ return {items:items.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)),total,pastCount};
 }

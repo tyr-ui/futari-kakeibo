@@ -58,3 +58,24 @@ test('残り固定費候補は家計別で推定残高から差し引かない',
  await expect(schedule).not.toContainText('4,800円');
  await expect(panel.locator('#balanceReadResult')).toContainText('205,000円');
 });
+
+ test('架空のカード引落予定は固定費候補と合算せず残高を変更しない',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+  await page.setViewportSize({width:320,height:700});
+  await page.goto('/?demo=1&balance=1');
+  await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+  const panel=page.getByRole('region',{name:'口座の推定残高'});
+  const schedule=panel.getByRole('region',{name:'今月のカード引落予定（架空請求）'});
+  await expect(schedule).toContainText('32,000円');
+  await expect(schedule).not.toContainText('12,000円');
+  await expect(schedule).toContainText('固定費候補とは合算せず');
+  await expect(panel.locator('#balanceReadResult > dl')).toContainText('140,000円');
+  await page.locator('[data-mode="personal"]').click();
+  if(!await panel.isVisible())await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+  await expect(schedule).toContainText('18,600円');
+  await expect(schedule).not.toContainText('32,000円');
+  await expect(panel.locator('#balanceReadResult > dl')).toContainText('205,000円');
+  await panel.getByRole('button',{name:'推定残高を再計算',exact:true}).click();
+  await expect(schedule).toHaveCount(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ });
