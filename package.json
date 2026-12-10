@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/core.test.mjs tests/account-balance-estimate.test.mjs tests/account-balance-ledger-adapter.test.mjs tests/account-balance-baseline.test.mjs tests/account-balance-archive.test.mjs tests/account-balance-batch-review.test.mjs tests/account-balance-review-archive.test.mjs",
+    "test": "node scripts/test-unit.mjs",
     "test:rules": "firebase emulators:exec --project demo-kakeibo --only firestore 'node --test --test-concurrency=1 tests/rules.test.mjs tests/account-balance-rules.test.mjs'",
     "prepare:ocr": "node scripts/prepare-ocr.mjs",
-    "test:ui": "playwright test"
+    "test:ui": "playwright test",
+    "test:rules:experiment": "firebase emulators:exec --project demo-kakeibo-link-v2 --only firestore 'node --test --test-concurrency=1 tests/ledger-link-experiment.test.mjs'"
   },
   "devDependencies": {
     "firebase": "13.4.0",
