@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, renameSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
+import { stampCheckedOutBuild } from './stamp-build.mjs'
 
 const scratch = mkdtempSync(join(tmpdir(), 'kakeibo-ocr-'))
 const stage = resolve('public/ocr-staging')
@@ -42,6 +43,7 @@ try {
   writeFileSync(join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2))
   rmSync(target, { recursive: true, force: true })
   renameSync(stage, target)
+  stampCheckedOutBuild()
 } finally {
   rmSync(scratch, { recursive: true, force: true })
   rmSync(stage, { recursive: true, force: true })
