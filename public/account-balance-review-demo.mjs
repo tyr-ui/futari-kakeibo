@@ -18,11 +18,12 @@ export function createBalanceDemo(asOf){
   const out=rows.find(r=>r.id.endsWith('-out'));
   const fixed=[{id:'demo-fixed-'+scope+'-matched',name:out.store,amount:out.amount,day:Number(out.date.slice(8)),category:personal?'unknown':'housing',active:true},{id:'demo-fixed-'+scope+'-planned',name:personal?'架空の個人サービス':'架空の通信費',amount:personal?1200:4800,day:25,category:'unknown',active:true}];
   // Fictional confirmed card statements only; never infer a bill from spending or bank notices.
+  const accountId='demo-account-'+scope;
   const debits=[
-   {id:'demo-statement-'+scope+'-'+asOf.slice(0,7),scope,ownerUid:personal?ownerUid:undefined,kind:'cardStatement',date:asOf.slice(0,7)+'-27',amount:personal?18600:32000,status:'scheduled',label:personal?'架空の個人カード請求':'架空の共用カード請求'},
-   {id:'demo-paid-'+scope+'-'+asOf.slice(0,7),scope,ownerUid:personal?ownerUid:undefined,kind:'cardStatement',date:asOf.slice(0,7)+'-01',amount:personal?9000:12000,status:'paid',label:'架空の支払済み請求'},
+   {id:'demo-statement-'+scope+'-'+asOf.slice(0,7),scope,ownerUid:personal?ownerUid:undefined,kind:'cardStatement',accountId,date:asOf.slice(0,7)+'-27',amount:personal?18600:32000,status:'scheduled',label:personal?'架空の個人カード請求':'架空の共用カード請求'},
+   {id:'demo-paid-'+scope+'-'+asOf.slice(0,7),scope,ownerUid:personal?ownerUid:undefined,kind:'cardStatement',accountId,date:asOf.slice(0,7)+'-01',amount:personal?9000:12000,status:'paid',label:'架空の支払済み請求'},
   ];
-  data[scope]={baseline,rows,reviews,ownerUid,fixed,debits,budget:{amount:personal?80000:160000,housingSupport:0}};
+  data[scope]={baseline,rows,reviews,ownerUid,accountId,fixed,debits,budget:{amount:personal?80000:160000,housingSupport:0}};
  }
  return data;
 }
@@ -65,4 +66,24 @@ export function scheduledDemoDebits(records,scope,uid,asOf){
  }
  if(!Number.isSafeInteger(total))throw Error('支払予定の合計が計算可能な範囲を超えています');
  return {items:items.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)),total,pastCount};
+}
+
+// A conditional example, not a month-end forecast. Same-day debits may already
+// be included in the as-of balance; only strictly future, account-linked bills
+// can be deducted. Unknown account links must never be inferred from scope.
+export function demoDebitScenario({summary,records,scope,uid,accountId,asOf}){
+ if(!summary||!['partial','estimated'].includes(summary.status)||!Number.isSafeInteger(summary.estimatedBalance)||typeof accountId!=='string'||!accountId)return null;
+ const planned=scheduledDemoDebits(records,scope,uid,asOf);
+ const byId=new Map(records.filter(r=>r?.scope===scope&&(scope==='personal'?r.ownerUid===uid:r.ownerUid===undefined)).map(r=>[r.id,r]));
+ let deduction=0,linkedCount=0,sameDayCount=0,unlinkedCount=0,otherAccountCount=0;
+ for(const item of planned.items){
+  if(item.date===asOf){sameDayCount++;continue;}
+  const account=byId.get(item.id)?.accountId;
+  if(typeof account!=='string'||!account){unlinkedCount++;continue;}
+  if(account!==accountId){otherAccountCount++;continue;}
+  deduction+=item.amount;linkedCount++;
+ }
+ const after=summary.estimatedBalance-deduction;
+ if(!linkedCount||!Number.isSafeInteger(deduction)||!Number.isSafeInteger(after))return null;
+ return {after,deduction,linkedCount,sameDayCount,unlinkedCount,otherAccountCount,partial:summary.status==='partial'};
 }
