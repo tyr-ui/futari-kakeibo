@@ -1,6 +1,6 @@
 // Demo-only source; no Firebase reads or writes. Use the real pure calculation.
 import {balanceHistoryWindow,balanceReviewFingerprint,estimateFromLedgerSnapshot} from './account-balance-ledger-adapter.mjs';
-import {singleParts,emptyParts} from './core.mjs';
+import {singleParts,emptyParts,fixedSummary,validDate} from './core.mjs';
 const shift=(date,days)=>new Date(Date.parse(date)+days*86400000).toISOString().slice(0,10);
 export function createBalanceDemo(asOf){
  const data={};
@@ -29,4 +29,19 @@ export function readDemoBalance(data,scope,rows,asOf){
  const personal=scope==='personal';
  const context={baseline,asOf,scope,ownerUid,reviews,snapshot:{scope,viewerUid:ownerUid,ownerUid:personal?ownerUid:undefined,allOwnerTransactions:personal,range,complete:true,fromCache:false,hasPendingWrites:false,rows:personal?rows:rows.filter(row=>row.date>=range.start&&row.date<range.end)}};
  return {context,result:estimateFromLedgerSnapshot(context)};
+}
+
+// Review-only candidates, not verified account obligations or a balance forecast.
+export function remainingDemoFixed(plans,rows,asOf){
+ if(!validDate(asOf))throw Error('集計日が不正です');
+ const fixed=fixedSummary(plans,rows,asOf.slice(0,7));
+ const items=[];let reviewCount=0,pastCount=0,total=0;
+ for(const p of fixed.items){
+  // Even a unique confirmed exact match is only a candidate, not proof of payment.
+  if(p.matches.length||p.references.length||p.sharedCandidates){reviewCount++;continue;}
+  if(p.due<asOf){pastCount++;continue;}
+  items.push({name:p.name,due:p.due,amount:p.amount});total+=p.amount;
+ }
+ if(!Number.isSafeInteger(total))throw Error('固定費候補の合計が計算可能な範囲を超えています');
+ return {items,total,reviewCount,pastCount};
 }

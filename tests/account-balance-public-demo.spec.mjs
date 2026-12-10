@@ -42,3 +42,19 @@ test('残高付きデモは架空の個人・共用明細から同じ計算を�
   await page.locator('[data-mode="personal"]').click();
   await expect(page.locator('[data-home-section="budget"] .amount')).toHaveText('48,600円');
  });
+
+test('残り固定費候補は家計別で推定残高から差し引かない',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+ await page.goto('/?demo=1&balance=1');
+ await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+ const panel=page.getByRole('region',{name:'口座の推定残高'}),schedule=panel.getByRole('region',{name:'今月の残り固定費候補'});
+ await expect(schedule).toContainText('4,800円');
+ await expect(schedule).toContainText('未払い確定額ではありません');
+ await expect(schedule).toContainText('推定残高から差し引いていません');
+ await expect(panel.locator('#balanceReadResult')).toContainText('140,000円');
+ await page.locator('[data-mode="personal"]').click();
+ if(!await panel.isVisible())await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+ await expect(schedule).toContainText('1,200円');
+ await expect(schedule).not.toContainText('4,800円');
+ await expect(panel.locator('#balanceReadResult')).toContainText('205,000円');
+});
