@@ -131,3 +131,25 @@ test('残高履歴を本人・共用別に出力し、形式確認で書き込�
  await expect(panel(page).locator('#balanceArchiveStatus')).toContainText('家計の範囲・本人');
  expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
 });
+
+test('空の口座の復旧候補を明示確認し、基準残高だけを設定する',async({page})=>{
+ const p=panel(page);
+ await p.getByText('残高の履歴バックアップ',{exact:true}).click();
+ const pending=page.waitForEvent('download');page.once('dialog',d=>d.accept());await p.getByRole('button',{name:'残高履歴をJSONに保存'}).click();
+ const text=await readFile(await (await pending).path(),'utf8');
+ const choose=()=>p.locator('#balanceArchiveFile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(text)});
+ const preview=p.getByRole('button',{name:'基準残高の復旧候補を確認'}),save=p.getByRole('button',{name:'この基準残高を設定'});
+ await choose();await preview.click();await expect(p.locator('#balanceArchiveStatus')).toContainText('既存の基準残高は上書きしません');
+ await expect(save).toHaveCount(0);
+ await page.evaluate(()=>window.balanceTest.clearBalance('shared'));
+ await choose();await preview.click();await expect(p.locator('#balanceRecoveryPreview')).toContainText('2026-12-07 終了時点 100,000円');
+ await expect(save).toBeVisible();
+ page.once('dialog',d=>d.dismiss());await save.click();
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ page.once('dialog',d=>d.accept());await save.click();
+ await expect(p.locator('#balanceArchiveStatus')).toContainText('基準残高を設定しました');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual(['accountBalances/shared','accountBalances/shared/history/r1']);
+ const result=await page.evaluate(()=>({base:window.balanceTest.record('accountBalances/shared'),personal:window.balanceTest.record('personalSettings/a/accountBalances/current')}));
+ expect(result.base).toMatchObject({revision:1,balance:100000});
+ expect(result.personal).toMatchObject({revision:1,balance:200000});
+});

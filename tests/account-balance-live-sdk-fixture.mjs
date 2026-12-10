@@ -20,6 +20,7 @@ docs.set('annualFixedCosts/shared-fee',annual('架空共用年会費',12000));
 docs.set('personalSettings/a/annualFixedCosts/private-fee',annual('架空本人年会費',6000));
 const metadata={fromCache:false,hasPendingWrites:false},auth={currentUser:{uid:'a'}};
 const control={writes:[],reads:[],failWrite:false,changeOnTransaction:false,changeReview(scope){const path=scope==='personal'?'personalSettings/a/accountBalances/current/reviews/private-income':'accountBalances/shared/reviews/shared-income';const old=docs.get(path);docs.set(path,{...old,reviewRevision:old.reviewRevision+1});},record(path){return JSON.parse(JSON.stringify(docs.get(path)))}};
+control.clearBalance=scope=>{const base=scope==='personal'?'personalSettings/a/accountBalances/current':'accountBalances/shared';for(const key of docs.keys())if(key===base||key.startsWith(base+'/'))docs.delete(key)};
 window.balanceTest=control;
 const ref=(kind,...segments)=>({kind,path:segments.map(s=>typeof s==='string'?s:s.path).join('/')});
 const snap=p=>{const data=docs.get(p);return {id:p.split('/').at(-1),exists:()=>data!==undefined,data:()=>data,metadata}};

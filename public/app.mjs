@@ -178,7 +178,14 @@ function wireBalanceRead(){
  if(!button||!status||!result)return;
  const open=$('#baselineOpen'),editor=$('#baselineEditor');
  const panel=$('#accountBalancePanel');
- wireBalanceArchive({panel,api,db,today,getContext:()=>{
+ wireBalanceArchive({panel,api,db,today,
+ beginRecovery:()=>{
+  if(saving||open.disabled||button.disabled||editor.querySelector('form')?.dataset.dirty==='true')return null;
+  saving=true;open.disabled=true;button.disabled=true;
+  return ()=>{saving=false;if(panel.isConnected){open.disabled=false;button.disabled=false}};
+ },
+ onRecovered:()=>{editor.replaceChildren();result.hidden=true;result.replaceChildren();status.textContent='基準残高を設定しました。推定残高を取得し直してください。'},
+ getContext:()=>{
   const scope=mode,uid=user?.uid,epoch=personalEpoch,shared=sharedEpoch,selected=month;
   if(saving||!uid||!['shared','personal'].includes(scope)||editor.querySelector('form')?.dataset.dirty==='true')return null;
   return {scope,uid,isCurrent:()=>panel.isConnected&&tab==='review'&&mode===scope&&user?.uid===uid&&auth?.currentUser?.uid===uid&&personalEpoch===epoch&&sharedEpoch===shared&&month===selected};
