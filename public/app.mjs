@@ -179,7 +179,7 @@ const bankLabels={incoming:'振込入金',outgoing:'口座出金',debitPlanned:'
 let demoBankRows=null;
 function bankDraftDirty(){const f=$('#bankDecision');return Boolean(f&&(f.elements.kind.value||f.elements.store.value||f.elements.confirmed.checked||(f.elements.category&&f.elements.category.value!=='unknown')))}
 function balanceSection(){
- return balancePanelEnabled?'<section class="card" id="accountBalancePanel" aria-label="口座の推定残高"><h2>口座の推定残高</h2><p class="small">対象は'+(mode==='personal'?'本人の口座':'共通口座')+'1つです。銀行へは接続しません。口座と照合済みの確定入出金だけを反映し、銀行の実残高を保証しません。</p><p class="small">初めて使う場合は、下の「基準残高を設定・見直す」から前日以前の終了残高を登録してください。その後、推定残高を取得して実際の口座入出金を照合します。</p><button type="button" id="balanceRead">今日の推定残高を取得</button><p id="balanceReadStatus" role="status" class="small">まだ取得していません。</p><div id="balanceReadResult" hidden></div><button type="button" id="baselineOpen">基準残高を設定・見直す</button><div id="baselineEditor"></div>'+(balanceDemo?' <p class="small">デモ：架空の基準残高と明細から計算します。基準残高の変更・照合保存・復旧は無効です。</p>':balanceArchiveSection())+'</section>':'';
+ return balancePanelEnabled?'<section class="card" id="accountBalancePanel" aria-label="口座の推定残高"><h2>口座の推定残高</h2><p class="small">対象は'+(mode==='personal'?'本人の口座':'共通口座')+'1つです。銀行へは接続しません。口座と照合済みの確定入出金だけを反映し、銀行の実残高を保証しません。</p><p class="small">月末残高の予測は未対応です。</p><p class="small">初めて使う場合は、下の「基準残高を設定・見直す」から前日以前の終了残高を登録してください。その後、推定残高を取得して実際の口座入出金を照合します。</p><button type="button" id="balanceRead">今日の推定残高を取得</button><p id="balanceReadStatus" role="status" class="small">まだ取得していません。</p><div id="balanceReadResult" hidden></div><button type="button" id="baselineOpen">基準残高を設定・見直す</button><div id="baselineEditor"></div>'+(balanceDemo?' <p class="small">デモ：架空の基準残高と明細から計算します。基準残高の変更・照合保存・復旧は無効です。</p>':balanceArchiveSection())+'</section>':'';
 }
 const balanceBankChangedNotice='銀行通知から取引を登録しました。表示は登録前または登録中の取得結果です。推定残高を取得し直してください。';
 const balanceLedgerChangedNotice='同期で明細が変更されました。表示は変更前または変更中の取得結果の可能性があります。推定残高を取得し直してください。';
@@ -215,13 +215,16 @@ function wireBalanceRead(){
  const panel=$('#accountBalancePanel');
  if(balanceDemo){
   open.hidden=true;editor.hidden=true;
-  button.onclick=()=>{
+  button.textContent='推定残高を再計算';
+  const refresh=()=>{
    result.hidden=true;result.replaceChildren();
    const loaded=readDemoBalance(balanceDemoData,mode,rows,today()),summary=loaded.result;
    if(summary.status==='unavailable'){status.textContent='架空データの計算に必要な情報がありません。';return}
    renderBalanceSummary(result,loaded,today());
    status.textContent=summary.status==='partial'?'デモ：未反映の取引があります。架空の推定値です。':'デモ：架空の推定値です。';
   };
+  button.onclick=refresh;
+  refresh();
   return;
  }
  wireBalanceArchive({panel,api,db,today,
