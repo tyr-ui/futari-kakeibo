@@ -153,3 +153,32 @@ test('空の口座の復旧候補を明示確認し、基準残高だけを設�
  expect(result.base).toMatchObject({revision:1,balance:100000});
  expect(result.personal).toMatchObject({revision:1,balance:200000});
 });
+
+test('復旧候補の確認後に基準残高が別操作で設定された場合は上書きせず再取得を案内する',async({page})=>{
+ const p=panel(page);
+ await p.getByText('残高の履歴バックアップ',{exact:true}).click();
+ const pending=page.waitForEvent('download');page.once('dialog',d=>d.accept());await p.getByRole('button',{name:'残高履歴をJSONに保存'}).click();
+ const text=await readFile(await (await pending).path(),'utf8');
+ await page.evaluate(()=>window.balanceTest.clearBalance('shared'));
+ await p.locator('#balanceArchiveFile').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(text)});
+ await p.getByRole('button',{name:'基準残高の復旧候補を確認'}).click();
+ const save=p.getByRole('button',{name:'この基準残高を設定'});
+ await expect(save).toBeVisible();
+ await p.locator('#baselineOpen').click();
+ await p.locator('#baselineDate').fill('2026-12-08');
+ await p.locator('#baselineAmount').fill('123000');
+ await save.click();
+ await expect(p.locator('#balanceArchiveStatus')).toContainText('編集中の基準残高');
+ await expect(p.locator('#baselineAmount')).toHaveValue('123000');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ page.once('dialog',d=>d.accept());await p.getByRole('button',{name:'基準残高を保存'}).click();
+ await expect(p.locator('#balanceReadStatus')).toContainText('基準残高を保存しました');
+ await load(page,'123,000円');
+ page.once('dialog',d=>d.accept());await save.click();
+ await expect(p.locator('#balanceArchiveStatus')).toContainText('現在の基準残高を取得し直してください');
+ await expect(p.locator('#balanceReadResult')).toBeHidden();
+ await expect(save).toHaveCount(0);
+ const actual=await page.evaluate(()=>({writes:window.balanceTest.writes,base:window.balanceTest.record('accountBalances/shared')}));
+ expect(actual.writes).toEqual(['accountBalances/shared','accountBalances/shared/history/r1']);
+ expect(actual.base).toMatchObject({revision:1,balance:123000,date:'2026-12-08'});
+});

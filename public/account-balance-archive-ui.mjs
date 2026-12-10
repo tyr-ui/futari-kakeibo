@@ -12,7 +12,7 @@ export function wireBalanceArchive({panel,api,db,getContext,today,beginRecovery,
  if(!button||!file||!status||!candidate)return;
  let busy=false;
  const setBusy=value=>{busy=value;button.disabled=value;file.disabled=value;candidate.inert=value};
- const context=()=>{const c=getContext();return c&&c.isCurrent()?c:null};
+ const context=()=>{const c=getContext();if(c&&c.isCurrent())return c;status.textContent='編集中の基準残高を保存または閉じてから、再度操作してください。';return null};
  button.onclick=async()=>{
   const c=context();
   if(busy||!c)return;
@@ -31,8 +31,9 @@ export function wireBalanceArchive({panel,api,db,getContext,today,beginRecovery,
  file.onchange=async()=>{
   const chosen=file.files?.[0];file.value='';
   const c=context();
-  if(!chosen||busy||!c)return;
+  if(!chosen||busy)return;
   candidate.replaceChildren();
+  if(!c)return;
   setBusy(true);status.textContent='形式を確認中…';
   try{
    if(chosen.size>backupMaxBytes)throw Error('size');
@@ -66,7 +67,7 @@ export function wireBalanceArchive({panel,api,db,getContext,today,beginRecovery,
      if(busy||!c.isCurrent()||!context())return;
      if(!confirm(target+'のバックアップの出所と実残高を確認しましたか？ '+p.next.date+' '+amount+' を新しい基準として設定します。過去の履歴・照合記録は復元しません。'))return;
      const release=beginRecovery?.();
-     if(!release)return;
+     if(!release){status.textContent='別の残高操作が進行中です。完了後に再度確認してください。';return}
      setBusy(true);status.textContent='基準残高を設定中…';
      try{
       await initializeBalanceFromArchive(api,db,{sourceText,scope:c.scope,uid:c.uid,approvedNext:p.next,sourceConfirmed:true,observedToday:today,isCurrent:c.isCurrent});
