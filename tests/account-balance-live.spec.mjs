@@ -77,6 +77,7 @@ test('個人家計へ切り替えたら共用の候補を破棄し本人の照�
 
 
 test('基準残高の当日設定を拒否し、保存失敗時の入力保持と基準・履歴の同時保存を確認する',async({page})=>{
+ await load(page,'105,000円');
  await panel(page).locator('#baselineOpen').click();
  const form=page.locator('#baselineForm'),date=form.locator('#baselineDate'),amount=form.locator('#baselineAmount');
  await expect(date).toHaveValue('2026-12-07');await expect(date).toHaveAttribute('max','2026-12-08');
@@ -89,9 +90,12 @@ test('基準残高の当日設定を拒否し、保存失敗時の入力保持�
  const save=form.getByRole('button',{name:'基準残高を保存'});
  page.once('dialog',d=>d.dismiss());await save.click();
  await expect(amount).toHaveValue('110000');expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ await expect(page.locator('#balanceReadResult')).toBeVisible();
  await page.evaluate(()=>{window.balanceTest.failWrite=true});
  page.once('dialog',d=>d.accept());await save.click();
  await expect(form.locator('#baselineError')).toContainText('保存できませんでした');await expect(amount).toHaveValue('110000');await expect(date).toHaveValue('2026-12-08');
+ await expect(page.locator('#balanceReadResult')).toBeHidden();
+ await expect(page.locator('#balanceReadStatus')).toContainText('推定残高を取得し直してください');
  expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
  page.once('dialog',d=>d.accept());await save.click();
  await expect(page.locator('#balanceReadStatus')).toContainText('基準残高を保存しました');
@@ -180,4 +184,22 @@ test('復旧候補の確認後に基準残高が別操作で設定された場�
  const actual=await page.evaluate(()=>({writes:window.balanceTest.writes,base:window.balanceTest.record('accountBalances/shared')}));
  expect(actual.writes).toEqual(['accountBalances/shared','accountBalances/shared/history/r1']);
  expect(actual.base).toMatchObject({revision:1,balance:123000,date:'2026-12-08'});
+});
+
+test('初回利用時は未設定残高を0円と表示せず、基準残高の登録手順を案内する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await page.evaluate(()=>window.balanceTest.clearBalance('shared'));
+ const p=panel(page);
+ await expect(p.getByText('初めて使う場合は',{exact:false})).toBeVisible();
+ await p.locator('#balanceRead').click();
+ await expect(p.locator('#balanceReadStatus')).toContainText('基準残高が未設定です。0円としては扱いません');
+ await expect(p.locator('#balanceReadResult')).toBeHidden();
+ await p.locator('#baselineOpen').click();
+ await expect(p.locator('#baselineDate')).toHaveValue('2026-12-08');
+ await expect(p.locator('#baselineAmount')).toHaveValue('');
+ await p.locator('#baselineAmount').fill('0');
+ page.once('dialog',d=>d.accept());await p.getByRole('button',{name:'基準残高を保存'}).click();
+ await expect(p.locator('#balanceReadStatus')).toContainText('基準残高を保存しました');
+ await load(page,'0円');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual(['accountBalances/shared','accountBalances/shared/history/r1']);
 });
