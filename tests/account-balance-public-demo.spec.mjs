@@ -1,0 +1,26 @@
+import {expect,test} from '@playwright/test';
+test('残高付きデモは架空の個人・共用明細から同じ計算を行い外部接続しない',async({page})=>{
+ const remote=[];
+ await page.route('**/*',route=>{if(new URL(route.request().url()).origin==='http://127.0.0.1:4178')return route.continue();remote.push(route.request().url());return route.abort()});
+ await page.setViewportSize({width:320,height:700});
+ await page.goto('/?demo=1&balance=1');
+ await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+ const panel=page.getByRole('region',{name:'口座の推定残高'});
+ await panel.getByRole('button',{name:'今日の推定残高を取得',exact:true}).click();
+ const result=panel.locator('#balanceReadResult');
+ await expect(result).toContainText('140,000円');
+ await expect(result).toContainText('一部反映した推定残高');
+ await expect(result).toContainText('未照合・保留');
+ await expect(panel.locator('#baselineOpen')).toBeHidden();
+ await expect(panel.getByText(/照合保存・復旧は無効/)).toBeVisible();
+ await page.locator('[data-mode="personal"]').click();
+ if(!await panel.isVisible())await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+ await expect(result).toBeHidden();
+ await panel.getByRole('button',{name:'今日の推定残高を取得',exact:true}).click();
+ await expect(result).toContainText('205,000円');
+ await expect(result).not.toContainText('140,000円');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.goto('/?demo=1');
+ await expect(page.locator('[data-balance-open]')).toHaveCount(0);
+ expect(remote).toEqual([]);
+});
