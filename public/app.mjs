@@ -154,7 +154,8 @@ function draftSignature(){
 }
 // Keep inputs and draft values intact while an asynchronous save is pending.
 function lockPendingForm(form){const status=document.createElement('p');status.className='small';status.setAttribute('role','status');status.textContent='保存処理中です。';form.before(status);form.inert=true;form.setAttribute('aria-busy','true');return ()=>{form.inert=false;form.removeAttribute('aria-busy');status.remove()}}
-function balanceReviewDraftDirty(){return Boolean($('#balanceReadResult [data-balance-dirty="true"]'))}
+function balanceReviewDraftDirty(except=null){return [...document.querySelectorAll('#balanceReadResult [data-balance-dirty="true"]')].some(node=>node!==except)}
+function otherBalanceDraftWarning(except=null){return balanceReviewDraftDirty(except)?' 他の未保存の残高照合の選択は破棄されます。':''}
 function hasDraft(){return draftBaseline!==null&&draftSignature()!==draftBaseline||Boolean(ocrController)||bankDraftDirty()||Boolean($('#baselineForm')?.dataset.dirty==='true')||balanceReviewDraftDirty()}
 function mayLeaveDraft(){return !hasDraft()||confirm('未保存の入力内容があります。破棄して移動しますか？')}
 window.addEventListener('beforeunload',event=>{if(hasDraft()){event.preventDefault();event.returnValue=''}});
@@ -181,7 +182,7 @@ function wireBalanceRead(){
  const panel=$('#accountBalancePanel');
  wireBalanceArchive({panel,api,db,today,
  beginRecovery:()=>{
-  if(saving||open.disabled||button.disabled||editor.querySelector('form')?.dataset.dirty==='true')return null;
+  if(saving||open.disabled||button.disabled||editor.querySelector('form')?.dataset.dirty==='true'||balanceReviewDraftDirty())return null;
   saving=true;open.disabled=true;button.disabled=true;
   editor.replaceChildren();result.hidden=true;result.replaceChildren();status.textContent='復旧処理後に推定残高を取得し直してください。';
   return ()=>{saving=false;if(panel.isConnected){open.disabled=false;button.disabled=false}};
@@ -215,7 +216,7 @@ function wireBalanceRead(){
     event.preventDefault();if(saving||!current())return;
     const balance=amount.valueAsNumber,day=date.value,operation=existing?form.querySelector('#baselineOperation').value:'initialize';
     if(amount.value===''||!Number.isSafeInteger(balance)||!day||day>date.max){error.textContent='前日以前の基準日と整数の円を確認してください。';return}
-    if(!confirm((scope==='personal'?'本人の口座':'共通口座')+'の基準残高を '+day+' '+yen(balance)+' に設定しますか？'))return;
+    if(!confirm((scope==='personal'?'本人の口座':'共通口座')+'の基準残高を '+day+' '+yen(balance)+' に設定しますか？'+otherBalanceDraftWarning()))return;
     saving=true;const unlock=lockPendingForm(form);open.disabled=true;button.disabled=true;
     result.hidden=true;result.replaceChildren();status.textContent='基準残高の保存処理後に推定残高を取得し直してください。';
     try{
@@ -268,6 +269,7 @@ function wireBatchBalanceReviews(loaded,{result,button,open,status,current}){
  const names={'bank:in':'銀行の入金','bank:out':'銀行の出金','debit:in':'デビットの返金等','debit:out':'デビットの出金'};
  const selected=new Set();let limit=20;
  for(const g of groups){const opt=document.createElement('option');opt.value=g.key;opt.textContent=(names[g.key]??g.key)+'（'+g.items.length+'件）';group.append(opt)}
+ let previousGroup=group.value;
  const active=()=>groups.find(g=>g.key===group.value);
  function sync(){
   const amount=active().items.filter(x=>selected.has(x.id)).reduce((s,x)=>s+Math.abs(x.amount),0);
@@ -286,13 +288,13 @@ function wireBatchBalanceReviews(loaded,{result,button,open,status,current}){
   if(limit<active().items.length){const more=document.createElement('button');more.type='button';more.textContent='さらに20件表示';more.onclick=()=>{if(!saving){limit+=20;draw()}};items.append(more)}
   sync();
  }
- group.onchange=()=>{selected.clear();choice.value='';limit=20;msg.textContent='';draw()};
+ group.onchange=()=>{if(saving||((selected.size||choice.value)&&!confirm('現在の未保存の選択を破棄して入出金の種類を変更しますか？'))){group.value=previousGroup;return}previousGroup=group.value;selected.clear();choice.value='';limit=20;msg.textContent='';draw()};
  choice.onchange=sync;
  save.onclick=async()=>{
   if(saving||button.disabled||open.disabled||!current())return;
   let preview;try{preview=previewBalanceBatch(context,{groupKey:group.value,selectedIds:[...selected],choice:choice.value})}catch{msg.textContent='選択内容を確認してください。';return}
-  if(!confirm((context.scope==='personal'?'本人の口座':'共通口座')+'：'+preview.items.length+'件、合計 '+yen(preview.total)+' を「'+(preview.impact==='none'?'対象口座外':preview.impact==='in'?'入金':'出金')+'」として保存しますか？ 元の明細は変更しません。'))return;
-  saving=true;section.inert=true;button.disabled=true;open.disabled=true;
+  if(!confirm((context.scope==='personal'?'本人の口座':'共通口座')+'：'+preview.items.length+'件、合計 '+yen(preview.total)+' を「'+(preview.impact==='none'?'対象口座外':preview.impact==='in'?'入金':'出金')+'」として保存しますか？ 元の明細は変更しません。'+otherBalanceDraftWarning(section)))return;
+  saving=true;result.inert=true;button.disabled=true;open.disabled=true;
   try{
    const latest=await loadBalanceEstimate(api,db,{scope:context.scope,uid:context.ownerUid,asOf:context.asOf,isCurrent:current});
    if(!current())return;
@@ -301,7 +303,7 @@ function wireBatchBalanceReviews(loaded,{result,button,open,status,current}){
    if(!current())return;
    result.hidden=true;result.replaceChildren();status.textContent=count+'件の照合結果を保存しました。推定残高を取得し直してください。';
   }catch{if(current())msg.textContent='保存できませんでした。明細・基準残高の変更や通信を確認し、再取得してください。'}
-  finally{saving=false;section.inert=false;if(current()){button.disabled=false;open.disabled=false}}
+  finally{saving=false;result.inert=false;if(current()){button.disabled=false;open.disabled=false}}
  };
  draw();
 }
@@ -312,11 +314,11 @@ function wireIndividualBalanceReviews(loaded,{result,button,open,status,current}
  heading.textContent='口座への反映を確認（'+candidates.length+'件）';section.append(heading);
  const note=document.createElement('p');note.className='small';note.textContent='銀行の実際の取引と照合してください。重複候補・未確定・確認済みの取引はこの一覧に含めません。カード利用額とカード引落額は二重に反映しません。';section.append(note);
  const list=document.createElement('div');section.append(list);result.append(section);
- let limit=20;
+ let limit=20,rendered=0;
  const labels={in:'この口座への入金',out:'この口座からの出金',none:'この口座の対象外'};
  function draw(){
-  list.replaceChildren();
-  for(const {row,allowed} of candidates.slice(0,limit)){
+  list.querySelector('[data-balance-more]')?.remove();
+  for(const {row,allowed} of candidates.slice(rendered,limit)){
    const card=document.createElement('section'),title=document.createElement('p');card.className='item';title.textContent=row.date+' ／ '+row.store+' ／ '+yen(row.amount)+' ／ '+transactionTypes[transactionType(row)];card.append(title);
    const choice=document.createElement('select'),placeholder=document.createElement('option');choice.setAttribute('aria-label',row.store+'の口座への反映');placeholder.value='';placeholder.textContent='選択してください';choice.append(placeholder);
    for(const value of allowed){const option=document.createElement('option');option.value=value;option.textContent=labels[value];choice.append(option)}
@@ -325,8 +327,8 @@ function wireIndividualBalanceReviews(loaded,{result,button,open,status,current}
    save.onclick=async()=>{
     if(saving||button.disabled||open.disabled||!current()||!choice.value)return;
     let preview;try{preview=previewIndividualBalanceReview(context,{id:row.id,impact:choice.value})}catch{msg.textContent='対象明細を再取得してください。';return}
-    if(!confirm(row.date+' '+row.store+' '+yen(row.amount)+' を「'+labels[preview.impact]+'」として保存しますか？ 元の明細は変更しません。'))return;
-    saving=true;save.disabled=true;choice.disabled=true;button.disabled=true;open.disabled=true;
+    if(!confirm(row.date+' '+row.store+' '+yen(row.amount)+' を「'+labels[preview.impact]+'」として保存しますか？ 元の明細は変更しません。'+otherBalanceDraftWarning(card)))return;
+    saving=true;result.inert=true;save.disabled=true;choice.disabled=true;button.disabled=true;open.disabled=true;
     try{
      const latest=await loadBalanceEstimate(api,db,{scope:context.scope,uid:context.ownerUid,asOf:context.asOf,isCurrent:current});
      if(!current())return;
@@ -335,10 +337,11 @@ function wireIndividualBalanceReviews(loaded,{result,button,open,status,current}
      if(!current())return;
      result.hidden=true;result.replaceChildren();status.textContent='照合結果を保存しました。推定残高を取得し直してください。';
     }catch{if(current()){msg.textContent='保存できませんでした。明細・基準残高の変更や通信を確認し、再取得してください。';choice.disabled=false;save.disabled=!choice.value}}
-    finally{saving=false;if(current()){button.disabled=false;open.disabled=false}}
+    finally{saving=false;result.inert=false;if(current()){button.disabled=false;open.disabled=false}}
    };
   }
-  if(limit<candidates.length){const more=document.createElement('button');more.type='button';more.textContent='さらに20件表示';more.onclick=()=>{limit+=20;draw()};list.append(more)}
+  rendered=Math.min(limit,candidates.length);
+  if(limit<candidates.length){const more=document.createElement('button');more.type='button';more.dataset.balanceMore='true';more.textContent='さらに20件表示';more.onclick=()=>{if(!saving){limit+=20;draw()}};list.append(more)}
  }
  draw();
 }
@@ -350,10 +353,10 @@ function wireBalanceCorrections(loaded,{result,button,open,status,current}){
  heading.textContent='照合済み取引を訂正（'+candidates.length+'件）';
  note.className='small';note.textContent='現在の照合結果を訂正します。元の明細は変更しません。重複候補や変更済みの明細は対象外です。';
  section.append(heading,note,list);result.append(section);
- let limit=20;
+ let limit=20,rendered=0;
  function draw(){
-  list.replaceChildren();
-  for(const {row,allowed,fingerprint,review} of candidates.slice(0,limit)){
+  list.querySelector('[data-balance-more]')?.remove();
+  for(const {row,allowed,fingerprint,review} of candidates.slice(rendered,limit)){
    const card=document.createElement('section'),title=document.createElement('p'),before=document.createElement('p'),choice=document.createElement('select'),save=document.createElement('button'),msg=document.createElement('p');
    title.className='item';title.textContent=row.date+' ／ '+row.store+' ／ '+yen(row.amount);
    before.textContent='現在：'+labels[review.impact];
@@ -365,8 +368,8 @@ function wireBalanceCorrections(loaded,{result,button,open,status,current}){
    save.onclick=async()=>{
     if(saving||button.disabled||open.disabled||!current()||!allowed.includes(choice.value)||choice.value===review.impact)return;
     const impact=choice.value;
-    if(!confirm(row.date+' '+row.store+' '+yen(row.amount)+' の照合結果を「'+labels[review.impact]+'」から「'+labels[impact]+'」へ訂正しますか？ 元の明細は変更しません。'))return;
-    saving=true;section.inert=true;button.disabled=true;open.disabled=true;
+    if(!confirm(row.date+' '+row.store+' '+yen(row.amount)+' の照合結果を「'+labels[review.impact]+'」から「'+labels[impact]+'」へ訂正しますか？ 元の明細は変更しません。'+otherBalanceDraftWarning(card)))return;
+    saving=true;result.inert=true;button.disabled=true;open.disabled=true;
     try{
      const latest=await loadBalanceEstimate(api,db,{scope:context.scope,uid:context.ownerUid,asOf:context.asOf,isCurrent:current});
      if(!current())return;
@@ -377,10 +380,11 @@ function wireBalanceCorrections(loaded,{result,button,open,status,current}){
      if(!current())return;
      result.hidden=true;result.replaceChildren();status.textContent='照合結果を訂正しました。推定残高を取得し直してください。';
     }catch{if(current())msg.textContent='訂正できませんでした。明細・照合結果・基準残高の変更や通信を確認し、再取得してください。'}
-    finally{saving=false;section.inert=false;if(current()){button.disabled=false;open.disabled=false}}
+    finally{saving=false;result.inert=false;if(current()){button.disabled=false;open.disabled=false}}
    };
   }
-  if(limit<candidates.length){const more=document.createElement('button');more.type='button';more.textContent='さらに20件表示';more.onclick=()=>{if(!saving){limit+=20;draw()}};list.append(more)}
+  rendered=Math.min(limit,candidates.length);
+  if(limit<candidates.length){const more=document.createElement('button');more.type='button';more.dataset.balanceMore='true';more.textContent='さらに20件表示';more.onclick=()=>{if(!saving){limit+=20;draw()}};list.append(more)}
  }
  draw();
 }

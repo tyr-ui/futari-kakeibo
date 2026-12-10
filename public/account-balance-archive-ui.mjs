@@ -67,7 +67,7 @@ export function wireBalanceArchive({panel,api,db,getContext,today,beginRecovery,
      if(busy||!c.isCurrent()||!context())return;
      if(!confirm(target+'のバックアップの出所と実残高を確認しましたか？ '+p.next.date+' '+amount+' を新しい基準として設定します。過去の履歴・照合記録は復元しません。'))return;
      const release=beginRecovery?.();
-     if(!release){status.textContent='別の残高操作が進行中です。完了後に再度確認してください。';return}
+     if(!release){status.textContent='別の残高操作が進行中、または未保存の残高照合があります。完了するか明示的に再取得してから、再度確認してください。';return}
      setBusy(true);status.textContent='基準残高を設定中…';
      try{
       await initializeBalanceFromArchive(api,db,{sourceText,scope:c.scope,uid:c.uid,approvedNext:p.next,sourceConfirmed:true,observedToday:today,isCurrent:c.isCurrent});

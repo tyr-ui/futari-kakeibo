@@ -21,6 +21,7 @@ docs.set('personalSettings/a/annualFixedCosts/private-fee',annual('架空本人�
 const metadata={fromCache:false,hasPendingWrites:false},auth={currentUser:{uid:'a'}};
 const control={writes:[],reads:[],failWrite:false,changeOnTransaction:false,changeReview(scope){const path=scope==='personal'?'personalSettings/a/accountBalances/current/reviews/private-income':'accountBalances/shared/reviews/shared-income';const old=docs.get(path);docs.set(path,{...old,reviewRevision:old.reviewRevision+1});},record(path){return JSON.parse(JSON.stringify(docs.get(path)))}};
 control.clearBalance=scope=>{const base=scope==='personal'?'personalSettings/a/accountBalances/current':'accountBalances/shared';for(const key of docs.keys())if(key===base||key.startsWith(base+'/'))docs.delete(key)};
+control.addReviewRows=()=>{for(let i=0;i<21;i++){const id='extra-'+i,r=row('架空追加照合'+i,10000+i*100,'shared');docs.set('transactions/'+id,r);docs.set('accountBalances/shared/reviews/'+id,review(r,'shared'))}for(let i=0;i<21;i++){const id='unreviewed-'+i,r=row('架空未照合'+i,30000+i*100,'shared');docs.set('transactions/'+id,r)}const debit={...row('架空デビット入金',80000,'shared'),paymentMethod:'debit'};docs.set('transactions/extra-debit',debit)};
 window.balanceTest=control;
 const ref=(kind,...segments)=>({kind,path:segments.map(s=>typeof s==='string'?s:s.path).join('/')});
 const snap=p=>{const data=docs.get(p);return {id:p.split('/').at(-1),exists:()=>data!==undefined,data:()=>data,metadata}};
