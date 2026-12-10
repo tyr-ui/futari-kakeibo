@@ -2,12 +2,11 @@ import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 test.beforeEach(async({page})=>{
  const app=await readFile('public/app.mjs','utf8'),sdk=await readFile('tests/account-balance-live-sdk-fixture.mjs','utf8');
- expect(app.split('const accountBalanceEnabled=false;')).toHaveLength(2);
+ expect(app.split('const accountBalanceEnabled=true;')).toHaveLength(2);
  await page.clock.setFixedTime(new Date('2026-12-09T03:00:00Z'));
  await page.route('**/*',route=>{
   const url=new URL(route.request().url());
   if(url.origin!=='http://127.0.0.1:4178')return route.abort();
-  if(url.pathname==='/app.mjs')return route.fulfill({contentType:'text/javascript',body:app.replace('const accountBalanceEnabled=false;','const accountBalanceEnabled=true;')});
   if(url.pathname==='/firebase-sdk.mjs')return route.fulfill({contentType:'text/javascript',body:sdk});
   if(url.pathname==='/__/firebase/init.json')return route.fulfill({contentType:'application/json',body:'{"projectId":"demo-balance-ui"}'});
   return route.continue();

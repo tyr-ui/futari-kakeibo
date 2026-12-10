@@ -24,7 +24,7 @@ let receiptEntryRequested=location.hash==='#receipt-import';
 const demo=new URLSearchParams(location.search).has('demo');const annualPreview=demo&&new URLSearchParams(location.search).has('annualFixed');
 // Enable only after the reviewed annual collection rules and integration tests are ready.
 const annualLiveEnabled=true;
-const accountBalanceEnabled=false;
+const accountBalanceEnabled=true;
 const annualLive=!demo&&annualLiveEnabled,recurringEnabled=annualPreview||annualLive;
 let liveFixed=null;let api,auth,db,user,rows=[],rules=[],settings={amount:0,housingSupport:0},sync=null,month=today().slice(0,7),tab='home',edit=null,unsubs=[],filter='',statusFilter='',search='',loadError='',saving=false,ready=new Set(),loadTimer=null,mode='shared',sharedRows=[],personalRows=[],visibleRows=[],sharedBudget={amount:0,housingSupport:0},personalBudget={amount:0,housingSupport:0},sharedFixed=[],personalFixed=[],fixedEdit=null;
 const names=Object.fromEntries(categories);const stateNames={pending:'未確定',confirmed:'確認済',excluded:'除外'};const srcNames={mail:'メール',manual:'手入力'};
