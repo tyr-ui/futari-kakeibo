@@ -154,7 +154,8 @@ function draftSignature(){
 }
 // Keep inputs and draft values intact while an asynchronous save is pending.
 function lockPendingForm(form){const status=document.createElement('p');status.className='small';status.setAttribute('role','status');status.textContent='保存処理中です。';form.before(status);form.inert=true;form.setAttribute('aria-busy','true');return ()=>{form.inert=false;form.removeAttribute('aria-busy');status.remove()}}
-function hasDraft(){return draftBaseline!==null&&draftSignature()!==draftBaseline||Boolean(ocrController)||bankDraftDirty()||Boolean($('#baselineForm')?.dataset.dirty==='true')}
+function balanceReviewDraftDirty(){return Boolean($('#balanceReadResult [data-balance-dirty="true"]'))}
+function hasDraft(){return draftBaseline!==null&&draftSignature()!==draftBaseline||Boolean(ocrController)||bankDraftDirty()||Boolean($('#baselineForm')?.dataset.dirty==='true')||balanceReviewDraftDirty()}
 function mayLeaveDraft(){return !hasDraft()||confirm('未保存の入力内容があります。破棄して移動しますか？')}
 window.addEventListener('beforeunload',event=>{if(hasDraft()){event.preventDefault();event.returnValue=''}});
 function modeBar(){return '<section class="ledger-switch" aria-label="家計の切替">'+[['shared','共通家計'],['personal','個人家計'],['visible','相手の共有明細']].map(([k,n])=>'<button type="button" data-mode="'+k+'" aria-pressed="'+(mode===k)+'">'+n+'</button>').join('')+'</section>'}
@@ -230,6 +231,7 @@ function wireBalanceRead(){
  };
  button.onclick=async()=>{
   if(button.disabled||saving)return;
+  if(balanceReviewDraftDirty()&&!confirm('未保存の残高照合の選択を破棄して再取得しますか？'))return;
   if(editor.querySelector('form')?.dataset.dirty==='true'&&!confirm('未保存の基準残高を破棄しますか？'))return;
   editor.replaceChildren();
   const scope=mode,uid=user?.uid,epoch=personalEpoch,shared=sharedEpoch,selected=month,asOf=today();
@@ -269,6 +271,7 @@ function wireBatchBalanceReviews(loaded,{result,button,open,status,current}){
  const active=()=>groups.find(g=>g.key===group.value);
  function sync(){
   const amount=active().items.filter(x=>selected.has(x.id)).reduce((s,x)=>s+Math.abs(x.amount),0);
+  section.dataset.balanceDirty=String(Boolean(selected.size||choice.value));
   total.textContent=selected.size+'件 ／ '+yen(amount);
   save.disabled=!selected.size||!choice.value||selected.size>balanceBatchLimit;
   for(const input of items.querySelectorAll('input'))input.disabled=!input.checked&&selected.size>=balanceBatchLimit;
@@ -317,7 +320,7 @@ function wireIndividualBalanceReviews(loaded,{result,button,open,status,current}
    const card=document.createElement('section'),title=document.createElement('p');card.className='item';title.textContent=row.date+' ／ '+row.store+' ／ '+yen(row.amount)+' ／ '+transactionTypes[transactionType(row)];card.append(title);
    const choice=document.createElement('select'),placeholder=document.createElement('option');choice.setAttribute('aria-label',row.store+'の口座への反映');placeholder.value='';placeholder.textContent='選択してください';choice.append(placeholder);
    for(const value of allowed){const option=document.createElement('option');option.value=value;option.textContent=labels[value];choice.append(option)}
-   const save=document.createElement('button');save.type='button';save.textContent='照合結果を保存';save.disabled=true;choice.onchange=()=>{save.disabled=!choice.value};
+   const save=document.createElement('button');save.type='button';save.textContent='照合結果を保存';save.disabled=true;choice.onchange=()=>{card.dataset.balanceDirty=String(Boolean(choice.value));save.disabled=!choice.value};
    const msg=document.createElement('p');msg.setAttribute('role','status');card.append(choice,save,msg);list.append(card);
    save.onclick=async()=>{
     if(saving||button.disabled||open.disabled||!current()||!choice.value)return;
@@ -357,7 +360,7 @@ function wireBalanceCorrections(loaded,{result,button,open,status,current}){
    choice.setAttribute('aria-label',row.store+'の照合結果を訂正');
    for(const value of allowed){const option=document.createElement('option');option.value=value;option.textContent=labels[value];choice.append(option)}
    choice.value=review.impact;save.type='button';save.textContent='訂正を保存';save.disabled=true;
-   choice.onchange=()=>{msg.textContent='';save.disabled=choice.value===review.impact};
+   choice.onchange=()=>{card.dataset.balanceDirty=String(choice.value!==review.impact);msg.textContent='';save.disabled=choice.value===review.impact};
    msg.setAttribute('role','status');card.append(title,before,choice,save,msg);list.append(card);
    save.onclick=async()=>{
     if(saving||button.disabled||open.disabled||!current()||!allowed.includes(choice.value)||choice.value===review.impact)return;

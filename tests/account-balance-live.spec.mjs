@@ -57,7 +57,7 @@ test('別端末が照合を更新したら再取得時とトランザクショ�
  page.once('dialog',d=>d.accept());await form.save.click();
  await expect(form.section.getByRole('status')).toContainText('訂正できませんでした');
  expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
- await load(page,'105,000円');form=await correction(page);
+ page.once('dialog',d=>d.accept());await load(page,'105,000円');form=await correction(page);
  await page.evaluate(()=>{window.balanceTest.changeOnTransaction=true});
  page.once('dialog',d=>d.accept());await form.save.click();
  await expect(form.section.getByRole('status')).toContainText('訂正できませんでした');
@@ -65,7 +65,7 @@ test('別端末が照合を更新したら再取得時とトランザクショ�
 });
 test('個人家計へ切り替えたら共用の候補を破棄し本人の照合だけ訂正する',async({page})=>{
  await load(page,'105,000円');await correction(page);
- await page.locator('[data-mode="personal"]').click();
+ page.once('dialog',d=>d.accept());await page.locator('[data-mode="personal"]').click();
  await expect(panel(page)).toContainText('本人の口座');
  await expect(page.getByLabel('架空共用入金の照合結果を訂正')).toHaveCount(0);
  await load(page,'203,000円');const form=await correction(page,'架空本人入金');
@@ -223,5 +223,26 @@ test('ホームから推定残高へ直接移動し、明示取得前に残高�
  await expect(panel(page).locator('#balanceRead')).toBeFocused();
  expect(await reads()).toBe(personalBefore);
  await load(page,'203,000円');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+});
+
+test('未保存の残高照合は移動・再取得を取り消して保持でき、承認時だけ破棄する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await load(page,'105,000円');
+ const {choice}=await correction(page);
+ const mode=page.locator('[data-mode="personal"]');
+ const read=panel(page).locator('#balanceRead');
+ const reads=await page.evaluate(()=>window.balanceTest.reads.length);
+ page.once('dialog',async d=>{expect(d.message()).toContain('未保存');await d.dismiss()});await mode.click();
+ await expect(panel(page)).toContainText('共通口座');
+ await expect(choice).toHaveValue('none');
+ page.once('dialog',async d=>{expect(d.message()).toContain('未保存');await d.dismiss()});await read.click();
+ await expect(choice).toHaveValue('none');
+ expect(await page.evaluate(()=>window.balanceTest.reads.length)).toBe(reads);
+ page.once('dialog',d=>d.accept());await load(page,'105,000円');
+ await page.getByText('照合済み取引を訂正（1件）',{exact:true}).click();
+ await expect(choice).toHaveValue('in');
+ await mode.click();
+ await expect(panel(page)).toContainText('本人の口座');
  expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
 });
