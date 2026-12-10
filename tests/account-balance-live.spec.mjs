@@ -203,3 +203,25 @@ test('初回利用時は未設定残高を0円と表示せず、基準残高の�
  await load(page,'0円');
  expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual(['accountBalances/shared','accountBalances/shared/history/r1']);
 });
+
+test('ホームから推定残高へ直接移動し、明示取得前に残高を読まない',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await page.locator('#nav [data-tab="home"]').click();
+ const reads=()=>page.evaluate(()=>window.balanceTest.reads.filter(p=>p.includes('accountBalances')).length);
+ const before=await reads();
+ await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+ await expect(panel(page)).toBeVisible();
+ await expect(panel(page).locator('#balanceRead')).toBeFocused();
+ await expect(panel(page).locator('#balanceReadStatus')).toHaveText('まだ取得していません。');
+ expect(await reads()).toBe(before);
+ await load(page,'105,000円');
+ await page.locator('[data-mode="personal"]').click();
+ await page.locator('#nav [data-tab="home"]').click();
+ const personalBefore=await reads();
+ await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+ await expect(panel(page)).toContainText('本人の口座');
+ await expect(panel(page).locator('#balanceRead')).toBeFocused();
+ expect(await reads()).toBe(personalBefore);
+ await load(page,'203,000円');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+});
