@@ -206,7 +206,8 @@ function renderBalanceSummary(result,loaded,asOf){
    for(const [label,value] of [[summary.status==='partial'?'一部反映した推定残高':'推定残高',yen(summary.estimatedBalance)],['基準日',loaded.context.baseline.date],['基準残高',yen(loaded.context.baseline.balance)],['集計日',asOf],['確定入出金差額',yen(summary.net)],['反映済み',summary.applied+'件'],['未確定',summary.pending+'件'],['未照合・保留',summary.unresolved+'件'],['対象外',summary.nonAccount+'件']]){
     const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;dl.append(dt,dd);
    }
-   result.append(dl);result.hidden=false;
+   const note=document.createElement('p');note.className='small';note.textContent='支出集計と口座残高は別の計算です。未確定の支出は支出集計に含まれますが、口座残高には未反映です。カード利用は請求の引落とは別で、利用時には口座残高から引きません。未照合・保留の入出金も口座残高に反映しません。対象外にはカード利用など、この口座に直接影響しない取引が含まれます。';
+   result.append(dl,note);result.hidden=false;
 }
 function wireBalanceRead(){
  const button=$('#balanceRead'),status=$('#balanceReadStatus'),result=$('#balanceReadResult');

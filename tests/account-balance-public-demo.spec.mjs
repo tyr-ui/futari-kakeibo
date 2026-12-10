@@ -11,6 +11,8 @@ test('残高付きデモは架空の個人・共用明細から同じ計算を�
  await expect(result).toContainText('140,000円');
  await expect(result).toContainText('一部反映した推定残高');
  await expect(result).toContainText('未照合・保留');
+ await expect(result).toContainText('未確定の支出は支出集計に含まれますが、口座残高には未反映です。');
+ await expect(result).toContainText('カード利用は請求の引落とは別');
  await expect(panel.locator('#baselineOpen')).toBeHidden();
  await expect(panel.getByText(/照合保存・復旧は無効/)).toBeVisible();
  await page.locator('[data-mode="personal"]').click();
@@ -27,3 +29,16 @@ test('残高付きデモは架空の個人・共用明細から同じ計算を�
  await expect(page.locator('[data-balance-open]')).toHaveCount(0);
  expect(remote).toEqual([]);
 });
+
+ test('残高デモの共用と個人の明細は別の架空取引として区別する',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+  await page.goto('/?demo=1&balance=1');
+  const data=await page.evaluate(async()=>{const {createBalanceDemo}=await import('/account-balance-review-demo.mjs');return createBalanceDemo('2026-12-10')});
+  for(const key of ['card','pending','unknown']){
+   const shared=data.shared.rows.find(r=>r.id.endsWith('-'+key)),personal=data.personal.rows.find(r=>r.id.endsWith('-'+key));
+   expect(shared.store).not.toBe(personal.store);expect(shared.amount).not.toBe(personal.amount);
+  }
+  await expect(page.locator('[data-home-section="budget"] .amount')).toHaveText('73,600円');
+  await page.locator('[data-mode="personal"]').click();
+  await expect(page.locator('[data-home-section="budget"] .amount')).toHaveText('48,600円');
+ });
