@@ -21,7 +21,8 @@ export async function loadBalanceEstimate(api,db,{scope,uid,asOf,isCurrent}={}){
   if(!personal){
    const earliest=new Date(Date.parse(b.date)-86400000).toISOString().slice(0,10);
    const latest=new Date(Date.parse(asOf)+2*86400000).toISOString().slice(0,10);
-   if(range.start>earliest||range.end<=latest)return unavailable('incomplete-history');
+   if(range.start>earliest)return unavailable('baseline-outside-shared-window');
+   if(range.end<=latest)return unavailable('incomplete-history');
   }
   const ledger=personal?query(collection(db,'personalTransactions'),where('ownerUid','==',uid)):query(collection(db,'transactions'),where('date','>=',range.start),where('date','<',range.end),orderBy('date','desc'));
   const reviewQuery=query(collection(base,'reviews'),where('baselineRevision','==',b.revision));

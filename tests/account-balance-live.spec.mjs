@@ -315,3 +315,21 @@ test('銀行通知の取引登録後は表示中の残高が古いと案内し�
  await expect(panel(page).getByText('口座への反映を確認（1件）',{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual(['transactions/'+id,'bankCandidates/'+id]);
 });
+
+test('共通口座の古い基準日は年をまたいだ際に理由と対処を示し、不完全な集計を行わない',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await page.clock.setFixedTime(new Date('2027-01-02T03:00:00Z'));
+ await page.evaluate(()=>window.balanceTest.setSharedBaselineDate('2026-11-30'));
+ const before=await page.evaluate(()=>window.balanceTest.reads.length);
+ await panel(page).locator('#balanceRead').click();
+ await expect(panel(page).locator('#balanceReadStatus')).toContainText('共通口座の基準日が取得可能な明細範囲より古い');
+ await expect(panel(page).locator('#balanceReadStatus')).toContainText('銀行の実残高を確認し');
+ await expect(panel(page).locator('#balanceReadStatus')).toContainText('以前の照合結果は引き継ぎません');
+ await expect(panel(page).locator('#balanceReadResult')).toBeHidden();
+ expect(await page.evaluate(n=>window.balanceTest.reads.slice(n),before)).toEqual(['accountBalances/shared']);
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+ await page.evaluate(()=>window.balanceTest.setSharedBaselineDate('2026-12-07'));
+ await load(page,'105,000円');
+ await expect(panel(page).locator('#balanceReadStatus')).not.toContainText('基準日が取得可能');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+});

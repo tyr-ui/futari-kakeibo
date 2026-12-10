@@ -251,7 +251,7 @@ function wireBalanceRead(){
    if(!current())return;
    const summary=loaded.result;
    if(summary.status==='unavailable'){
-    status.textContent=({ 'baseline-unset':'基準残高が未設定です。0円としては扱いません。','incomplete-history':'明細の取得範囲が不足しています。','baseline-changed':'基準残高が変更されました。再取得してください。','read-failed':'取得できませんでした。通信と権限を確認してください。'})[summary.reason]??'計算に必要な情報を確認できませんでした。';
+    status.textContent=({ 'baseline-unset':'基準残高が未設定です。0円としては扱いません。','incomplete-history':'明細の取得範囲が不足しています。','baseline-outside-shared-window':'共通口座の基準日が取得可能な明細範囲より古いため、推定残高を計算できません。銀行の実残高を確認し、範囲内の新しい基準日を設定してください。以前の照合結果は引き継ぎません。','baseline-changed':'基準残高が変更されました。再取得してください。','read-failed':'取得できませんでした。通信と権限を確認してください。'})[summary.reason]??'計算に必要な情報を確認できませんでした。';
     return;
    }
    const dl=document.createElement('dl');
