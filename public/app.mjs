@@ -5,7 +5,7 @@ import {previewIndividualBalanceReview,individualBalanceCandidates,balanceReview
 import {saveBalanceReviews,correctBalanceReview} from './account-balance-review-store.mjs';
 import {loadBalanceEstimate} from './account-balance-read.mjs';
 import {balanceReviewFingerprint} from './account-balance-ledger-adapter.mjs';
-import {createBalanceDemo,readDemoBalance,remainingDemoFixed,scheduledDemoDebits} from './account-balance-review-demo.mjs';
+import {createBalanceDemo,readDemoBalance,remainingDemoFixed,scheduledDemoDebits,demoDebitScenario} from './account-balance-review-demo.mjs';
 import {previewFixedCostRestore} from './fixed-cost-restore-preview.mjs';
 import {recurringFixedStore} from './recurring-fixed-store.mjs';
 import {recurringFixedSummary,validateRecurringFixedCost} from './annual-fixed-costs.mjs';
@@ -233,6 +233,14 @@ function wireBalanceRead(){
     debitSection.innerHTML='<h3>今月のカード引落予定（架空請求）</h3><p class="small">請求額と引落日が確定した架空のカード請求のみ。実際の請求額や未確認の銀行通知ではありません。</p><p><strong>'+yen(planned.total)+'</strong>（'+planned.items.length+'件）</p>'+(planned.items.length?'<ul>'+planned.items.map(p=>'<li>'+esc(p.date)+' '+esc(p.label)+' '+yen(p.amount)+'</li>').join('')+'</ul>':'')+'<p class="small">期限超過の未照合予定 '+planned.pastCount+'件。支払済み・取消済みは除外。固定費候補とは合算せず、推定残高からも差し引きません。その他の支払・入金、月末残高予測は未対応です。</p>';
    }catch{debitSection.textContent='架空のカード引落予定を確認できません。合計は表示しません。'}
    result.append(debitSection);
+   const scenario=document.createElement('section');scenario.setAttribute('aria-label','カード引落後の参考残高');
+   try{
+    const current=balanceDemoData[mode];
+    const example=demoDebitScenario({summary,records:current.debits,scope:mode,uid:user.uid,accountId:current.accountId,asOf:today()});
+    if(example)scenario.innerHTML='<h3>カード引落後の参考残高（条件付き）</h3><p class="small">同じ架空口座の明日以降の確定カード請求 '+example.linkedCount+'件だけを反映した場合。</p><p><strong>'+yen(example.after)+'</strong></p><p class="small">現在の推定残高 '+yen(summary.estimatedBalance)+' − 対象引落 '+yen(example.deduction)+'。当日予定 '+example.sameDayCount+'件・口座未確認 '+example.unlinkedCount+'件・別口座 '+example.otherAccountCount+'件は対象外。</p><p class="small">'+(example.partial?'現在残高には未反映の取引があります。':'')+'固定費候補・他の支払や入金は反映していません。月末残高の予測ではありません。</p>';
+    else scenario.innerHTML='<h3>カード引落後の参考残高（条件付き）</h3><p class="small">対象口座が確認できる明日以降の引落がないため、参考残高は表示しません。</p>';
+   }catch{scenario.textContent='引落予定を確認できないため、参考残高は表示しません。'}
+   result.append(scenario);
    status.textContent=summary.status==='partial'?'デモ：未反映の取引があります。架空の推定値です。':'デモ：架空の推定値です。';
   };
   button.onclick=refresh;
