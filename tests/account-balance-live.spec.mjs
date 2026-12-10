@@ -290,3 +290,28 @@ test('照合候補の追加表示と種類切替の取消で選択を保持し�
  await expect(first).toHaveValue('none');
  expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
 });
+
+test('銀行通知の取引登録後は表示中の残高が古いと案内し、照合の選択を保持する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ const id=await page.evaluate(()=>window.balanceTest.addBankNotice());
+ const bank=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await bank.getByRole('button',{name:'銀行通知を読み込む'}).click();
+ await bank.getByRole('button',{name:/振込入金/}).click();
+ await expect(bank.locator('#bankKind')).toBeVisible();
+ await load(page,'105,000円');
+ const {choice}=await correction(page);
+ await bank.locator('#bankKind').selectOption('income');
+ await bank.locator('#bankStore').fill('架空銀行入金');
+ await bank.locator('[name="confirmed"]').check();
+ const before=await page.evaluate(()=>window.balanceTest.reads.filter(p=>p.includes('accountBalances')).length);
+ await bank.getByRole('button',{name:'取引に登録'}).click();
+ await expect(bank.getByText(/取引に登録しました/)).toBeVisible();
+ await expect(panel(page).locator('#balanceReadStatus')).toContainText('推定残高を取得し直してください');
+ await expect(choice).toHaveValue('none');
+ expect(await page.evaluate(()=>window.balanceTest.reads.filter(p=>p.includes('accountBalances')).length)).toBe(before);
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual(['transactions/'+id,'bankCandidates/'+id]);
+ page.once('dialog',d=>d.accept());await load(page,'105,000円');
+ await expect(panel(page).locator('#balanceReadStatus')).toContainText('未反映の取引');
+ await expect(panel(page).getByText('口座への反映を確認（1件）',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual(['transactions/'+id,'bankCandidates/'+id]);
+});
