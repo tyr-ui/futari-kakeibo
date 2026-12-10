@@ -102,3 +102,32 @@ test('基準残高の当日設定を拒否し、保存失敗時の入力保持�
  expect(stored.history).toMatchObject({operation:'reconcile',revision:2,previous:{date:'2026-12-07',balance:100000},next:{date:'2026-12-08',balance:110000}});
  expect(stored.personal).toMatchObject({balance:200000,revision:1});
 });
+
+test('残高履歴を本人・共用別に出力し、形式確認で書き込まない',async({page})=>{
+ const exportArchive=async(scope)=>{
+  const p=panel(page);
+  await p.getByText('残高の履歴バックアップ',{exact:true}).click();
+  const button=p.getByRole('button',{name:'残高履歴をJSONに保存'});
+  page.once('dialog',d=>d.dismiss());await button.click();
+  expect(await page.evaluate(()=>window.balanceTest.reads.filter(p=>p.endsWith('/history')))).toHaveLength(scope==='shared'?0:1);
+  const pending=page.waitForEvent('download');page.once('dialog',d=>d.accept());await button.click();
+  const download=await pending;expect(download.suggestedFilename()).toBe('kakeibo-balance-'+scope+'-2026-12-09.json');
+  const text=await readFile(await download.path(),'utf8'),a=JSON.parse(text);
+  expect(a.format).toBe('futari-balance-archive-v2');
+  expect(a.baselineArchive.scope).toBe(scope);
+  expect(a.baselineArchive.history).toHaveLength(1);
+  expect(a.reviews).toHaveLength(1);
+  expect(a.reviews[0].id).toBe(scope==='shared'?'shared-income':'private-income');
+  const file=p.locator('#balanceArchiveFile');
+  await file.setInputFiles({name:'sample.json',mimeType:'application/json',buffer:Buffer.from(text)});
+  await expect(p.locator('#balanceArchiveStatus')).toContainText('形式確認済み');
+  return text;
+ };
+ const sharedText=await exportArchive('shared');
+ await page.locator('[data-mode="personal"]').click();
+ await expect(panel(page)).toContainText('本人の口座');
+ await exportArchive('personal');
+ await panel(page).locator('#balanceArchiveFile').setInputFiles({name:'wrong.json',mimeType:'application/json',buffer:Buffer.from(sharedText)});
+ await expect(panel(page).locator('#balanceArchiveStatus')).toContainText('家計の範囲・本人');
+ expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
+});
