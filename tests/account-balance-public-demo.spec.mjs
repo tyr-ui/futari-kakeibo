@@ -80,12 +80,18 @@ test('残り固定費候補は家計別で推定残高から差し引かない',
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  });
 
-test('カード引落後の参考残高は家計切替で更新され、現在残高とは別表示',async({page})=>{
+test('カード引落のみ反映した参考残高は家計切替で更新され、現在残高とは別表示',async({page})=>{
  await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
  await page.setViewportSize({width:320,height:700});
  await page.goto('/?demo=1&balance=1');
  await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
- const panel=page.getByRole('region',{name:'口座の推定残高'}),scenario=panel.getByRole('region',{name:'カード引落後の参考残高'});
+ const panel=page.getByRole('region',{name:'口座の推定残高'}),scenario=panel.getByRole('region',{name:'カード引落のみ反映した参考残高'});
+ const title=scenario.getByRole('heading',{name:'カード引落のみ反映した参考残高',exact:true});
+ await title.scrollIntoViewIfNeeded();
+ const limitation=scenario.locator('h3 + [data-scenario-limit]');
+ await expect(limitation).toContainText('固定費候補・他の引落・入金・未照合取引は未反映');
+ await expect(limitation).toBeInViewport();
+ await expect(limitation).toContainText('月末残高の予測ではありません');
  await expect(scenario).toContainText('108,000円');
  await expect(scenario).toContainText('現在残高には未反映の取引があります');
  await expect(scenario).toContainText('月末残高の予測ではありません');
@@ -103,7 +109,7 @@ test('架空の引落予定を追加・取消すると参考残高だけ変化�
  await page.setViewportSize({width:320,height:700});
  await page.goto('/?demo=1&balance=1');
  await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
- const panel=page.getByRole('region',{name:'口座の推定残高'}),scenario=panel.getByRole('region',{name:'カード引落後の参考残高'});
+ const panel=page.getByRole('region',{name:'口座の推定残高'}),scenario=panel.getByRole('region',{name:'カード引落のみ反映した参考残高'});
  await panel.getByText('架空の引落予定を追加・取消',{exact:true}).click();
  const form=panel.getByRole('form',{name:'架空の引落予定を追加'});
  await form.getByLabel('架空の請求名').fill('架空追加請求');
