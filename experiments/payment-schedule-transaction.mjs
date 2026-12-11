@@ -38,3 +38,25 @@ export async function saveTrialSchedule(db,ctx,{record,cardKey,expectedRevision,
   return next;
  });
 }
+
+export async function claimTrialSettlement(db,ctx,{record,cardKey,transactionId,expectedRevision,isCurrent}){
+ check(isCurrent);
+ validatePaymentSchedule([record],ctx);
+ if(record.status!=='scheduled'||record.revision!==expectedRevision||record.id!==trialStatementId(cardKey,record.due)||ctx.accountId!==(ctx.scope==='personal'?'personal-current':'shared-current')||typeof transactionId!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(transactionId))throw Error('invalid-claim');
+ const base=doc(db,ctx.scope==='personal'?'personalSettings/'+ctx.uid+'/accountBalances/current':'accountBalances/shared');
+ const target=doc(base,'paymentScheduleTrial',record.id),claim=doc(base,'settlementClaimsTrial',transactionId),reverse=doc(base,'statementClaimsTrial',record.id);
+ const ledger=doc(db,ctx.scope==='personal'?'personalTransactions':'transactions',transactionId),review=doc(base,'reviews',transactionId);
+ return runTransaction(db,async tx=>{
+  check(isCurrent);
+  const [b,s,t,r,k,v]=await Promise.all([base,target,ledger,review,claim,reverse].map(ref=>tx.get(ref)));
+  check(isCurrent);
+  const current=s.data()?.record,row=t.data(),attribution=r.data();
+  if(b.data()?.revision!==ctx.baselineRevision||!current||current.status!=='scheduled'||current.revision!==expectedRevision||s.data().cardKey!==cardKey||Object.keys(record).some(key=>record[key]!==current[key])||k.exists()||v.exists())throw Error('claim-changed');
+  if(!row||row.status!=='confirmed'||row.kind!=='settlement'||row.paymentMethod!=='bank'||row.amount!==record.amount||row.date!==record.due||row.date<=b.data().date||!attribution||attribution.impact!=='out'||attribution.baselineRevision!==ctx.baselineRevision||(ctx.scope==='personal'?row.ownerUid!==ctx.uid:Object.hasOwn(row,'ownerUid')))throw Error('settlement-mismatch');
+  const snapshot={date:row.date,amount:row.amount,status:row.status,kind:row.kind,paymentMethod:row.paymentMethod,store:row.store,source:row.source};
+  if(Object.keys(snapshot).some(key=>snapshot[key]!==attribution.snapshot?.[key]))throw Error('settlement-mismatch');
+  const value={statementId:record.id,transactionId,baselineRevision:ctx.baselineRevision,statementRevision:expectedRevision,reviewRevision:attribution.reviewRevision,actorUid:ctx.uid,createdAt:serverTimestamp()};
+  tx.set(claim,value);tx.set(reverse,value);
+  return {statementId:record.id,transactionId};
+ });
+}
