@@ -123,7 +123,7 @@ test('基準残高と履歴の原子的保存・権限・競合（試験用Rules
 });
 
 test('支払予定の試験用Rules: 作成・取消の競合・権限・基準残高の変更を検証',async()=>{
- const {saveTrialSchedule,trialStatementId}=await import('../experiments/payment-schedule-transaction.mjs');
+ const {saveTrialSchedule,trialStatementId,claimTrialSettlement}=await import('../experiments/payment-schedule-transaction.mjs');
  const original=await readFile('firestore.rules','utf8'),fragment=await readFile('experiments/payment-schedule.rules.fragment','utf8'),marker='  match /{doc=**}';
  assert.equal(original.split(marker).length,2);
  const env=await initializeTestEnvironment({projectId:'demo-kakeibo-schedule',firestore:{rules:original.replace(marker,()=>fragment+marker)}});
@@ -152,6 +152,28 @@ test('支払予定の試験用Rules: 作成・取消の競合・権限・基準�
   await assertFails(setDoc(doc(a,'accountBalances/shared/paymentScheduleTrial/card-b_2026-02'),{...stored,cardKey:'card-b',record:{...record,id:'card-b_2026-02',due:'2026-02-30'},actorUid:'a',updatedAt:serverTimestamp()}));
   // Different explicitly chosen card identities may have the same amount and date.
   await assertSucceeds(save(a,ctx,{...record,id:'card-b_2026-12'},'create',0,'card-b'));
+  // Use a past fixture date so request.time is always after the synthetic settlement.
+  const past={...record,id:'card-a_2026-11',due:'2026-11-27'};
+  const pastOther={...past,id:'card-b_2026-11'};
+  await env.withSecurityRulesDisabled(async c=>{
+   const db=c.firestore();
+   await updateDoc(doc(db,'accountBalances/shared'),{date:'2026-11-01'});
+   const row={date:past.due,amount:past.amount,status:'confirmed',kind:'settlement',paymentMethod:'bank',store:'架空精算',source:'manual'};
+   await setDoc(doc(db,'transactions','settle-trial'),row);
+   await setDoc(doc(db,'accountBalances/shared/reviews/settle-trial'),{scope:'shared',baselineRevision:1,reviewRevision:1,impact:'out',snapshot:row});
+  });
+  await save(a,ctx,past,'create',0);
+  await save(b,{...ctx,uid:'b'},pastOther,'create',0,'card-b');
+  const claim=(db,context,rec,cardKey)=>claimTrialSettlement(db,context,{record:rec,cardKey,transactionId:'settle-trial',expectedRevision:1,isCurrent:()=>true});
+  const claims=await Promise.allSettled([claim(a,ctx,past,'card-a'),claim(b,{...ctx,uid:'b'},pastOther,'card-b')]);
+  assert.equal(claims.filter(x=>x.status==='fulfilled').length,1);
+  const winner=claims[0].status==='fulfilled'?past:pastOther;
+  const claimRef=doc(a,'accountBalances/shared/settlementClaimsTrial/settle-trial');
+  assert.equal((await getDoc(claimRef)).data().statementId,winner.id);
+  assert.equal((await getDoc(doc(a,'accountBalances/shared/statementClaimsTrial',winner.id))).data().transactionId,'settle-trial');
+  await assertFails(deleteDoc(claimRef));
+  await assert.rejects(save(a,ctx,winner,'cancel',1,winner===past?'card-a':'card-b'));
+  assert.equal((await getDoc(doc(a,'accountBalances/shared/paymentScheduleTrial',winner.id))).data().record.status,'scheduled');
   const privateCtx={...ctx,scope:'personal',accountId:'personal-current'},privateRecord={...record,scope:'personal',ownerUid:'a',accountId:'personal-current'};
   await assertSucceeds(save(a,privateCtx,privateRecord,'create',0));
   const personal=db=>doc(db,'personalSettings/a/accountBalances/current/paymentScheduleTrial/card-a_2026-12');

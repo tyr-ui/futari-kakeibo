@@ -4,7 +4,7 @@
    let d=timestamp.date(int(parts[0]),int(parts[1]),int(parts[2]));
    return d.year()==int(parts[0]) && d.month()==int(parts[1]) && d.day()==int(parts[2]);
   }
-  function trialScheduleWrite(basePath,recordId,personal) {
+  function trialScheduleWrite(basePath,claimPath,recordId,personal) {
    let d=request.resource.data;
    let r=d.record;
    let fields=['version','id','scope','accountId','revision','kind','label','due','amount','status'];
@@ -21,15 +21,64 @@
     && d.baselineRevision is int && d.baselineRevision>0 && get(basePath).data.revision==d.baselineRevision
     && d.actorUid==request.auth.uid && d.updatedAt==request.time
     && (resource==null ? r.revision==1 && r.status=='scheduled'
-      : resource.data.record.status=='scheduled' && r.status=='cancelled' && d.cardKey==resource.data.cardKey
+      : !exists(claimPath) && resource.data.record.status=='scheduled' && r.status=='cancelled' && d.cardKey==resource.data.cardKey
        && r.revision==resource.data.record.revision+1
        && r.diff(resource.data.record).affectedKeys().hasOnly(['revision','status']));
   }
   match /accountBalances/shared/paymentScheduleTrial/{id} {
    allow read: if member();
-   allow create,update: if member() && trialScheduleWrite(/databases/$(database)/documents/accountBalances/shared,id,false);
+   allow create,update: if member() && trialScheduleWrite(/databases/$(database)/documents/accountBalances/shared,/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(id),id,false);
   }
   match /personalSettings/{uid}/accountBalances/current/paymentScheduleTrial/{id} {
    allow read: if member() && request.auth.uid==uid;
-   allow create,update: if member() && request.auth.uid==uid && trialScheduleWrite(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,id,true);
+   allow create,update: if member() && request.auth.uid==uid && trialScheduleWrite(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(id),id,true);
+  }
+
+  // Immutable paired claims are evidence reservations, NOT paid status.
+  function trialClaim(basePath,statementPath,reviewPath,transactionPath,personal,statementId,transactionId) {
+   let d=request.resource.data;
+   let s=get(statementPath).data.record;
+   let t=get(transactionPath).data;
+   let r=get(reviewPath).data;
+   let b=get(basePath).data;
+   return d.keys().hasAll(['statementId','transactionId','baselineRevision','statementRevision','reviewRevision','actorUid','createdAt'])
+    && d.keys().hasOnly(['statementId','transactionId','baselineRevision','statementRevision','reviewRevision','actorUid','createdAt'])
+    && d.statementId==statementId && d.transactionId==transactionId
+    && d.actorUid==request.auth.uid && d.createdAt==request.time
+    && d.baselineRevision==b.revision && d.statementRevision==s.revision
+    && s.status=='scheduled' && balanceIdentity(s,personal)
+    && t.status=='confirmed' && kind(t)=='settlement' && t.paymentMethod=='bank'
+    && t.amount==s.amount && t.date==s.due && t.date>b.date
+    && timestamp.date(int(t.date.split('-')[0]),int(t.date.split('-')[1]),int(t.date.split('-')[2])) <= (request.time+duration.value(9,'h')).date()
+    && (personal?t.ownerUid==request.auth.uid:!t.keys().hasAny(['ownerUid']))
+    && r.impact=='out' && r.baselineRevision==b.revision && r.reviewRevision==d.reviewRevision
+    && r.snapshot==reviewSnapshot(t) && balanceIdentity(r,personal);
+  }
+  match /accountBalances/shared/settlementClaimsTrial/{id} {
+   allow read: if member();
+   allow create: if member()
+    && trialClaim(/databases/$(database)/documents/accountBalances/shared,/databases/$(database)/documents/accountBalances/shared/paymentScheduleTrial/$(request.resource.data.statementId),/databases/$(database)/documents/accountBalances/shared/reviews/$(id),/databases/$(database)/documents/transactions/$(id),false,request.resource.data.statementId,id)
+    && !exists(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(request.resource.data.statementId))
+    && getAfter(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(request.resource.data.statementId)).data==request.resource.data;
+  }
+  match /accountBalances/shared/statementClaimsTrial/{id} {
+   allow read: if member();
+   allow create: if member()
+    && trialClaim(/databases/$(database)/documents/accountBalances/shared,/databases/$(database)/documents/accountBalances/shared/paymentScheduleTrial/$(id),/databases/$(database)/documents/accountBalances/shared/reviews/$(request.resource.data.transactionId),/databases/$(database)/documents/transactions/$(request.resource.data.transactionId),false,id,request.resource.data.transactionId)
+    && !exists(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(request.resource.data.transactionId))
+    && getAfter(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(request.resource.data.transactionId)).data==request.resource.data;
+  }
+  match /personalSettings/{uid}/accountBalances/current/settlementClaimsTrial/{id} {
+   allow read: if member() && request.auth.uid==uid;
+   allow create: if member() && request.auth.uid==uid
+    && trialClaim(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/paymentScheduleTrial/$(request.resource.data.statementId),/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/reviews/$(id),/databases/$(database)/documents/personalTransactions/$(id),true,request.resource.data.statementId,id)
+    && !exists(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(request.resource.data.statementId))
+    && getAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(request.resource.data.statementId)).data==request.resource.data;
+  }
+  match /personalSettings/{uid}/accountBalances/current/statementClaimsTrial/{id} {
+   allow read: if member() && request.auth.uid==uid;
+   allow create: if member() && request.auth.uid==uid
+    && trialClaim(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/paymentScheduleTrial/$(id),/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/reviews/$(request.resource.data.transactionId),/databases/$(database)/documents/personalTransactions/$(request.resource.data.transactionId),true,id,request.resource.data.transactionId)
+    && !exists(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(request.resource.data.transactionId))
+    && getAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(request.resource.data.transactionId)).data==request.resource.data;
   }
