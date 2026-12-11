@@ -4,7 +4,6 @@ test('残高付きデモは架空の個人・共用明細から同じ計算を�
  await page.route('**/*',route=>{if(new URL(route.request().url()).origin==='http://127.0.0.1:4178')return route.continue();remote.push(route.request().url());return route.abort()});
  await page.setViewportSize({width:320,height:700});
  await page.goto('/?demo=1&balance=1');
- await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
  const panel=page.getByRole('region',{name:'口座の推定残高'});
  const result=panel.locator('#balanceReadResult');
  await expect(result).toBeVisible();
@@ -38,6 +37,7 @@ test('残高付きデモは架空の個人・共用明細から同じ計算を�
    const shared=data.shared.rows.find(r=>r.id.endsWith('-'+key)),personal=data.personal.rows.find(r=>r.id.endsWith('-'+key));
    expect(shared.store).not.toBe(personal.store);expect(shared.amount).not.toBe(personal.amount);
   }
+  await page.locator('[data-tab="home"]').click();
   await expect(page.locator('[data-home-section="budget"] .amount')).toHaveText('73,600円');
   await page.locator('[data-mode="personal"]').click();
   await expect(page.locator('[data-home-section="budget"] .amount')).toHaveText('48,600円');
@@ -46,7 +46,6 @@ test('残高付きデモは架空の個人・共用明細から同じ計算を�
 test('残り固定費候補は家計別で推定残高から差し引かない',async({page})=>{
  await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
  await page.goto('/?demo=1&balance=1');
- await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
  const panel=page.getByRole('region',{name:'口座の推定残高'}),schedule=panel.getByRole('region',{name:'今月の残り固定費候補'});
  await expect(schedule).toContainText('4,800円');
  await expect(schedule).toContainText('未払い確定額ではありません');
@@ -63,8 +62,7 @@ test('残り固定費候補は家計別で推定残高から差し引かない',
   await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
   await page.setViewportSize({width:320,height:700});
   await page.goto('/?demo=1&balance=1');
-  await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
-  const panel=page.getByRole('region',{name:'口座の推定残高'});
+   const panel=page.getByRole('region',{name:'口座の推定残高'});
   const schedule=panel.getByRole('region',{name:'今月のカード引落予定（架空請求）'});
   await expect(schedule).toContainText('32,000円');
   await expect(schedule).not.toContainText('12,000円');
@@ -84,7 +82,6 @@ test('カード引落のみ反映した参考残高は家計切替で更新さ�
  await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
  await page.setViewportSize({width:320,height:700});
  await page.goto('/?demo=1&balance=1');
- await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
  const panel=page.getByRole('region',{name:'口座の推定残高'}),scenario=panel.getByRole('region',{name:'カード引落のみ反映した参考残高'});
  const title=scenario.getByRole('heading',{name:'カード引落のみ反映した参考残高',exact:true});
  await title.scrollIntoViewIfNeeded();
@@ -108,7 +105,6 @@ test('架空の引落予定を追加・取消すると参考残高だけ変化�
  await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
  await page.setViewportSize({width:320,height:700});
  await page.goto('/?demo=1&balance=1');
- await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
  const panel=page.getByRole('region',{name:'口座の推定残高'}),scenario=panel.getByRole('region',{name:'カード引落のみ反映した参考残高'});
  await panel.getByText('架空の引落予定を追加・取消',{exact:true}).click();
  const form=panel.getByRole('form',{name:'架空の引落予定を追加'});
@@ -124,7 +120,27 @@ test('架空の引落予定を追加・取消すると参考残高だけ変化�
  await panel.getByRole('button',{name:'架空追加請求を取消',exact:true}).click();
  await expect(scenario).toContainText('108,000円');
  await page.reload();
- await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
  await expect(scenario).toContainText('108,000円');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+
+test('残高デモの直リンクは320/390pxで操作不要、通常デモはホームのまま',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:700});
+  await page.goto('/?demo=1&balance=1');
+  const panel=page.getByRole('region',{name:'口座の推定残高'});
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('heading',{name:'口座の推定残高',exact:true})).toBeInViewport();
+  await expect(panel.locator('#balanceReadResult > dl')).toContainText('140,000円');
+  await page.locator('[data-mode="personal"]').click();
+  await expect(panel.locator('#balanceReadResult > dl')).toContainText('205,000円');
+  await page.reload();
+  await expect(panel.locator('#balanceReadResult > dl')).toContainText('140,000円');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+ await page.goto('/?demo=1');
+ await expect(page.locator('[data-home-section="budget"]')).toBeVisible();
+ await expect(page.locator('#accountBalancePanel')).toHaveCount(0);
 });
