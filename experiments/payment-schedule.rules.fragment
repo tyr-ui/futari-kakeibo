@@ -18,10 +18,10 @@
     && recordId==d.cardKey+'_'+r.due.split('-')[0]+'-'+r.due.split('-')[1]
     && r.amount is int && r.amount>0 && r.amount<=100000000
     && r.revision is int && r.revision>0 && r.revision<=9007199254740991
-    && d.baselineRevision is int && d.baselineRevision>0 && get(basePath).data.revision==d.baselineRevision
+    && d.baselineRevision is int && d.baselineRevision>0 && getAfter(basePath).data.revision==d.baselineRevision
     && d.actorUid==request.auth.uid && d.updatedAt==request.time
     && (resource==null ? r.revision==1 && r.status=='scheduled'
-      : !exists(claimPath) && resource.data.record.status=='scheduled' && r.status=='cancelled' && d.cardKey==resource.data.cardKey
+      : !existsAfter(claimPath) && resource.data.record.status=='scheduled' && r.status=='cancelled' && d.cardKey==resource.data.cardKey
        && r.revision==resource.data.record.revision+1
        && r.diff(resource.data.record).affectedKeys().hasOnly(['revision','status']));
   }
@@ -37,10 +37,10 @@
   // Immutable paired claims are evidence reservations, NOT paid status.
   function trialClaim(basePath,statementPath,reviewPath,transactionPath,personal,statementId,transactionId) {
    let d=request.resource.data;
-   let s=get(statementPath).data.record;
-   let t=get(transactionPath).data;
-   let r=get(reviewPath).data;
-   let b=get(basePath).data;
+   let s=getAfter(statementPath).data.record;
+   let t=getAfter(transactionPath).data;
+   let r=getAfter(reviewPath).data;
+   let b=getAfter(basePath).data;
    return d.keys().hasAll(['statementId','transactionId','baselineRevision','statementRevision','reviewRevision','actorUid','createdAt'])
     && d.keys().hasOnly(['statementId','transactionId','baselineRevision','statementRevision','reviewRevision','actorUid','createdAt'])
     && d.statementId==statementId && d.transactionId==transactionId

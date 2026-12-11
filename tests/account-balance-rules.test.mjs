@@ -165,6 +165,22 @@ test('支払予定の試験用Rules: 作成・取消の競合・権限・基準�
   await save(a,ctx,past,'create',0);
   await save(b,{...ctx,uid:'b'},pastOther,'create',0,'card-b');
   const claim=(db,context,rec,cardKey)=>claimTrialSettlement(db,context,{record:rec,cardKey,transactionId:'settle-trial',expectedRevision:1,isCurrent:()=>true});
+  const basePath='accountBalances/shared';
+  const trialClaimRef=doc(a,basePath+'/settlementClaimsTrial/settle-trial');
+  const reverseRef=doc(a,basePath+'/statementClaimsTrial/'+past.id);
+  const statementRef=doc(a,basePath+'/paymentScheduleTrial/'+past.id);
+  const claimValue={statementId:past.id,transactionId:'settle-trial',baselineRevision:1,statementRevision:1,reviewRevision:1,actorUid:'a',createdAt:serverTimestamp()};
+  // Direct writes must not bypass the adapter's atomicity.
+  await assertFails(setDoc(trialClaimRef,claimValue));
+  await assertFails(setDoc(reverseRef,claimValue));
+  const mixed=writeBatch(a);
+  mixed.set(trialClaimRef,claimValue);
+  mixed.set(reverseRef,claimValue);
+  mixed.update(statementRef,{'record.status':'cancelled','record.revision':2,actorUid:'a',updatedAt:serverTimestamp()});
+  await assertFails(mixed.commit());
+  assert.equal((await getDoc(trialClaimRef)).exists(),false);
+  assert.equal((await getDoc(reverseRef)).exists(),false);
+  assert.equal((await getDoc(statementRef)).data().record.status,'scheduled');
   const claims=await Promise.allSettled([claim(a,ctx,past,'card-a'),claim(b,{...ctx,uid:'b'},pastOther,'card-b')]);
   assert.equal(claims.filter(x=>x.status==='fulfilled').length,1);
   const winner=claims[0].status==='fulfilled'?past:pastOther;
