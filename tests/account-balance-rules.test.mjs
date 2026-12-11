@@ -190,8 +190,48 @@ test('支払予定の試験用Rules: 作成・取消の競合・権限・基準�
   await assertFails(deleteDoc(claimRef));
   await assert.rejects(save(a,ctx,winner,'cancel',1,winner===past?'card-a':'card-b'));
   assert.equal((await getDoc(doc(a,'accountBalances/shared/paymentScheduleTrial',winner.id))).data().record.status,'scheduled');
+  // The other direction: two separate eligible bank settlements cannot reserve the same statement.
+  const free=winner.id===past.id?pastOther:past;
+  const freeCard=free.id===past.id?'card-a':'card-b';
+  await env.withSecurityRulesDisabled(async c=>{
+   const db=c.firestore();
+   const row={date:free.due,amount:free.amount,status:'confirmed',kind:'settlement',paymentMethod:'bank',store:'架空精算',source:'manual'};
+   for(const id of ['settle-second','settle-third']){
+    await setDoc(doc(db,'transactions',id),row);
+    await setDoc(doc(db,basePath+'/reviews/'+id),{scope:'shared',baselineRevision:1,reviewRevision:1,impact:'out',snapshot:row});
+   }
+  });
+  const claimFree=(db,context,id)=>claimTrialSettlement(db,context,{record:free,cardKey:freeCard,transactionId:id,expectedRevision:1,isCurrent:()=>true});
+  const competing=await Promise.allSettled([claimFree(a,ctx,'settle-second'),claimFree(b,{...ctx,uid:'b'},'settle-third')]);
+  assert.equal(competing.filter(x=>x.status==='fulfilled').length,1);
+  const reserved=(await getDoc(doc(a,basePath+'/statementClaimsTrial/'+free.id))).data().transactionId;
+  assert.equal(reserved,competing[0].status==='fulfilled'?'settle-second':'settle-third');
+  const rejected=reserved==='settle-second'?'settle-third':'settle-second';
+  assert.equal((await getDoc(doc(a,basePath+'/settlementClaimsTrial/'+rejected))).exists(),false);
+  assert.equal((await getDoc(doc(a,basePath+'/settlementClaimsTrial/'+reserved))).data().statementId,free.id);
+  assert.equal((await getDoc(doc(a,basePath+'/paymentScheduleTrial/'+free.id))).data().record.status,'scheduled');
   const privateCtx={...ctx,scope:'personal',accountId:'personal-current'},privateRecord={...record,scope:'personal',ownerUid:'a',accountId:'personal-current'};
   await assertSucceeds(save(a,privateCtx,privateRecord,'create',0));
+  const privatePast={...privateRecord,id:'card-a_2026-11',due:past.due};
+  const privateBase='personalSettings/a/accountBalances/current',privateId='settle-private';
+  await env.withSecurityRulesDisabled(async c=>{
+   const db=c.firestore();
+   await updateDoc(doc(db,privateBase),{date:'2026-11-01'});
+   const row={date:privatePast.due,amount:privatePast.amount,status:'confirmed',kind:'settlement',paymentMethod:'bank',store:'架空個人精算',source:'manual'};
+   await setDoc(doc(db,'personalTransactions',privateId),{...row,ownerUid:'a',visibility:'private'});
+   await setDoc(doc(db,privateBase+'/reviews/'+privateId),{scope:'personal',ownerUid:'a',baselineRevision:1,reviewRevision:1,impact:'out',snapshot:row});
+  });
+  await assertSucceeds(save(a,privateCtx,privatePast,'create',0));
+  await assertSucceeds(claimTrialSettlement(a,privateCtx,{record:privatePast,cardKey:'card-a',transactionId:privateId,expectedRevision:1,isCurrent:()=>true}));
+  const ownClaim=doc(a,privateBase+'/settlementClaimsTrial/'+privateId);
+  const ownReverse=doc(a,privateBase+'/statementClaimsTrial/'+privatePast.id);
+  assert.equal((await getDoc(ownClaim)).data().statementId,privatePast.id);
+  assert.equal((await getDoc(ownReverse)).data().transactionId,privateId);
+  await assertFails(getDoc(doc(b,ownClaim.path)));
+  await assertFails(getDoc(doc(b,ownReverse.path)));
+  await assertFails(deleteDoc(doc(b,ownClaim.path)));
+  assert.equal((await getDoc(doc(a,basePath+'/settlementClaimsTrial/'+privateId))).exists(),false);
+
   const personal=db=>doc(db,'personalSettings/a/accountBalances/current/paymentScheduleTrial/card-a_2026-12');
   await assertFails(getDoc(personal(b)));await assertFails(getDoc(ref(member('outside'))));await assertFails(getDoc(ref(member('disabled'))));
   await assertFails(getDoc(ref(env.unauthenticatedContext().firestore())));
