@@ -52,3 +52,56 @@ test('前日終了時点の基準から当日の確定出金を反映し翌日�
  assert.equal(run(rows,{baseline,asOf:'2027-01-02'}).estimatedBalance,95000);
  assert.equal(run(rows,{baseline,asOf:'2027-01-03'}).estimatedBalance,95000);
 });
+
+test('金額の境界値（0円・負数・上限1億円・安全整数超過）を検証する',()=>{
+ const r=run([
+  row('zero','income',0),
+  row('neg-expense','expense',-100),
+  row('over-max','income',100000001),
+  row('at-max','income',100000000),
+  row('refund-min','refund',-100000000),
+  row('refund-over','refund',-100000001)
+ ],{baseline:{date:'2026-12-31',balance:0}});
+ assert.deepEqual(r,{status:'partial',estimatedBalance:200000000,net:200000000,applied:2,pending:0,unresolved:4,nonAccount:0});
+ const overflow=run([row('plus-one','income',1)],{baseline:{date:'2026-12-31',balance:Number.MAX_SAFE_INTEGER}});
+ assert.deepEqual(overflow,{status:'unavailable',reason:'unsafe-total',estimatedBalance:null});
+});
+
+test('不正な日付・対応年境界・うるう日と不正な引数入力を拒否する',()=>{
+ assert.equal(estimateAccountBalance().reason,'baseline-unset');
+ assert.equal(run([],{baseline:{date:'2026-02-29',balance:0}}).reason,'invalid-baseline-or-date');
+ assert.equal(run([],{baseline:{date:'1999-12-31',balance:0}}).reason,'invalid-baseline-or-date');
+ assert.equal(run([],{baseline:{date:'2026-12-31',balance:1.5}}).reason,'invalid-baseline-or-date');
+ assert.equal(run([],{asOf:'2026-12-30'}).reason,'invalid-baseline-or-date');
+ assert.equal(run([],{scope:'other'}).reason,'invalid-scope');
+ assert.equal(run([],{ownerUid:''}).reason,'invalid-scope');
+ assert.equal(run([],{scope:'shared',ownerUid:''}).estimatedBalance,100000);
+ assert.equal(run([row('bad-date','income',100,{date:'2027-02-29'})]).reason,'invalid-row-date');
+ assert.equal(run([row('out-of-year','income',100,{date:'2100-01-01'})]).reason,'invalid-row-date');
+ const leap=run([row('leap','income',500,{date:'2028-02-29'}),row('edge','expense',200,{date:'2099-12-31'})],{
+  baseline:{date:'2000-01-01',balance:1000},
+  asOf:'2099-12-31',
+  coverage:{from:'2000-01-01',through:'2099-12-31',complete:true}
+ });
+ assert.deepEqual(leap,{status:'estimated',estimatedBalance:1300,net:300,applied:2,pending:0,unresolved:0,nonAccount:0});
+});
+
+test('includeUnreflected指定時の未反映理由と不正なID・未確認リストを検証する',()=>{
+ const r=run([
+  row('p','expense',100,{status:'pending'}),
+  row('d','expense',200),
+  row('inv','income',0),
+  row('unm','income',300,{accountMatch:true,accountImpact:'none'}),
+  row('non','expense',400,{accountMatch:false})
+ ],{unresolvedDuplicateIds:['d'],includeUnreflected:true});
+ assert.equal(r.status,'partial');
+ assert.equal(r.nonAccount,1);
+ assert.deepEqual(r.unreflected,[
+  {id:'p',reason:'pending'},
+  {id:'d',reason:'duplicate'},
+  {id:'inv',reason:'invalid'},
+  {id:'unm',reason:'unmatched'}
+ ]);
+ assert.equal(run([],{unresolvedDuplicateIds:['']}).reason,'unreviewed-history');
+ assert.equal(run([row('','income',100)]).reason,'duplicate-or-missing-id');
+});

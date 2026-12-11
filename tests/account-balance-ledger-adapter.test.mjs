@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {estimateFromLedgerSnapshot,balanceReviewFingerprint,balanceHistoryWindow} from '../public/account-balance-ledger-adapter.mjs';
+import {estimateFromLedgerSnapshot,balanceReviewFingerprint,balanceHistoryWindow,readBalanceReview} from '../public/account-balance-ledger-adapter.mjs';
 const uid='demo-owner',baseline={date:'2026-12-31',balance:100000},asOf='2027-01-03';
 const row=(id,kind,amount,more={})=>({id,date:'2027-01-02',kind,amount,store:id,source:'manual',status:'confirmed',paymentMethod:'bank',ownerUid:uid,...more});
 const review=(r,impact,more={})=>({id:r.id,scope:'personal',viewerUid:uid,fingerprint:balanceReviewFingerprint(r),impact,...more});
@@ -59,4 +59,64 @@ test('複数年の範囲証拠と両端の重複候補を検証し、不足・�
  assert.equal(calc([a,b,{...early,date:'2026-12-29'}]).reason,'invalid-snapshot');
  assert.equal(calc([a,a,b]).reason,'invalid-snapshot');
  assert.equal(calc([a,{...b,ownerUid:'another'}]).reason,'scope-mismatch');
+});
+
+test('readBalanceReviewは一致する条件でのみ確認結果を返し、不一致や共用へのownerUid混入はnullを返す',()=>{
+ const snap=row('rev-1','income',30000);
+ const personalRec={scope:'personal',ownerUid:uid,baselineRevision:2,snapshot:snap,impact:'in'};
+ assert.deepEqual(readBalanceReview(personalRec,'rev-1','personal',uid,2),{
+  scope:'personal',viewerUid:uid,id:'rev-1',fingerprint:balanceReviewFingerprint(snap),impact:'in'
+ });
+ assert.equal(readBalanceReview(null,'rev-1','personal',uid,2),null);
+ assert.equal(readBalanceReview(personalRec,'rev-1','shared',uid,2),null);
+ assert.equal(readBalanceReview(personalRec,'rev-1','personal',uid,3),null);
+ assert.equal(readBalanceReview(personalRec,'rev-1','personal','other',2),null);
+ const sharedRec={scope:'shared',baselineRevision:1,snapshot:snap,impact:'out'};
+ assert.deepEqual(readBalanceReview(sharedRec,'rev-1','shared',uid,1),{
+  scope:'shared',viewerUid:uid,id:'rev-1',fingerprint:balanceReviewFingerprint(snap),impact:'out'
+ });
+ assert.equal(readBalanceReview({...sharedRec,ownerUid:uid},'rev-1','shared',uid,1),null);
+});
+
+test('不正な基準・範囲・確認配列（重複IDや不正impact）・日付窓の境界入力を拒否する',()=>{
+ assert.equal(estimateFromLedgerSnapshot().reason,'baseline-unset');
+ assert.equal(run([], [], {baseline:{date:'2026-02-29',balance:1000}}).reason,'invalid-baseline-or-date');
+ assert.equal(run([], [], {baseline:{date:'2026-12-31',balance:10.5}}).reason,'invalid-baseline-or-date');
+ assert.equal(run([], [], {asOf:'2026-12-30'}).reason,'invalid-baseline-or-date');
+ assert.equal(run([], [], {scope:'other'}).reason,'invalid-scope');
+ assert.equal(run([], [], {ownerUid:''}).reason,'invalid-scope');
+ const a=row('x','income',1000);
+ assert.equal(run([a],null).reason,'invalid-reviews');
+ assert.equal(run([a],[review(a,'in'),review(a,'out')]).reason,'invalid-reviews');
+ assert.equal(run([a],[review(a,'bad')]).reason,'invalid-reviews');
+ assert.equal(run([a],[review(a,'in',{scope:'shared'})]).reason,'invalid-reviews');
+ assert.equal(balanceHistoryWindow(null,'2027-01-01'),null);
+ assert.equal(balanceHistoryWindow('1999-12-31','2027-01-01'),null);
+ assert.equal(balanceHistoryWindow('2027-01-01','2100-01-01'),null);
+ assert.deepEqual(balanceHistoryWindow('2027-01-01','2027-01-01'),{start:'2026-12-31',end:'2027-01-04'});
+});
+
+test('スナップショット内の金額0・空店名・不正sourceや、店名・source変更による確認無効化を検証する',()=>{
+ for(const bad of [
+  null,
+  row('z','income',0),
+  row('flt','income',1.5),
+  row('empty-store','income',100,{store:''}),
+  row('bad-source','income',100,{source:'csv'}),
+  row('bad-status','income',100,{status:'draft'}),
+  row('bad-method','income',100,{paymentMethod:'crypto'}),
+  row('','income',100)
+ ]){
+  assert.equal(run([bad]).reason,'invalid-snapshot');
+ }
+ const orig=row('s','income',5000,{store:'架空銀行',source:'manual',kind:'income'});
+ const rev=review(orig,'in');
+ assert.equal(run([orig],[rev]).estimatedBalance,105000);
+ for(const changed of [
+  {...orig,store:'別銀行'},
+  {...orig,source:'mail'},
+  {...orig,kind:'transfer'}
+ ]){
+  assert.equal(run([changed],[rev]).estimatedBalance,100000);
+ }
 });
