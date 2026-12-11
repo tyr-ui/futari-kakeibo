@@ -49,3 +49,35 @@ test('未反映が5件超でも全件の確認ができる',async({page})=>{
  await page.evaluate(async()=>{const {renderUnreflectedDetails}=await import('/account-balance-unreflected.mjs');const node=document.createElement('main');node.id='many-fixture';document.body.replaceChildren(node);const rows=Array.from({length:8},(_,i)=>({id:'row-'+i,store:'架空明細'+(i+1),date:'2026-12-11',amount:100+i}));renderUnreflectedDetails(node,{result:{status:'partial',pending:8,unresolved:0,unreflected:rows.map(r=>({id:r.id,reason:'pending'}))},context:{snapshot:{rows}}},true)});
  const node=page.locator('#many-fixture');await expect(node.locator('li:visible')).toHaveCount(5);await expect(node).toContainText('8件。');await node.getByText('残り 3件を表示',{exact:true}).click();await expect(node.locator('li:visible')).toHaveCount(8);await expect(node.getByText(/架空明細8/)).toBeVisible();
 });
+
+for(const demo of [false,true]){
+ for(const count of [5,6]){
+  test(`未反映明細の境界: ${count}件・${demo?'デモ':'通常'}`,async({page})=>{
+   await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+   await page.setViewportSize({width:320,height:700});
+   await page.goto('/?demo=1');
+   await page.evaluate(async({count,demo})=>{
+    const {renderUnreflectedDetails}=await import('/account-balance-unreflected.mjs');
+    const node=document.createElement('main');node.id='boundary-fixture';document.body.replaceChildren(node);
+    const rows=Array.from({length:count},(_,i)=>({id:'row-'+i,store:'架空明細'+(i+1),date:'2026-12-11',amount:100+i}));
+    renderUnreflectedDetails(node,{result:{status:'partial',pending:count,unresolved:0,unreflected:rows.map(r=>({id:r.id,reason:'pending'}))},context:{snapshot:{rows}}},demo);
+   },{count,demo});
+   const node=page.locator('#boundary-fixture');
+   await expect(node.locator('li')).toHaveCount(count);
+   await expect(node.locator('li:visible')).toHaveCount(5);
+   await expect(node).toContainText(count+'件。');
+   const more=node.getByText('残り 1件を表示',{exact:true});
+   if(count===5){await expect(more).toHaveCount(0);}
+   else{
+    await expect(more).toBeVisible();
+    await expect(node.getByText(/架空明細6/)).toBeHidden();
+    await more.click();
+    await expect(node.locator('li:visible')).toHaveCount(6);
+    await more.click();
+    await expect(node.locator('li:visible')).toHaveCount(5);
+   }
+   await expect(node.getByText('理由別の確認方法',{exact:true})).toBeVisible();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  });
+ }
+}
