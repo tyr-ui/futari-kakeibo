@@ -255,12 +255,13 @@ function wireBalanceRead(){
     row.append(cancel);cancelList.append(row);
    }
    result.append(scheduleEditor);
-   const scenario=document.createElement('section');scenario.setAttribute('aria-label','カード引落後の参考残高');
+   const scenario=document.createElement('section');scenario.setAttribute('aria-label','カード引落のみ反映した参考残高');
    try{
     const current=balanceDemoData[mode];
     const example=demoDebitScenario({summary,records:current.debits,scope:mode,uid:user.uid,accountId:current.accountId,asOf:today()});
-    if(example)scenario.innerHTML='<h3>カード引落後の参考残高（条件付き）</h3><p class="small">同じ架空口座の明日以降の確定カード請求 '+example.linkedCount+'件だけを反映した場合。</p><p><strong>'+yen(example.after)+'</strong></p><p class="small">現在の推定残高 '+yen(summary.estimatedBalance)+' − 対象引落 '+yen(example.deduction)+'。当日予定 '+example.sameDayCount+'件・口座未確認 '+example.unlinkedCount+'件・別口座 '+example.otherAccountCount+'件は対象外。</p><p class="small">'+(example.partial?'現在残高には未反映の取引があります。':'')+'固定費候補・他の支払や入金は反映していません。月末残高の予測ではありません。</p>';
-    else scenario.innerHTML='<h3>カード引落後の参考残高（条件付き）</h3><p class="small">対象口座が確認できる明日以降の引落がないため、参考残高は表示しません。</p>';
+    const caveat='<p class="small" data-scenario-limit>固定費候補・他の引落・入金・未照合取引は未反映。月末残高の予測ではありません。</p>';
+    if(example)scenario.innerHTML='<h3>カード引落のみ反映した参考残高</h3>'+caveat+'<p class="small">同じ架空口座の明日以降の確定カード請求 '+example.linkedCount+'件だけを反映した場合。</p><p><strong>'+yen(example.after)+'</strong></p><p class="small">現在の推定残高 '+yen(summary.estimatedBalance)+' − 対象引落 '+yen(example.deduction)+'。当日予定 '+example.sameDayCount+'件・口座未確認 '+example.unlinkedCount+'件・別口座 '+example.otherAccountCount+'件は対象外。</p><p class="small">'+(example.partial?'現在残高には未反映の取引があります。':'')+'</p>';
+    else scenario.innerHTML='<h3>カード引落のみ反映した参考残高</h3>'+caveat+'<p class="small">対象口座が確認できる明日以降の引落がないため、参考残高は表示しません。</p>';
    }catch{scenario.textContent='引落予定を確認できないため、参考残高は表示しません。'}
    result.append(scenario);
    status.textContent=summary.status==='partial'?'デモ：未反映の取引があります。架空の推定値です。':'デモ：架空の推定値です。';
