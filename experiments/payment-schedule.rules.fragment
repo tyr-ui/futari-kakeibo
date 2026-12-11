@@ -41,8 +41,9 @@
    let t=getAfter(transactionPath).data;
    let r=getAfter(reviewPath).data;
    let b=getAfter(basePath).data;
-   return d.keys().hasAll(['statementId','transactionId','baselineRevision','statementRevision','reviewRevision','actorUid','createdAt'])
-    && d.keys().hasOnly(['statementId','transactionId','baselineRevision','statementRevision','reviewRevision','actorUid','createdAt'])
+   return d.keys().hasAll(['claimId','statementId','transactionId','baselineRevision','statementRevision','reviewRevision','actorUid','createdAt'])
+    && d.keys().hasOnly(['claimId','statementId','transactionId','baselineRevision','statementRevision','reviewRevision','actorUid','createdAt'])
+    && d.claimId is string && d.claimId.matches('^[a-zA-Z0-9]{20}$')
     && d.statementId==statementId && d.transactionId==transactionId
     && d.actorUid==request.auth.uid && d.createdAt==request.time
     && d.baselineRevision==b.revision && d.statementRevision==s.revision
@@ -55,34 +56,66 @@
     && r.snapshot==reviewSnapshot(t) && balanceIdentity(r,personal);
   }
   match /accountBalances/shared/settlementClaimsTrial/{id} {
-   allow delete: if member() && get(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(resource.data.statementId)).data==resource.data && !existsAfter(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(resource.data.statementId));
+   allow delete: if member() && get(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(resource.data.statementId)).data==resource.data && !existsAfter(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(resource.data.statementId))
+    && !exists(/databases/$(database)/documents/accountBalances/shared/claimReleaseHistoryTrial/$(resource.data.claimId))
+    && getAfter(/databases/$(database)/documents/accountBalances/shared/claimReleaseHistoryTrial/$(resource.data.claimId)).data.claim==resource.data;
    allow read: if member();
    allow create: if member()
+    && !exists(/databases/$(database)/documents/accountBalances/shared/claimReleaseHistoryTrial/$(request.resource.data.claimId))
     && trialClaim(/databases/$(database)/documents/accountBalances/shared,/databases/$(database)/documents/accountBalances/shared/paymentScheduleTrial/$(request.resource.data.statementId),/databases/$(database)/documents/accountBalances/shared/reviews/$(id),/databases/$(database)/documents/transactions/$(id),false,request.resource.data.statementId,id)
     && !exists(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(request.resource.data.statementId))
     && getAfter(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(request.resource.data.statementId)).data==request.resource.data;
   }
   match /accountBalances/shared/statementClaimsTrial/{id} {
-   allow delete: if member() && get(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(resource.data.transactionId)).data==resource.data && !existsAfter(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(resource.data.transactionId));
+   allow delete: if member() && get(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(resource.data.transactionId)).data==resource.data && !existsAfter(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(resource.data.transactionId))
+    && !exists(/databases/$(database)/documents/accountBalances/shared/claimReleaseHistoryTrial/$(resource.data.claimId))
+    && getAfter(/databases/$(database)/documents/accountBalances/shared/claimReleaseHistoryTrial/$(resource.data.claimId)).data.claim==resource.data;
    allow read: if member();
    allow create: if member()
+    && !exists(/databases/$(database)/documents/accountBalances/shared/claimReleaseHistoryTrial/$(request.resource.data.claimId))
     && trialClaim(/databases/$(database)/documents/accountBalances/shared,/databases/$(database)/documents/accountBalances/shared/paymentScheduleTrial/$(id),/databases/$(database)/documents/accountBalances/shared/reviews/$(request.resource.data.transactionId),/databases/$(database)/documents/transactions/$(request.resource.data.transactionId),false,id,request.resource.data.transactionId)
     && !exists(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(request.resource.data.transactionId))
     && getAfter(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(request.resource.data.transactionId)).data==request.resource.data;
   }
   match /personalSettings/{uid}/accountBalances/current/settlementClaimsTrial/{id} {
-   allow delete: if member() && request.auth.uid==uid && get(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(resource.data.statementId)).data==resource.data && !existsAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(resource.data.statementId));
+   allow delete: if member() && request.auth.uid==uid && get(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(resource.data.statementId)).data==resource.data && !existsAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(resource.data.statementId))
+    && !exists(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/claimReleaseHistoryTrial/$(resource.data.claimId))
+    && getAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/claimReleaseHistoryTrial/$(resource.data.claimId)).data.claim==resource.data;
    allow read: if member() && request.auth.uid==uid;
    allow create: if member() && request.auth.uid==uid
+    && !exists(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/claimReleaseHistoryTrial/$(request.resource.data.claimId))
     && trialClaim(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/paymentScheduleTrial/$(request.resource.data.statementId),/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/reviews/$(id),/databases/$(database)/documents/personalTransactions/$(id),true,request.resource.data.statementId,id)
     && !exists(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(request.resource.data.statementId))
     && getAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(request.resource.data.statementId)).data==request.resource.data;
   }
   match /personalSettings/{uid}/accountBalances/current/statementClaimsTrial/{id} {
-   allow delete: if member() && request.auth.uid==uid && get(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(resource.data.transactionId)).data==resource.data && !existsAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(resource.data.transactionId));
+   allow delete: if member() && request.auth.uid==uid && get(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(resource.data.transactionId)).data==resource.data && !existsAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(resource.data.transactionId))
+    && !exists(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/claimReleaseHistoryTrial/$(resource.data.claimId))
+    && getAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/claimReleaseHistoryTrial/$(resource.data.claimId)).data.claim==resource.data;
    allow read: if member() && request.auth.uid==uid;
    allow create: if member() && request.auth.uid==uid
+    && !exists(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/claimReleaseHistoryTrial/$(request.resource.data.claimId))
     && trialClaim(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/paymentScheduleTrial/$(id),/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/reviews/$(request.resource.data.transactionId),/databases/$(database)/documents/personalTransactions/$(request.resource.data.transactionId),true,id,request.resource.data.transactionId)
     && !exists(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(request.resource.data.transactionId))
     && getAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(request.resource.data.transactionId)).data==request.resource.data;
+  }
+
+  match /accountBalances/shared/claimReleaseHistoryTrial/{id} {
+   allow read: if member();
+   allow create: if member() && request.resource.data.keys().hasAll(['claim','releasedBy','releasedAt']) && request.resource.data.keys().hasOnly(['claim','releasedBy','releasedAt'])
+    && request.resource.data.claim.claimId==id && request.resource.data.releasedBy==request.auth.uid && request.resource.data.releasedAt==request.time
+    && get(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(request.resource.data.claim.transactionId)).data==request.resource.data.claim
+    && get(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(request.resource.data.claim.statementId)).data==request.resource.data.claim
+    && !existsAfter(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(request.resource.data.claim.transactionId))
+    && !existsAfter(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(request.resource.data.claim.statementId));
+  }
+
+  match /personalSettings/{uid}/accountBalances/current/claimReleaseHistoryTrial/{id} {
+   allow read: if member() && request.auth.uid==uid;
+   allow create: if member() && request.auth.uid==uid && request.resource.data.keys().hasAll(['claim','releasedBy','releasedAt']) && request.resource.data.keys().hasOnly(['claim','releasedBy','releasedAt'])
+    && request.resource.data.claim.claimId==id && request.resource.data.releasedBy==request.auth.uid && request.resource.data.releasedAt==request.time
+    && get(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(request.resource.data.claim.transactionId)).data==request.resource.data.claim
+    && get(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(request.resource.data.claim.statementId)).data==request.resource.data.claim
+    && !existsAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(request.resource.data.claim.transactionId))
+    && !existsAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(request.resource.data.claim.statementId));
   }

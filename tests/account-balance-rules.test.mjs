@@ -169,7 +169,7 @@ test('支払予定の試験用Rules: 作成・取消の競合・権限・基準�
   const trialClaimRef=doc(a,basePath+'/settlementClaimsTrial/settle-trial');
   const reverseRef=doc(a,basePath+'/statementClaimsTrial/'+past.id);
   const statementRef=doc(a,basePath+'/paymentScheduleTrial/'+past.id);
-  const claimValue={statementId:past.id,transactionId:'settle-trial',baselineRevision:1,statementRevision:1,reviewRevision:1,actorUid:'a',createdAt:serverTimestamp()};
+  const claimValue={claimId:'syntheticClaimId0001',statementId:past.id,transactionId:'settle-trial',baselineRevision:1,statementRevision:1,reviewRevision:1,actorUid:'a',createdAt:serverTimestamp()};
   // Direct writes must not bypass the adapter's atomicity.
   await assertFails(setDoc(trialClaimRef,claimValue));
   await assertFails(setDoc(reverseRef,claimValue));
@@ -236,13 +236,24 @@ test('支払予定の試験用Rules: 作成・取消の競合・権限・基準�
   const expected=(await getDoc(claimRef)).data();
   const winnerReverse=doc(a,basePath+'/statementClaimsTrial/'+winner.id);
   await assertFails(deleteDoc(winnerReverse));
+  const history=doc(a,basePath+'/claimReleaseHistoryTrial/'+expected.claimId);
+  const incomplete=writeBatch(a);incomplete.delete(claimRef);incomplete.delete(winnerReverse);
+  await assertFails(incomplete.commit());
+  await assertFails(setDoc(history,{claim:expected,releasedBy:'a',releasedAt:serverTimestamp()}));
   const release=(db,context,value)=>releaseTrialSettlement(db,context,{expected:value,isCurrent:()=>true});
   const releases=await Promise.allSettled([release(a,ctx,expected),release(b,{...ctx,uid:'b'},expected)]);
   assert.equal(releases.filter(x=>x.status==='fulfilled').length,1);
   assert.equal((await getDoc(claimRef)).exists(),false);
   assert.equal((await getDoc(winnerReverse)).exists(),false);
+  const archived=(await getDoc(history)).data();
+  assert.deepEqual(archived.claim,expected);
+  assert.equal(archived.releasedBy,releases[0].status==='fulfilled'?'a':'b');
+  assert.ok(archived.releasedAt);
+  await assertFails(updateDoc(history,{releasedBy:'b'}));
+  await assertFails(deleteDoc(history));
   assert.equal((await getDoc(doc(a,basePath+'/paymentScheduleTrial/'+winner.id))).data().record.status,'scheduled');
   await assertSucceeds(claim(a,ctx,winner,winner===past?'card-a':'card-b'));
+  assert.notEqual((await getDoc(claimRef)).data().claimId,expected.claimId);
   await assert.rejects(release(a,ctx,expected),/claim-changed/);
   assert.equal((await getDoc(claimRef)).exists(),true);
   const ownExpected=(await getDoc(ownClaim)).data();
@@ -250,6 +261,11 @@ test('支払予定の試験用Rules: 作成・取消の競合・権限・基準�
   await assertFails(unauthorized.commit());
   await assertFails(deleteDoc(ownClaim));
   await assertSucceeds(release(a,privateCtx,ownExpected));
+  const ownHistory=doc(a,privateBase+'/claimReleaseHistoryTrial/'+ownExpected.claimId);
+  assert.deepEqual((await getDoc(ownHistory)).data().claim,ownExpected);
+  await assertFails(getDoc(doc(b,ownHistory.path)));
+  await assertFails(deleteDoc(ownHistory));
+  assert.equal((await getDoc(doc(a,basePath+'/claimReleaseHistoryTrial/'+ownExpected.claimId))).exists(),false);
   assert.equal((await getDoc(ownClaim)).exists(),false);
   assert.equal((await getDoc(ownReverse)).exists(),false);
   assert.equal((await getDoc(doc(a,'personalTransactions/'+privateId))).exists(),true);
