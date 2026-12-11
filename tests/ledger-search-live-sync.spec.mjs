@@ -236,7 +236,7 @@ for(const source of ['transactions','personalTransactions'])test(source+'の同�
  // Switching scope must not carry a previous result or a pending read.
  await file.setInputFiles({name:'invalid2.json',mimeType:'application/json',buffer:Buffer.from('broken')});
  await expect(status).toHaveText('確認中…');
- await page.getByRole('button',{name:source==='personalTransactions'?'共通家計':'個人家計',exact:true}).click();
+ await page.getByRole('button',{name:source==='personalTransactions'?'共用家計':'個人家計',exact:true}).click();
  await expect(panel).toBeVisible();
  await expect(status).toHaveText('');
  await page.evaluate(()=>window.finishBackupRead());
@@ -356,14 +356,14 @@ test('個人メール明細の費目候補は編集画面だけに入力し、�
 test('ヘッダーは個人・共通の両方を含む名称で、操作対象は家計切替と一致する',async({page})=>{
  await mockFirebase(page);
  await page.goto('/');
- await expect(page.locator('header .brand small')).toHaveText('共通・個人家計');
- await expect(page.locator('.scope-indicator').first()).toHaveText('操作対象：共通家計');
+ await expect(page.locator('header .brand small')).toHaveText('共用・個人家計');
+ await expect(page.locator('.scope-indicator').first()).toHaveText('操作対象：共用家計');
  await page.getByRole('button',{name:'個人家計',exact:true}).click();
- await expect(page.locator('header .brand small')).toHaveText('共通・個人家計');
+ await expect(page.locator('header .brand small')).toHaveText('共用・個人家計');
  await expect(page.locator('.scope-indicator').first()).toHaveText('操作対象：個人家計（本人）');
  await expect(page.getByRole('button',{name:'個人家計',exact:true})).toHaveAttribute('aria-pressed','true');
- await page.getByRole('button',{name:'共通家計',exact:true}).click();
- await expect(page.locator('.scope-indicator').first()).toHaveText('操作対象：共通家計');
+ await page.getByRole('button',{name:'共用家計',exact:true}).click();
+ await expect(page.locator('.scope-indicator').first()).toHaveText('操作対象：共用家計');
 });
 
 test('個人の銀行通知照合は本人の同額明細だけをサーバー取得する',async({page})=>{

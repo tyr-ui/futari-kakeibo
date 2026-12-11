@@ -39,7 +39,7 @@ test('既存明細の連携で未分類の減額も確認でき、確定して�
  const date=await field(page,'date').inputValue(), text=transfer(date,'西友',4280,1000);
  const message=await check(page,text,true);
  expect(message).toContain('転記元（MealLife）：'+date+' ／ 西友 ／ 合計 4,280円');
- expect(message).toContain('反映先（共通家計の既存明細）：'+date+' ／ 西友 ／ 合計 4,280円');
+ expect(message).toContain('反映先（共用家計の既存明細）：'+date+' ／ 西友 ／ 合計 4,280円');
  expect(message).not.toContain('が異なります');
  expect(message).toContain('食費：0円 → 1,000円');
  expect(message).toContain('未分類：4,280円 → 3,280円');
@@ -57,7 +57,7 @@ test('日付が1日違うMealLife連携を取り消しても既存明細の入�
  const text=transfer(sourceDate,'西友',4280,700);
  const message=await check(page,text);
  expect(message).toContain('転記元（MealLife）：'+sourceDate+' ／ 西友 ／ 合計 4,280円');
- expect(message).toContain('反映先（共通家計の既存明細）：'+date+' ／ 西友 ／ 合計 4,280円');
+ expect(message).toContain('反映先（共用家計の既存明細）：'+date+' ／ 西友 ／ 合計 4,280円');
  expect(message).toContain('利用日が異なります');
  await expect(field(page,'date')).toHaveValue(date);
  await expect(field(page,'store')).toHaveValue('西友');
@@ -92,7 +92,7 @@ test('新生活ノート連携の複数候補から開いた明細の値と相�
 
  const message=await check(page,text,true);
  expect(message).toContain('転記元（新生活ノート）：'+date+' ／ 架空の別店舗 ／ 合計 4,280円');
- expect(message).toContain('反映先（共通家計の既存明細）：'+month+'-24 ／ 西友 ／ 合計 4,280円');
+ expect(message).toContain('反映先（共用家計の既存明細）：'+month+'-24 ／ 西友 ／ 合計 4,280円');
  expect(message).toContain('利用日・店舗名が異なります');
  expect(message).toContain('日用品：0円 → 4,280円');
  await expect(field(page,'date')).toHaveValue(month+'-24');

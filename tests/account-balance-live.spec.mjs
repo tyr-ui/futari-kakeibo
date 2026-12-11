@@ -234,7 +234,7 @@ test('未保存の残高照合は移動・再取得を取り消して保持で�
  const read=panel(page).locator('#balanceRead');
  const reads=await page.evaluate(()=>window.balanceTest.reads.length);
  page.once('dialog',async d=>{expect(d.message()).toContain('未保存');await d.dismiss()});await mode.click();
- await expect(panel(page)).toContainText('共通口座');
+ await expect(panel(page)).toContainText('共用口座');
  await expect(choice).toHaveValue('none');
  page.once('dialog',async d=>{expect(d.message()).toContain('未保存');await d.dismiss()});await read.click();
  await expect(choice).toHaveValue('none');
@@ -316,7 +316,7 @@ test('銀行通知の取引登録後は表示中の残高が古いと案内し�
  expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual(['transactions/'+id,'bankCandidates/'+id]);
 });
 
-test('共通口座の年越し残高は必要期間だけ取得し、既存照合を維持する',async({page})=>{
+test('共用口座の年越し残高は必要期間だけ取得し、既存照合を維持する',async({page})=>{
  await page.setViewportSize({width:320,height:568});
  await page.clock.setFixedTime(new Date('2027-01-02T03:00:00Z'));
  await page.evaluate(()=>window.balanceTest.setSharedBaselineDate('2026-11-30'));
@@ -326,7 +326,7 @@ test('共通口座の年越し残高は必要期間だけ取得し、既存照�
  expect(queries).toContainEqual({path:'accountBalances/shared/reviews',constraints:[{type:'where',field:'baselineRevision',op:'==',value:1},{type:'limit',count:3001}]});
  expect(await page.evaluate(()=>window.balanceTest.writes)).toEqual([]);
 });
-test('共通口座の取得上限超過で途中結果を表示せず、書込もしない',async({page})=>{
+test('共用口座の取得上限超過で途中結果を表示せず、書込もしない',async({page})=>{
  await page.setViewportSize({width:320,height:568});
  await page.evaluate(()=>window.balanceTest.addSharedOverflow());
  await panel(page).locator('#balanceRead').click();

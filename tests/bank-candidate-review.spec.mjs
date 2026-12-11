@@ -29,7 +29,7 @@ test('銀行候補は集計外で、既存明細との照合と明示確認後�
  await panel.getByRole('button',{name:/振込入金/}).click();
  await expect(panel.locator('#bankKind option[value="expense"]')).toHaveCount(0);
  await panel.locator('#bankStore').fill('入力中');
- page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:'共通家計',exact:true}).click();
+ page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:'共用家計',exact:true}).click();
  await expect(panel.locator('#bankStore')).toHaveValue('入力中');
 });
 
@@ -91,7 +91,7 @@ test('予算の保存後も銀行通知の未保存入力を保持する',async(
  const bankForm=await panel.locator('#bankDecision').elementHandle();
  const budget=page.locator('#budget');
  await budget.getByLabel('通常生活費の月間予算（0＝設定なし）').fill('240000');
- await budget.getByRole('button',{name:'共通家計の予算を保存',exact:true}).click();
+ await budget.getByRole('button',{name:'共用家計の予算を保存',exact:true}).click();
  await expect(budget.getByRole('status')).toContainText('予算を保存しました');
  await expect(budget.getByLabel('通常生活費の月間予算（0＝設定なし）')).toHaveValue('240000');
  expect(await bankForm.evaluate(el=>el.isConnected)).toBe(true);
