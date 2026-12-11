@@ -1,5 +1,5 @@
 // Emulator trial ONLY. Do not import from the live UI or deploy experimental Rules.
-import {doc,runTransaction,serverTimestamp} from 'firebase/firestore';
+import {collection,doc,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {validatePaymentSchedule} from '../public/payment-schedule-contract.mjs';
 const check=fn=>{if(typeof fn!=='function'||!fn())throw Error('context-changed')};
 // Explicit synthetic card identities; real card enrollment remains a separate step.
@@ -46,6 +46,7 @@ export async function claimTrialSettlement(db,ctx,{record,cardKey,transactionId,
  const base=doc(db,ctx.scope==='personal'?'personalSettings/'+ctx.uid+'/accountBalances/current':'accountBalances/shared');
  const target=doc(base,'paymentScheduleTrial',record.id),claim=doc(base,'settlementClaimsTrial',transactionId),reverse=doc(base,'statementClaimsTrial',record.id);
  const ledger=doc(db,ctx.scope==='personal'?'personalTransactions':'transactions',transactionId),review=doc(base,'reviews',transactionId);
+ const claimId=doc(collection(base,'claimReleaseHistoryTrial')).id;
  return runTransaction(db,async tx=>{
   check(isCurrent);
   const [b,s,t,r,k,v]=await Promise.all([base,target,ledger,review,claim,reverse].map(ref=>tx.get(ref)));
@@ -55,7 +56,7 @@ export async function claimTrialSettlement(db,ctx,{record,cardKey,transactionId,
   if(!row||row.status!=='confirmed'||row.kind!=='settlement'||row.paymentMethod!=='bank'||row.amount!==record.amount||row.date!==record.due||row.date<=b.data().date||!attribution||attribution.impact!=='out'||attribution.baselineRevision!==ctx.baselineRevision||(ctx.scope==='personal'?row.ownerUid!==ctx.uid:Object.hasOwn(row,'ownerUid')))throw Error('settlement-mismatch');
   const snapshot={date:row.date,amount:row.amount,status:row.status,kind:row.kind,paymentMethod:row.paymentMethod,store:row.store,source:row.source};
   if(Object.keys(snapshot).some(key=>snapshot[key]!==attribution.snapshot?.[key]))throw Error('settlement-mismatch');
-  const value={statementId:record.id,transactionId,baselineRevision:ctx.baselineRevision,statementRevision:expectedRevision,reviewRevision:attribution.reviewRevision,actorUid:ctx.uid,createdAt:serverTimestamp()};
+  const value={claimId,statementId:record.id,transactionId,baselineRevision:ctx.baselineRevision,statementRevision:expectedRevision,reviewRevision:attribution.reviewRevision,actorUid:ctx.uid,createdAt:serverTimestamp()};
   tx.set(claim,value);tx.set(reverse,value);
   return {statementId:record.id,transactionId};
  });
@@ -65,15 +66,17 @@ export async function claimTrialSettlement(db,ctx,{record,cardKey,transactionId,
 export async function releaseTrialSettlement(db,ctx,{expected,isCurrent}){
  check(isCurrent);
  const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id);
- if(!expected||!validId(expected.statementId)||!validId(expected.transactionId)||!expected.createdAt||typeof expected.createdAt.isEqual!=='function'||!['shared','personal'].includes(ctx.scope)||ctx.accountId!==(ctx.scope==='personal'?'personal-current':'shared-current'))throw Error('invalid-release');
+ if(!expected||typeof expected.claimId!=='string'||!/^[a-zA-Z0-9]{20}$/.test(expected.claimId)||!validId(expected.statementId)||!validId(expected.transactionId)||!expected.createdAt||typeof expected.createdAt.isEqual!=='function'||!['shared','personal'].includes(ctx.scope)||ctx.accountId!==(ctx.scope==='personal'?'personal-current':'shared-current'))throw Error('invalid-release');
  const base=doc(db,ctx.scope==='personal'?'personalSettings/'+ctx.uid+'/accountBalances/current':'accountBalances/shared');
  const claim=doc(base,'settlementClaimsTrial',expected.transactionId),reverse=doc(base,'statementClaimsTrial',expected.statementId);
- const matches=value=>value&&['statementId','transactionId','baselineRevision','statementRevision','reviewRevision','actorUid'].every(k=>value[k]===expected[k])&&value.createdAt?.isEqual(expected.createdAt);
+ const history=doc(base,'claimReleaseHistoryTrial',expected.claimId);
+ const matches=value=>value&&['claimId','statementId','transactionId','baselineRevision','statementRevision','reviewRevision','actorUid'].every(k=>value[k]===expected[k])&&value.createdAt?.isEqual(expected.createdAt);
  return runTransaction(db,async tx=>{
   check(isCurrent);
-  const [a,b]=await Promise.all([tx.get(claim),tx.get(reverse)]);
+  const [a,b,h]=await Promise.all([tx.get(claim),tx.get(reverse),tx.get(history)]);
   check(isCurrent);
-  if(!matches(a.data())||!matches(b.data()))throw Error('claim-changed');
+  if(h.exists()||!matches(a.data())||!matches(b.data()))throw Error('claim-changed');
+  tx.set(history,{claim:a.data(),releasedBy:ctx.uid,releasedAt:serverTimestamp()});
   tx.delete(claim);tx.delete(reverse);
   return {statementId:expected.statementId,transactionId:expected.transactionId};
  });
