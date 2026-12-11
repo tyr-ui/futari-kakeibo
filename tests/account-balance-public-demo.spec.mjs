@@ -144,3 +144,40 @@ test('残高デモの直リンクは320/390pxで操作不要、通常デモは�
  await expect(page.locator('[data-home-section="budget"]')).toBeVisible();
  await expect(page.locator('#accountBalancePanel')).toHaveCount(0);
 });
+
+
+test('balanceパラメータだけでは認証済み通常起動で口座残高を自動取得しない',async({page})=>{
+ const external=[];
+ await page.route('**/*',async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!=='http://127.0.0.1:4178'){external.push(url.origin);return route.abort()}
+  if(url.pathname==='/__/firebase/init.json')return route.fulfill({json:{projectId:'demo-kakeibo'}});
+  if(url.pathname==='/firebase-sdk.mjs')return route.fulfill({contentType:'text/javascript',body:`
+    const user={uid:'fixture-a'},auth={currentUser:user};
+    const ref=(_db,...parts)=>({path:parts.join('/')});
+    const record=r=>{(window.__fixtureReads??=[]).push(r.path)};
+    const empty={metadata:{fromCache:false},docs:[],exists:()=>true,data:()=>({})};
+    export async function loadFirebaseSdk(){return [
+      {initializeApp:()=>({})},
+      {getAuth:()=>auth,browserSessionPersistence:{},setPersistence:async()=>{},getRedirectResult:async()=>null,onAuthStateChanged:(_auth,callback)=>{queueMicrotask(()=>callback(user));return ()=>{}}},
+      {initializeFirestore:()=>({}),memoryLocalCache:()=>({}),doc:ref,collection:ref,query:r=>r,where:()=>({}),orderBy:()=>({}),
+       getDocFromServer:async r=>{record(r);if(r.path==='members/fixture-a')return {...empty,data:()=>({enabled:true})};throw Error('Unexpected document read')},
+       getDocsFromServer:async r=>{record(r);return empty},
+       onSnapshot:(r,_opts,callback)=>{record(r);queueMicrotask(()=>callback(r.path==='members/fixture-a'?{...empty,data:()=>({enabled:true})}:empty));return ()=>{}}
+      }
+    ]}
+  `});
+  return route.continue();
+ });
+ await page.goto('/?balance=1');
+ await expect(page.locator('[data-home-section="budget"]')).toBeVisible();
+ await expect(page.locator('#accountBalancePanel')).toHaveCount(0);
+ await expect(page.locator('#balanceReadResult')).toHaveCount(0);
+ await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+ await expect(page.locator('#balanceReadResult')).toBeHidden();
+ await expect(page.locator('#balanceReadStatus')).toContainText('まだ取得していません');
+ const reads=await page.evaluate(()=>window.__fixtureReads??[]);
+ expect(reads).toContain('members/fixture-a');
+ expect(reads.filter(path=>path.includes('accountBalances'))).toEqual([]);
+ expect(external).toEqual([]);
+});
