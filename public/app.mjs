@@ -5,7 +5,7 @@ import {previewIndividualBalanceReview,individualBalanceCandidates,balanceReview
 import {saveBalanceReviews,correctBalanceReview} from './account-balance-review-store.mjs';
 import {loadBalanceEstimate} from './account-balance-read.mjs';
 import {balanceReviewFingerprint} from './account-balance-ledger-adapter.mjs';
-import {createBalanceDemo,readDemoBalance,remainingDemoFixed,scheduledDemoDebits,demoDebitScenario,addDemoDebit,cancelDemoDebit} from './account-balance-review-demo.mjs';
+import {createBalanceDemo,readDemoBalance,remainingDemoFixed,scheduledDemoDebits,demoDebitScenario,addDemoDebit,cancelDemoDebit,demoUnreflectedDetails} from './account-balance-review-demo.mjs';
 import {previewFixedCostRestore} from './fixed-cost-restore-preview.mjs';
 import {recurringFixedStore} from './recurring-fixed-store.mjs';
 import {recurringFixedSummary,validateRecurringFixedCost} from './annual-fixed-costs.mjs';
@@ -223,6 +223,12 @@ function wireBalanceRead(){
    const loaded=readDemoBalance(balanceDemoData,mode,rows,today()),summary=loaded.result;
    if(summary.status==='unavailable'){status.textContent='架空データの計算に必要な情報がありません。';return}
    renderBalanceSummary(result,loaded,today());
+   const detail=demoUnreflectedDetails(loaded),unreflected=document.createElement('section');
+   unreflected.setAttribute('aria-label','残高に未反映の明細');
+   const heading=document.createElement('h3');heading.textContent='残高に未反映の明細';unreflected.append(heading);
+   const info=document.createElement('p');info.className='small';info.textContent=detail===null?'内訳を確認できません。再計算してください。':detail.length?detail.length+'件。下記は口座残高に反映していません。':'未反映の明細はありません。';unreflected.append(info);
+   if(detail?.length){const list=document.createElement('ul');for(const row of detail){const li=document.createElement('li');li.textContent=row.name+' ／ '+row.date+' ／ '+yen(row.amount)+' ／ '+row.reason;list.append(li);}unreflected.append(list);}
+   result.append(unreflected);
    const remaining=remainingDemoFixed(fixedPlans(),rows,today());
    const section=document.createElement('section');section.setAttribute('aria-label','今月の残り固定費候補');
    section.innerHTML='<h3>今月の残り固定費候補</h3><p class="small">架空デモ・今日以降の予定で照合候補のない固定費のみ。未払い確定額ではありません。</p><p><strong>'+yen(remaining.total)+'</strong>（'+remaining.items.length+'件）</p>'+(remaining.items.length?'<ul>'+remaining.items.map(p=>'<li>'+esc(p.due)+' '+esc(p.name)+' '+yen(p.amount)+'</li>').join('')+'</ul>':'')+'<p class="small">照合・金額確認が必要な予定 '+remaining.reviewCount+'件 ／ 期限を過ぎた未照合予定 '+remaining.pastCount+'件。支払済みとは判定していません。固定費候補とカード請求には重複があり得るため合算しません。この金額を推定残高から差し引いていません。</p>';
