@@ -221,7 +221,11 @@ test('残高デモの名称は参考残高でも統一し未反映理由ごと�
  await expect(scenario).not.toContainText('現在の推定残高');
  await expect(detail).toContainText('確定した明細と日付・金額を照合');
  await expect(detail).toContainText('銀行の確定入出金と対象口座を照合');
- await expect(detail).toContainText('このデモでは照合・確定操作はできません');
+ await expect(detail.getByText('理由別の確認方法',{exact:true})).toBeVisible();
+ await expect(detail.locator('details')).not.toHaveAttribute('open','');
+ await detail.getByText('理由別の確認方法',{exact:true}).click();
+ await expect(detail.getByText('このデモでは照合・確定操作はできません。',{exact:true})).toBeVisible();
+ await expect(panel.getByText('初めて使う場合は',{exact:false})).toHaveCount(0);
  await page.locator('[data-mode="personal"]').click();
  await expect(scenario).toContainText('一部反映した推定残高 205,000円');
  await expect(detail).not.toContainText('架空の共用');
