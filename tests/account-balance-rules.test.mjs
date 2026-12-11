@@ -169,7 +169,7 @@ test('支払予定の試験用Rules: 作成・取消の競合・権限・基準�
   const trialClaimRef=doc(a,basePath+'/settlementClaimsTrial/settle-trial');
   const reverseRef=doc(a,basePath+'/statementClaimsTrial/'+past.id);
   const statementRef=doc(a,basePath+'/paymentScheduleTrial/'+past.id);
-  const claimValue={statementId:past.id,transactionId:'settle-trial',baselineRevision:1,statementRevision:1,reviewRevision:1,actorUid:'a',createdAt:serverTimestamp()};
+  const claimValue={claimId:'syntheticClaimId0001',statementId:past.id,transactionId:'settle-trial',baselineRevision:1,statementRevision:1,reviewRevision:1,actorUid:'a',createdAt:serverTimestamp()};
   // Direct writes must not bypass the adapter's atomicity.
   await assertFails(setDoc(trialClaimRef,claimValue));
   await assertFails(setDoc(reverseRef,claimValue));
