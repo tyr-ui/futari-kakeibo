@@ -203,3 +203,19 @@ test('未反映の明細は計算結果と一致し個人・共用を混同し�
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
 });
+
+
+test('残高デモの名称は参考残高でも統一し未反映理由ごとの次の行動を示す',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+ await page.goto('/?demo=1&balance=1');
+ const panel=page.getByRole('region',{name:'口座の推定残高'}),detail=panel.getByRole('region',{name:'残高に未反映の明細'}),scenario=panel.getByRole('region',{name:'カード引落のみ反映した参考残高'});
+ await expect(panel.locator('#balanceReadResult > dl')).toContainText('一部反映した推定残高');
+ await expect(scenario).toContainText('一部反映した推定残高 140,000円');
+ await expect(scenario).not.toContainText('現在の推定残高');
+ await expect(detail).toContainText('確定した明細と日付・金額を照合');
+ await expect(detail).toContainText('銀行の確定入出金と対象口座を照合');
+ await expect(detail).toContainText('このデモでは照合・確定操作はできません');
+ await page.locator('[data-mode="personal"]').click();
+ await expect(scenario).toContainText('一部反映した推定残高 205,000円');
+ await expect(detail).not.toContainText('架空の共用');
+});

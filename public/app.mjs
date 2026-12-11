@@ -201,10 +201,11 @@ function markBalanceAfterBankRegistration(){
  panel.dataset.bankRevision=String(Number(panel.dataset.bankRevision||0)+1);
  if(!result.hidden)status.textContent=balanceBankChangedNotice;
 }
+const balanceSummaryLabel=summary=>summary.status==='partial'?'一部反映した推定残高':'推定残高';
 function renderBalanceSummary(result,loaded,asOf){
  const summary=loaded.result;
    const dl=document.createElement('dl');
-   for(const [label,value] of [[summary.status==='partial'?'一部反映した推定残高':'推定残高',yen(summary.estimatedBalance)],['基準日',loaded.context.baseline.date],['基準残高',yen(loaded.context.baseline.balance)],['集計日',asOf],['確定入出金差額',yen(summary.net)],['反映済み',summary.applied+'件'],['未確定',summary.pending+'件'],['未照合・保留',summary.unresolved+'件'],['対象外',summary.nonAccount+'件']]){
+   for(const [label,value] of [[balanceSummaryLabel(summary),yen(summary.estimatedBalance)],['基準日',loaded.context.baseline.date],['基準残高',yen(loaded.context.baseline.balance)],['集計日',asOf],['確定入出金差額',yen(summary.net)],['反映済み',summary.applied+'件'],['未確定',summary.pending+'件'],['未照合・保留',summary.unresolved+'件'],['対象外',summary.nonAccount+'件']]){
     const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;dl.append(dt,dd);
    }
    const note=document.createElement('p');note.className='small';note.textContent='支出集計と口座残高は別の計算です。未確定の支出は支出集計に含まれますが、口座残高には未反映です。カード利用は請求の引落とは別で、利用時には口座残高から引きません。未照合・保留の入出金も口座残高に反映しません。対象外にはカード利用など、この口座に直接影響しない取引が含まれます。';
@@ -228,6 +229,10 @@ function wireBalanceRead(){
    const heading=document.createElement('h3');heading.textContent='残高に未反映の明細';unreflected.append(heading);
    const info=document.createElement('p');info.className='small';info.textContent=detail===null?'内訳を確認できません。再計算してください。':detail.length?detail.length+'件。下記は口座残高に反映していません。':'未反映の明細はありません。';unreflected.append(info);
    if(detail?.length){const list=document.createElement('ul');for(const row of detail){const li=document.createElement('li');li.textContent=row.name+' ／ '+row.date+' ／ '+yen(row.amount)+' ／ '+row.reason;list.append(li);}unreflected.append(list);}
+   if(detail?.length){const help=document.createElement('div');help.className='small';
+    const instructions=[['未確定','確定した明細と日付・金額を照合してから明細の状態を確認します。'],['口座未照合・保留','銀行の確定入出金と対象口座を照合してから残高への反映を確認します。'],['重複の可能性','同じ取引か別の取引かを確認します。'],['取引内容を確認','金額・日付・取引区分などを確認します。']];
+    for(const [reason,description] of instructions){if(!detail.some(row=>row.reason===reason))continue;const p=document.createElement('p');p.textContent=reason+'：'+description;help.append(p);}
+    const note=document.createElement('p');note.textContent='このデモでは照合・確定操作はできません。';help.append(note);unreflected.append(help);}
    result.append(unreflected);
    const remaining=remainingDemoFixed(fixedPlans(),rows,today());
    const section=document.createElement('section');section.setAttribute('aria-label','今月の残り固定費候補');
@@ -266,7 +271,7 @@ function wireBalanceRead(){
     const current=balanceDemoData[mode];
     const example=demoDebitScenario({summary,records:current.debits,scope:mode,uid:user.uid,accountId:current.accountId,asOf:today()});
     const caveat='<p class="small" data-scenario-limit>固定費候補・他の引落・入金・未照合取引は未反映。月末残高の予測ではありません。</p>';
-    if(example)scenario.innerHTML='<h3>カード引落のみ反映した参考残高</h3>'+caveat+'<p class="small">同じ架空口座の明日以降の確定カード請求 '+example.linkedCount+'件だけを反映した場合。</p><p><strong>'+yen(example.after)+'</strong></p><p class="small">現在の推定残高 '+yen(summary.estimatedBalance)+' − 対象引落 '+yen(example.deduction)+'。当日予定 '+example.sameDayCount+'件・口座未確認 '+example.unlinkedCount+'件・別口座 '+example.otherAccountCount+'件は対象外。</p><p class="small">'+(example.partial?'現在残高には未反映の取引があります。':'')+'</p>';
+    if(example)scenario.innerHTML='<h3>カード引落のみ反映した参考残高</h3>'+caveat+'<p class="small">同じ架空口座の明日以降の確定カード請求 '+example.linkedCount+'件だけを反映した場合。</p><p><strong>'+yen(example.after)+'</strong></p><p class="small">'+balanceSummaryLabel(summary)+' '+yen(summary.estimatedBalance)+' − 対象引落 '+yen(example.deduction)+'。当日予定 '+example.sameDayCount+'件・口座未確認 '+example.unlinkedCount+'件・別口座 '+example.otherAccountCount+'件は対象外。</p><p class="small">'+(example.partial?'現在残高には未反映の取引があります。':'')+'</p>';
     else scenario.innerHTML='<h3>カード引落のみ反映した参考残高</h3>'+caveat+'<p class="small">対象口座が確認できる明日以降の引落がないため、参考残高は表示しません。</p>';
    }catch{scenario.textContent='引落予定を確認できないため、参考残高は表示しません。'}
    result.append(scenario);
