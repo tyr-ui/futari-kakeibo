@@ -43,3 +43,9 @@ test('通常版と共通の未反映明細描画: 2範囲・説明の折りた�
  await expect(page.locator('#fixture-text')).toContainText('1,234');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('未反映が5件超でも全件の確認ができる',async({page})=>{
+ await page.goto('/?demo=1');
+ await page.evaluate(async()=>{const {renderUnreflectedDetails}=await import('/account-balance-unreflected.mjs');const node=document.createElement('main');node.id='many-fixture';document.body.replaceChildren(node);const rows=Array.from({length:8},(_,i)=>({id:'row-'+i,store:'架空明細'+(i+1),date:'2026-12-11',amount:100+i}));renderUnreflectedDetails(node,{result:{status:'partial',pending:8,unresolved:0,unreflected:rows.map(r=>({id:r.id,reason:'pending'}))},context:{snapshot:{rows}}},true)});
+ const node=page.locator('#many-fixture');await expect(node.locator('li:visible')).toHaveCount(5);await expect(node).toContainText('8件。');await node.getByText('残り 3件を表示',{exact:true}).click();await expect(node.locator('li:visible')).toHaveCount(8);await expect(node.getByText(/架空明細8/)).toBeVisible();
+});
