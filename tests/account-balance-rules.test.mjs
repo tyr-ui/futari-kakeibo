@@ -123,7 +123,7 @@ test('基準残高と履歴の原子的保存・権限・競合（試験用Rules
 });
 
 test('支払予定の試験用Rules: 作成・取消の競合・権限・基準残高の変更を検証',async()=>{
- const {saveTrialSchedule,trialStatementId,claimTrialSettlement}=await import('../experiments/payment-schedule-transaction.mjs');
+ const {saveTrialSchedule,trialStatementId,claimTrialSettlement,releaseTrialSettlement}=await import('../experiments/payment-schedule-transaction.mjs');
  const original=await readFile('firestore.rules','utf8'),fragment=await readFile('experiments/payment-schedule.rules.fragment','utf8'),marker='  match /{doc=**}';
  assert.equal(original.split(marker).length,2);
  const env=await initializeTestEnvironment({projectId:'demo-kakeibo-schedule',firestore:{rules:original.replace(marker,()=>fragment+marker)}});
@@ -231,6 +231,29 @@ test('支払予定の試験用Rules: 作成・取消の競合・権限・基準�
   await assertFails(getDoc(doc(b,ownReverse.path)));
   await assertFails(deleteDoc(doc(b,ownClaim.path)));
   assert.equal((await getDoc(doc(a,basePath+'/settlementClaimsTrial/'+privateId))).exists(),false);
+
+  // Both directions must be released together; stale and unauthorized views cannot release a new pair.
+  const expected=(await getDoc(claimRef)).data();
+  const winnerReverse=doc(a,basePath+'/statementClaimsTrial/'+winner.id);
+  await assertFails(deleteDoc(winnerReverse));
+  const release=(db,context,value)=>releaseTrialSettlement(db,context,{expected:value,isCurrent:()=>true});
+  const releases=await Promise.allSettled([release(a,ctx,expected),release(b,{...ctx,uid:'b'},expected)]);
+  assert.equal(releases.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal((await getDoc(claimRef)).exists(),false);
+  assert.equal((await getDoc(winnerReverse)).exists(),false);
+  assert.equal((await getDoc(doc(a,basePath+'/paymentScheduleTrial/'+winner.id))).data().record.status,'scheduled');
+  await assertSucceeds(claim(a,ctx,winner,winner===past?'card-a':'card-b'));
+  await assert.rejects(release(a,ctx,expected),/claim-changed/);
+  assert.equal((await getDoc(claimRef)).exists(),true);
+  const ownExpected=(await getDoc(ownClaim)).data();
+  const unauthorized=writeBatch(b);unauthorized.delete(doc(b,ownClaim.path));unauthorized.delete(doc(b,ownReverse.path));
+  await assertFails(unauthorized.commit());
+  await assertFails(deleteDoc(ownClaim));
+  await assertSucceeds(release(a,privateCtx,ownExpected));
+  assert.equal((await getDoc(ownClaim)).exists(),false);
+  assert.equal((await getDoc(ownReverse)).exists(),false);
+  assert.equal((await getDoc(doc(a,'personalTransactions/'+privateId))).exists(),true);
+  assert.equal((await getDoc(doc(a,privateBase+'/reviews/'+privateId))).exists(),true);
 
   const personal=db=>doc(db,'personalSettings/a/accountBalances/current/paymentScheduleTrial/card-a_2026-12');
   await assertFails(getDoc(personal(b)));await assertFails(getDoc(ref(member('outside'))));await assertFails(getDoc(ref(member('disabled'))));
