@@ -123,7 +123,7 @@ test('基準残高と履歴の原子的保存・権限・競合（試験用Rules
 });
 
 test('支払予定の試験用Rules: 作成・取消の競合・権限・基準残高の変更を検証',async()=>{
- const {saveTrialSchedule}=await import('../experiments/payment-schedule-transaction.mjs');
+ const {saveTrialSchedule,trialStatementId}=await import('../experiments/payment-schedule-transaction.mjs');
  const original=await readFile('firestore.rules','utf8'),fragment=await readFile('experiments/payment-schedule.rules.fragment','utf8'),marker='  match /{doc=**}';
  assert.equal(original.split(marker).length,2);
  const env=await initializeTestEnvironment({projectId:'demo-kakeibo-schedule',firestore:{rules:original.replace(marker,()=>fragment+marker)}});
@@ -137,15 +137,24 @@ test('支払予定の試験用Rules: 作成・取消の競合・権限・基準�
   });
   const google={email_verified:true,firebase:{sign_in_provider:'google.com'}},member=uid=>env.authenticatedContext(uid,google).firestore();
   const a=member('a'),b=member('b'),ctx={scope:'shared',uid:'a',accountId:'shared-current',baselineRevision:1};
-  const record={version:1,id:'fixture',scope:'shared',accountId:'shared-current',revision:1,kind:'cardStatement',label:'架空請求',due:'2026-12-27',amount:32000,status:'scheduled'};
-  const save=(db,context,rec,operation,expectedRevision)=>saveTrialSchedule(db,context,{record:rec,operation,expectedRevision,isCurrent:()=>true});
-  const ref=db=>doc(db,'accountBalances/shared/paymentScheduleTrial/fixture');
+  const record={version:1,id:'card-a_2026-12',scope:'shared',accountId:'shared-current',revision:1,kind:'cardStatement',label:'架空請求',due:'2026-12-27',amount:32000,status:'scheduled'};
+  const save=(db,context,rec,operation,expectedRevision,cardKey='card-a')=>saveTrialSchedule(db,context,{record:rec,cardKey,operation,expectedRevision,isCurrent:()=>true});
+  const ref=db=>doc(db,'accountBalances/shared/paymentScheduleTrial/card-a_2026-12');
   const created=await Promise.allSettled([save(a,ctx,record,'create',0),save(b,{...ctx,uid:'b'},record,'create',0)]);
   assert.equal(created.filter(x=>x.status==='fulfilled').length,1);
   assert.equal((await getDoc(ref(b))).data().record.amount,32000);
+  assert.equal(trialStatementId('card-a','2026-12-28'),record.id);
+  // Different labels, amounts, and withdrawal dates cannot create a second bill for the same card/month.
+  await assert.rejects(save(b,{...ctx,uid:'b'},{...record,label:'別名',amount:33000,due:'2026-12-28'},'create',0),/schedule-changed/);
+  await assert.rejects(save(a,ctx,{...record,id:'arbitrary'},'create',0),/statement-id-mismatch/);
+  const stored=(await getDoc(ref(a))).data();
+  await assertFails(setDoc(doc(a,'accountBalances/shared/paymentScheduleTrial/arbitrary'),{...stored,record:{...record,id:'arbitrary'},actorUid:'a',updatedAt:serverTimestamp()}));
+  await assertFails(setDoc(doc(a,'accountBalances/shared/paymentScheduleTrial/card-b_2026-02'),{...stored,cardKey:'card-b',record:{...record,id:'card-b_2026-02',due:'2026-02-30'},actorUid:'a',updatedAt:serverTimestamp()}));
+  // Different explicitly chosen card identities may have the same amount and date.
+  await assertSucceeds(save(a,ctx,{...record,id:'card-b_2026-12'},'create',0,'card-b'));
   const privateCtx={...ctx,scope:'personal',accountId:'personal-current'},privateRecord={...record,scope:'personal',ownerUid:'a',accountId:'personal-current'};
   await assertSucceeds(save(a,privateCtx,privateRecord,'create',0));
-  const personal=db=>doc(db,'personalSettings/a/accountBalances/current/paymentScheduleTrial/fixture');
+  const personal=db=>doc(db,'personalSettings/a/accountBalances/current/paymentScheduleTrial/card-a_2026-12');
   await assertFails(getDoc(personal(b)));await assertFails(getDoc(ref(member('outside'))));await assertFails(getDoc(ref(member('disabled'))));
   await assertFails(getDoc(ref(env.unauthenticatedContext().firestore())));
   await assertFails(updateDoc(ref(a),{'record.amount':1,'record.revision':2,actorUid:'a',updatedAt:serverTimestamp()}));
@@ -154,10 +163,11 @@ test('支払予定の試験用Rules: 作成・取消の競合・権限・基準�
   assert.equal(cancelled.filter(x=>x.status==='fulfilled').length,1);
   assert.equal((await getDoc(ref(a))).data().record.status,'cancelled');
   await assertFails(deleteDoc(ref(a)));
+  await assert.rejects(save(a,ctx,record,'create',0),/schedule-changed/);
   assert.equal((await getDoc(personal(a))).data().record.status,'scheduled');
   await env.withSecurityRulesDisabled(async c=>updateDoc(doc(c.firestore(),'accountBalances/shared'),{revision:2}));
-  await assert.rejects(save(a,ctx,{...record,id:'stale'},'create',0),/baseline-changed/);
-  await assert.rejects(saveTrialSchedule(a,{...ctx,baselineRevision:2},{record:{...record,id:'switch'},operation:'create',expectedRevision:0,isCurrent:()=>false}),/context-changed/);
+  await assert.rejects(save(a,ctx,{...record,id:'card-a_2027-01',due:'2027-01-27'},'create',0),/baseline-changed/);
+  await assert.rejects(saveTrialSchedule(a,{...ctx,baselineRevision:2},{record:{...record,id:'card-a_2027-01',due:'2027-01-27'},cardKey:'card-a',operation:'create',expectedRevision:0,isCurrent:()=>false}),/context-changed/);
   assert.equal((await getDoc(doc(a,'accountBalances/shared'))).data().balance,100000);
  }finally{await env.cleanup()}
 });
