@@ -121,15 +121,36 @@ test('confirmSchedulePaymentはexpectedRevision競合と証拠不一致を拒否
     }),
   );
 
-  assert.throws(() =>
-    confirmSchedulePayment(records, ctx, {
+  // Keep the review fingerprint current when testing an amount/date mismatch.
+  // Otherwise a broken amount/date guard could be masked by fingerprint rejection.
+  const wrongAmount = { ...txRow, amount: 24999 };
+  const wrongDate = { ...txRow, date: '2026-05-09' };
+  const evidenceFor = row => ({
+    ...validEvidence,
+    rows: [row],
+    reviews: [{ ...review, fingerprint: balanceReviewFingerprint(row) }],
+  });
+  const rejected = [
+    ['amount mismatch only', evidenceFor(wrongAmount)],
+    ['date mismatch only', evidenceFor(wrongDate)],
+    ['fingerprint mismatch only', { ...validEvidence, reviews: [{ ...review, fingerprint: 'stale' }] }],
+    ['account mismatch only', { ...validEvidence, reviews: [{ ...review, accountId: 'acc-other' }] }],
+    ['unreviewed transaction', { ...validEvidence, reviews: [] }],
+    ['unresolved duplicate', { ...validEvidence, unresolvedDuplicateIds: [txRow.id] }],
+    ['pending writes', { ...validEvidence, hasPendingWrites: true }],
+    ['incomplete evidence', { ...validEvidence, complete: false }],
+  ];
+  for (const [reason, evidence] of rejected) {
+    assert.throws(() => confirmSchedulePayment(records, ctx, {
       id: 'sched-1',
       expectedRevision: 2,
       transactionId: 'tx-1',
       asOf: '2026-05-10',
-      evidence: { ...validEvidence, rows: [{ ...txRow, amount: 24999 }] },
-    }),
-  );
+      evidence,
+    }), /支払予定の形式・対象口座・照合状態を確認してください/, reason);
+    assert.equal(records[0].status, 'scheduled', reason);
+    assert.equal(records[0].revision, 2, reason);
+  }
 
   const confirmed = confirmSchedulePayment(records, ctx, {
     id: 'sched-1',
