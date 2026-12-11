@@ -195,11 +195,18 @@ test('未反映の明細は計算結果と一致し個人・共用を混同し�
   await expect(section).toContainText('架空の共用未照合出金');
   await expect(section).toContainText('口座未照合・保留');
   await expect(section).not.toContainText('架空の共用カード利用');
+  const build=page.locator('[data-review-build]');
+  await expect(build).toHaveCount(1);
+  console.log('BALANCE_DEMO_BUILD '+JSON.stringify({width,stamp:await build.textContent()}));
+  await section.scrollIntoViewIfNeeded();
+  await page.screenshot({path:'test-results/ui-review/balance-demo-shared-'+width+'.png',animations:'disabled'});
   await page.locator('[data-mode="personal"]').click();
   await expect(section).toContainText('架空の個人未確定通知');
   await expect(section).toContainText('3,400円');
   await expect(section).not.toContainText('架空の共用');
   await expect(section.locator('li')).toHaveCount(2);
+  await section.scrollIntoViewIfNeeded();
+  await page.screenshot({path:'test-results/ui-review/balance-demo-personal-'+width+'.png',animations:'disabled'});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
 });

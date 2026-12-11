@@ -42,6 +42,7 @@ jobs:
             test-results/ui-review/entry-difference.png
             test-results/ui-review/home-shared.png
             test-results/ui-review/list-shared.png
+            test-results/ui-review/balance-demo-*.png
           if-no-files-found: ignore
           retention-days: 3
           compression-level: 0
