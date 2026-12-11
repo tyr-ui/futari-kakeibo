@@ -17,7 +17,7 @@ export function balanceHistoryWindow(baselineDay,asOf){
 export function balanceReviewFingerprint(row){
  return JSON.stringify([row.date,row.amount,row.status,transactionType(row),row.paymentMethod??'unknown',row.store,row.source]);
 }
-export function estimateFromLedgerSnapshot({baseline,asOf,scope,ownerUid,snapshot,reviews=[]}={}){
+export function estimateFromLedgerSnapshot({baseline,asOf,scope,ownerUid,snapshot,reviews=[],includeUnreflected=false}={}){
  if(!baseline)return unavailable('baseline-unset');
  if(!dateValid(baseline.date)||!Number.isSafeInteger(baseline.balance)||!dateValid(asOf)||asOf<baseline.date)return unavailable('invalid-baseline-or-date');
  if(!['personal','shared'].includes(scope)||!str(ownerUid))return unavailable('invalid-scope');
@@ -65,7 +65,7 @@ export function estimateFromLedgerSnapshot({baseline,asOf,scope,ownerUid,snapsho
   if(row.status==='excluded'||row.date<=baseline.date||row.date>asOf)continue;
   if(match(row).some(other=>other.status!=='excluded'))duplicates.add(row.id);
  }
- return estimateAccountBalance({baseline,asOf,scope,ownerUid,rows,coverage:{from:baseline.date,through:asOf,complete:true},duplicateReviewComplete:true,unresolvedDuplicateIds:[...duplicates]});
+ return estimateAccountBalance({baseline,asOf,scope,ownerUid,rows,coverage:{from:baseline.date,through:asOf,complete:true},duplicateReviewComplete:true,unresolvedDuplicateIds:[...duplicates],includeUnreflected});
 }
 
 export function readBalanceReview(record,id,scope,viewerUid,baselineRevision){

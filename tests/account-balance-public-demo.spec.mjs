@@ -181,3 +181,25 @@ test('balanceパラメータだけでは認証済み通常起動で口座残高�
  expect(reads.filter(path=>path.includes('accountBalances'))).toEqual([]);
  expect(external).toEqual([]);
 });
+
+
+test('未反映の明細は計算結果と一致し個人・共用を混同しない',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:700});
+  await page.goto('/?demo=1&balance=1');
+  const section=page.getByRole('region',{name:'残高に未反映の明細'});
+  await expect(section.locator('li')).toHaveCount(2);
+  await expect(section).toContainText('架空の共用未確定通知');
+  await expect(section).toContainText('2,400円');
+  await expect(section).toContainText('架空の共用未照合出金');
+  await expect(section).toContainText('口座未照合・保留');
+  await expect(section).not.toContainText('架空の共用カード利用');
+  await page.locator('[data-mode="personal"]').click();
+  await expect(section).toContainText('架空の個人未確定通知');
+  await expect(section).toContainText('3,400円');
+  await expect(section).not.toContainText('架空の共用');
+  await expect(section.locator('li')).toHaveCount(2);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+});

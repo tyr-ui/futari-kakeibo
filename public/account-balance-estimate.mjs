@@ -29,7 +29,7 @@ function impact(row,kind){
 // Rows are supplied with scope and, for personal rows, ownerUid by a future trusted adapter.
 // coverage describes a completed ledger query, not a date guessed from visible entries.
 // duplicateReviewComplete is an explicit prerequisite; unresolved IDs are held back.
-export function estimateAccountBalance({baseline,asOf,coverage,scope,ownerUid,rows,duplicateReviewComplete,unresolvedDuplicateIds}={}){
+export function estimateAccountBalance({baseline,asOf,coverage,scope,ownerUid,rows,duplicateReviewComplete,unresolvedDuplicateIds,includeUnreflected=false}={}){
   const unavailable=reason=>({status:'unavailable',reason,estimatedBalance:null});
   if(!baseline)return unavailable('baseline-unset');
   if(!dateValid(baseline.date)||!Number.isSafeInteger(baseline.balance)||!dateValid(asOf)||asOf<baseline.date)return unavailable('invalid-baseline-or-date');
@@ -38,6 +38,8 @@ export function estimateAccountBalance({baseline,asOf,coverage,scope,ownerUid,ro
   if(!Array.isArray(rows)||duplicateReviewComplete!==true||!Array.isArray(unresolvedDuplicateIds)||unresolvedDuplicateIds.some(id=>typeof id!=='string'||!id))return unavailable('unreviewed-history');
   const duplicates=new Set(unresolvedDuplicateIds),seen=new Set();
   let net=0,applied=0,pending=0,unresolved=0,nonAccount=0;
+  const unreflected=[];
+  const record=(row,reason)=>{if(includeUnreflected)unreflected.push({id:row.id,reason});};
   for(const row of rows){
     if(!row||!['personal','shared'].includes(row.scope))return unavailable('unattributed-scope');
     if(row.scope==='personal'&&(typeof row.ownerUid!=='string'||!row.ownerUid))return unavailable('unattributed-owner');
@@ -46,11 +48,11 @@ export function estimateAccountBalance({baseline,asOf,coverage,scope,ownerUid,ro
     if(row.date<=baseline.date||row.date>asOf||row.status==='excluded')continue;
     if(typeof row.id!=='string'||!row.id||seen.has(row.id))return unavailable('duplicate-or-missing-id');
     seen.add(row.id);
-    if(row.status==='pending'){pending++;continue;}
+    if(row.status==='pending'){pending++;record(row,'pending');continue;}
     const kind=transactionType(row);
-    if(row.status!=='confirmed'||!Object.hasOwn(transactionTypes,kind)||!amountValid(kind,row.amount)||duplicates.has(row.id)){unresolved++;continue;}
+    if(row.status!=='confirmed'||!Object.hasOwn(transactionTypes,kind)||!amountValid(kind,row.amount)||duplicates.has(row.id)){unresolved++;record(row,duplicates.has(row.id)?'duplicate':'invalid');continue;}
     const delta=impact(row,kind);
-    if(delta===null){unresolved++;continue;}
+    if(delta===null){unresolved++;record(row,'unmatched');continue;}
     if(delta===0){nonAccount++;continue;}
     net+=delta;
     if(!Number.isSafeInteger(net))return unavailable('unsafe-total');
@@ -58,5 +60,5 @@ export function estimateAccountBalance({baseline,asOf,coverage,scope,ownerUid,ro
   }
   const estimatedBalance=baseline.balance+net;
   if(!Number.isSafeInteger(estimatedBalance))return unavailable('unsafe-total');
-  return {status:pending||unresolved?'partial':'estimated',estimatedBalance,net,applied,pending,unresolved,nonAccount};
+  return {status:pending||unresolved?'partial':'estimated',estimatedBalance,net,applied,pending,unresolved,nonAccount,...(includeUnreflected?{unreflected}: {})};
 }
