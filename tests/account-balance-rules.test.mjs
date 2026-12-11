@@ -13,7 +13,7 @@ import {balanceExperimentProject,saveBalanceBaselineExperiment} from '../experim
 test('基準残高と履歴の原子的保存・権限・競合（試験用Rulesのみ）',async t=>{
  const original=await readFile('experiments/firestore-pre-annual-balance.rules','utf8'),fragment=await readFile('experiments/account-balance-trial.rules','utf8'),marker='  match /{doc=**}';
  assert.equal(original.split(marker).length,2);
- const env=await initializeTestEnvironment({projectId:balanceExperimentProject,firestore:{rules:original.replace(marker,fragment+marker)}});
+ const env=await initializeTestEnvironment({projectId:balanceExperimentProject,firestore:{rules:original.replace(marker,()=>fragment+marker)}});
  try{
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async ctx=>{
@@ -126,7 +126,7 @@ test('支払予定の試験用Rules: 作成・取消の競合・権限・基準�
  const {saveTrialSchedule}=await import('../experiments/payment-schedule-transaction.mjs');
  const original=await readFile('firestore.rules','utf8'),fragment=await readFile('experiments/payment-schedule.rules.fragment','utf8'),marker='  match /{doc=**}';
  assert.equal(original.split(marker).length,2);
- const env=await initializeTestEnvironment({projectId:'demo-kakeibo-schedule',firestore:{rules:original.replace(marker,fragment+marker)}});
+ const env=await initializeTestEnvironment({projectId:'demo-kakeibo-schedule',firestore:{rules:original.replace(marker,()=>fragment+marker)}});
  try{
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async c=>{
