@@ -1,0 +1,27 @@
+  // Emulator-only proposal: create/cancel scheduled card bills. No payment confirmation.
+  function trialScheduleWrite(basePath,recordId,personal) {
+   let d=request.resource.data;
+   let r=d.record;
+   let fields=['version','id','scope','accountId','revision','kind','label','due','amount','status'];
+   return d.keys().hasAll(['record','baselineRevision','actorUid','updatedAt']) && d.keys().hasOnly(['record','baselineRevision','actorUid','updatedAt'])
+    && r is map && r.keys().hasAll(fields) && r.keys().hasOnly(personal?fields.concat(['ownerUid']):fields)
+    && balanceIdentity(r,personal) && r.accountId==(personal?'personal-current':'shared-current')
+    && r.version==1 && r.id==recordId && recordId.matches('^[a-zA-Z0-9_-]{1,128}$')
+    && r.kind=='cardStatement' && r.label is string && r.label.size()>0 && r.label.size()<=80
+    && balanceDate(r.due) && r.amount is int && r.amount>0 && r.amount<=100000000
+    && r.revision is int && r.revision>0 && r.revision<=9007199254740991
+    && d.baselineRevision is int && d.baselineRevision>0 && get(basePath).data.revision==d.baselineRevision
+    && d.actorUid==request.auth.uid && d.updatedAt==request.time
+    && (resource==null ? r.revision==1 && r.status=='scheduled'
+      : resource.data.record.status=='scheduled' && r.status=='cancelled'
+       && r.revision==resource.data.record.revision+1
+       && r.diff(resource.data.record).affectedKeys().hasOnly(['revision','status']));
+  }
+  match /accountBalances/shared/paymentScheduleTrial/{id} {
+   allow read: if member();
+   allow create,update: if member() && trialScheduleWrite(/databases/$(database)/documents/accountBalances/shared,id,false);
+  }
+  match /personalSettings/{uid}/accountBalances/current/paymentScheduleTrial/{id} {
+   allow read: if member() && request.auth.uid==uid;
+   allow create,update: if member() && request.auth.uid==uid && trialScheduleWrite(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,id,true);
+  }
