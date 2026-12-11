@@ -12,7 +12,7 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
   return route.continue();
  });
  await page.goto('/');
- await expect(page.getByText('操作対象：共通家計',{exact:true})).toBeVisible();
+ await expect(page.getByText('操作対象：共用家計',{exact:true})).toBeVisible();
  await expect(page.getByText('ホームは月払いのみ。',{exact:false})).toBeVisible();
  await page.locator('#nav [data-tab="review"]').click();
  await expect(page.locator('#accountBalancePanel')).toBeVisible();

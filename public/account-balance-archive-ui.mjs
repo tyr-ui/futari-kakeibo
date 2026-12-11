@@ -16,7 +16,7 @@ export function wireBalanceArchive({panel,api,db,getContext,today,beginRecovery,
  button.onclick=async()=>{
   const c=context();
   if(busy||!c)return;
-  if(!confirm((c.scope==='personal'?'本人の口座':'共通口座')+'の残高履歴を暗号化されていないJSONに保存しますか？ 保存先を確認してください。'))return;
+  if(!confirm((c.scope==='personal'?'本人の口座':'共用口座')+'の残高履歴を暗号化されていないJSONに保存しますか？ 保存先を確認してください。'))return;
   setBusy(true);status.textContent='残高履歴を取得中…';
   try{
    const text=await loadBalanceReviewArchive(api,db,c);
@@ -58,7 +58,7 @@ export function wireBalanceArchive({panel,api,db,getContext,today,beginRecovery,
     if(!p.canInitialize){status.textContent='復旧できません。既存の基準残高は上書きしません。';return}
     const note=document.createElement('p');
     const amount=p.next.balance.toLocaleString('ja-JP')+'円';
-    const target=c.scope==='personal'?'本人の口座':'共通口座';
+    const target=c.scope==='personal'?'本人の口座':'共用口座';
     note.textContent=target+'：'+p.next.date+' 終了時点 '+amount+'。過去の履歴・照合記録は復元しません。';
     const save=document.createElement('button');save.type='button';save.textContent='この基準残高を設定';
     candidate.replaceChildren(note,save);

@@ -49,7 +49,7 @@ test('相手の共有明細はサーバー未応答時に再試行でき、古�
  await page.getByRole('button',{name:'再試行'}).click();
  await page.evaluate(()=>window.visibleSubscriptions[2].send());
  await expect(page.getByText('架空共有店')).toBeVisible();
- await page.getByRole('button',{name:'共通家計',exact:true}).click();
+ await page.getByRole('button',{name:'共用家計',exact:true}).click();
  await expect(page.getByText('架空共有店')).toHaveCount(0);
  await page.evaluate(()=>window.visibleSubscriptions[2].send());
  await expect(page.getByText('架空共有店')).toHaveCount(0);

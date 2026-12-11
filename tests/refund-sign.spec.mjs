@@ -50,5 +50,5 @@ test('費目別支出は棒が既定で、円への切替・家計分離・返�
  await expect(annual.locator('.annual-month').filter({hasText:'-900円'})).toBeVisible();
  await expect(annual.locator('.annual-month')).toHaveCount(12);
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- await page.getByRole('button',{name:'共通家計',exact:true}).click();await expect(chart.locator('.category-donut')).toContainText('173,280円');await bar.click();await expect(chart.locator('.catbar').first()).toBeVisible();await expect(chart.locator('.category-donut')).toHaveCount(0);
+ await page.getByRole('button',{name:'共用家計',exact:true}).click();await expect(chart.locator('.category-donut')).toContainText('173,280円');await bar.click();await expect(chart.locator('.catbar').first()).toBeVisible();await expect(chart.locator('.category-donut')).toHaveCount(0);
 });

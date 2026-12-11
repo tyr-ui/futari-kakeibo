@@ -7,7 +7,7 @@ test.beforeEach(async({page})=>{
   // Even accidental requests cannot reach any external API in these tests.
   await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
   await page.goto('/?demo');
-  await expect(page.getByText('操作対象：共通家計',{exact:true})).toBeVisible();
+  await expect(page.getByText('操作対象：共用家計',{exact:true})).toBeVisible();
 });
 test('iPhone幅で新規明細・内訳・検索・家計切替を検証',async({page})=>{
   await tab(page,'add').click();
@@ -740,16 +740,16 @@ test('明細・固定費・予算の画面を保ち個人と共通を分離す�
  await tab(page,'list').click();const month=await page.locator('#month').inputValue();
  await scope(page,'personal').click();await expect(page.getByRole('heading',{name:'取引明細',exact:true})).toBeVisible();await expect(page.locator('#month')).toHaveValue(month);
  await scope(page,'shared').click();await expect(page.getByRole('heading',{name:'取引明細',exact:true})).toBeVisible();
- await tab(page,'review').click();await expect(page.getByRole('heading',{name:'予算設定：共通家計'})).toBeVisible();
+ await tab(page,'review').click();await expect(page.getByRole('heading',{name:'予算設定：共用家計'})).toBeVisible();
  await scope(page,'personal').click();await expect(page.getByRole('heading',{name:'予算設定：個人家計'})).toBeVisible();await expect(page.locator('#budgetSave')).toHaveText('個人家計の予算を保存');
  await scope(page,'shared').click();await page.getByRole('button',{name:'固定費を管理'}).click();
  const add=async(name,amount)=>{await page.locator('#fixedNew').click();const f=page.locator('#fixedForm');await f.locator('[name=name]').fill(name);await f.locator('[name=amount]').fill(amount);await f.locator('#fixedSave').click();await expect(f).toHaveCount(0)};
- await add('架空共通固定費','1000');await scope(page,'personal').click();await expect(page.getByRole('heading',{name:'個人家計の固定費',exact:true})).toBeVisible();await expect(page.getByText('架空共通固定費',{exact:true})).toHaveCount(0);
+ await add('架空共用固定費','1000');await scope(page,'personal').click();await expect(page.getByRole('heading',{name:'個人家計の固定費',exact:true})).toBeVisible();await expect(page.getByText('架空共用固定費',{exact:true})).toHaveCount(0);
  await add('架空個人固定費','2000');const item=page.locator('article.item').filter({hasText:'架空個人固定費'});await item.getByRole('button',{name:'編集',exact:true}).click();
  page.once('dialog',d=>d.dismiss());await page.locator('#fixedStop').click();await expect(page.locator('#fixedForm')).toBeVisible();
  page.once('dialog',d=>d.accept());await page.locator('#fixedStop').click();await expect(item).toHaveCount(0);await expect(page.getByRole('heading',{name:'現在の月額予定 0円'})).toBeVisible();
  await page.locator('.fixed-inactive summary').click();await expect(page.locator('.fixed-inactive')).toContainText('架空個人固定費');
- await scope(page,'shared').click();await expect(page.getByRole('heading',{name:'共通家計の固定費',exact:true})).toBeVisible();await expect(page.getByText('架空共通固定費',{exact:true})).toBeVisible();await expect(page.getByText('架空個人固定費',{exact:true})).toHaveCount(0);
+ await scope(page,'shared').click();await expect(page.getByRole('heading',{name:'共用家計の固定費',exact:true})).toBeVisible();await expect(page.getByText('架空共用固定費',{exact:true})).toBeVisible();await expect(page.getByText('架空個人固定費',{exact:true})).toHaveCount(0);
 });
 
 test('誤登録した個人の固定費だけを削除し共通の家賃と実際の明細は残す',async({page})=>{
