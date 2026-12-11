@@ -55,6 +55,7 @@
     && r.snapshot==reviewSnapshot(t) && balanceIdentity(r,personal);
   }
   match /accountBalances/shared/settlementClaimsTrial/{id} {
+   allow delete: if member() && get(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(resource.data.statementId)).data==resource.data && !existsAfter(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(resource.data.statementId));
    allow read: if member();
    allow create: if member()
     && trialClaim(/databases/$(database)/documents/accountBalances/shared,/databases/$(database)/documents/accountBalances/shared/paymentScheduleTrial/$(request.resource.data.statementId),/databases/$(database)/documents/accountBalances/shared/reviews/$(id),/databases/$(database)/documents/transactions/$(id),false,request.resource.data.statementId,id)
@@ -62,6 +63,7 @@
     && getAfter(/databases/$(database)/documents/accountBalances/shared/statementClaimsTrial/$(request.resource.data.statementId)).data==request.resource.data;
   }
   match /accountBalances/shared/statementClaimsTrial/{id} {
+   allow delete: if member() && get(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(resource.data.transactionId)).data==resource.data && !existsAfter(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(resource.data.transactionId));
    allow read: if member();
    allow create: if member()
     && trialClaim(/databases/$(database)/documents/accountBalances/shared,/databases/$(database)/documents/accountBalances/shared/paymentScheduleTrial/$(id),/databases/$(database)/documents/accountBalances/shared/reviews/$(request.resource.data.transactionId),/databases/$(database)/documents/transactions/$(request.resource.data.transactionId),false,id,request.resource.data.transactionId)
@@ -69,6 +71,7 @@
     && getAfter(/databases/$(database)/documents/accountBalances/shared/settlementClaimsTrial/$(request.resource.data.transactionId)).data==request.resource.data;
   }
   match /personalSettings/{uid}/accountBalances/current/settlementClaimsTrial/{id} {
+   allow delete: if member() && request.auth.uid==uid && get(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(resource.data.statementId)).data==resource.data && !existsAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(resource.data.statementId));
    allow read: if member() && request.auth.uid==uid;
    allow create: if member() && request.auth.uid==uid
     && trialClaim(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/paymentScheduleTrial/$(request.resource.data.statementId),/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/reviews/$(id),/databases/$(database)/documents/personalTransactions/$(id),true,request.resource.data.statementId,id)
@@ -76,6 +79,7 @@
     && getAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/statementClaimsTrial/$(request.resource.data.statementId)).data==request.resource.data;
   }
   match /personalSettings/{uid}/accountBalances/current/statementClaimsTrial/{id} {
+   allow delete: if member() && request.auth.uid==uid && get(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(resource.data.transactionId)).data==resource.data && !existsAfter(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/settlementClaimsTrial/$(resource.data.transactionId));
    allow read: if member() && request.auth.uid==uid;
    allow create: if member() && request.auth.uid==uid
     && trialClaim(/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current,/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/paymentScheduleTrial/$(id),/databases/$(database)/documents/personalSettings/$(uid)/accountBalances/current/reviews/$(request.resource.data.transactionId),/databases/$(database)/documents/personalTransactions/$(request.resource.data.transactionId),true,id,request.resource.data.transactionId)
