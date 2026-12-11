@@ -5,7 +5,8 @@ import {previewIndividualBalanceReview,individualBalanceCandidates,balanceReview
 import {saveBalanceReviews,correctBalanceReview} from './account-balance-review-store.mjs';
 import {loadBalanceEstimate} from './account-balance-read.mjs';
 import {balanceReviewFingerprint} from './account-balance-ledger-adapter.mjs';
-import {createBalanceDemo,readDemoBalance,remainingDemoFixed,scheduledDemoDebits,demoDebitScenario,addDemoDebit,cancelDemoDebit,demoUnreflectedDetails} from './account-balance-review-demo.mjs';
+import {createBalanceDemo,readDemoBalance,remainingDemoFixed,scheduledDemoDebits,demoDebitScenario,addDemoDebit,cancelDemoDebit} from './account-balance-review-demo.mjs';
+import {unreflectedBalanceDetails} from './account-balance-unreflected.mjs';
 import {previewFixedCostRestore} from './fixed-cost-restore-preview.mjs';
 import {recurringFixedStore} from './recurring-fixed-store.mjs';
 import {recurringFixedSummary,validateRecurringFixedCost} from './annual-fixed-costs.mjs';
@@ -211,6 +212,18 @@ function renderBalanceSummary(result,loaded,asOf){
    const note=document.createElement('p');note.className='small';note.textContent='支出集計と口座残高は別の計算です。未確定の支出は支出集計に含まれますが、口座残高には未反映です。カード利用は請求の引落とは別で、利用時には口座残高から引きません。未照合・保留の入出金も口座残高に反映しません。対象外にはカード利用など、この口座に直接影響しない取引が含まれます。';
    result.append(dl,note);result.hidden=false;
 }
+function renderUnreflectedDetails(result,loaded,demoMode=false){
+   const detail=unreflectedBalanceDetails(loaded),unreflected=document.createElement('section');
+   unreflected.setAttribute('aria-label','残高に未反映の明細');
+   const heading=document.createElement('h3');heading.textContent='残高に未反映の明細';unreflected.append(heading);
+   const info=document.createElement('p');info.className='small';info.textContent=detail===null?'内訳を確認できません。再計算してください。':detail.length?detail.length+'件。下記は口座残高に反映していません。':'未反映の明細はありません。';unreflected.append(info);
+   if(detail?.length){const list=document.createElement('ul');for(const row of detail){const li=document.createElement('li');li.textContent=row.name+' ／ '+row.date+' ／ '+yen(row.amount)+' ／ '+row.reason;list.append(li);}unreflected.append(list);}
+   if(detail?.length){const help=document.createElement('div');help.className='small';
+    const instructions=[['未確定','確定した明細と日付・金額を照合してから明細の状態を確認します。'],['口座未照合・保留','銀行の確定入出金と対象口座を照合してから残高への反映を確認します。'],['重複の可能性','同じ取引か別の取引かを確認します。'],['取引内容を確認','金額・日付・取引区分などを確認します。']];
+    for(const [reason,description] of instructions){if(!detail.some(row=>row.reason===reason))continue;const p=document.createElement('p');p.textContent=reason+'：'+description;help.append(p);}
+    if(demoMode){const note=document.createElement('p');note.textContent='このデモでは照合・確定操作はできません。';help.append(note);}unreflected.append(help);}
+   result.append(unreflected);
+}
 function wireBalanceRead(){
  const button=$('#balanceRead'),status=$('#balanceReadStatus'),result=$('#balanceReadResult');
  if(!button||!status||!result)return;
@@ -224,16 +237,7 @@ function wireBalanceRead(){
    const loaded=readDemoBalance(balanceDemoData,mode,rows,today()),summary=loaded.result;
    if(summary.status==='unavailable'){status.textContent='架空データの計算に必要な情報がありません。';return}
    renderBalanceSummary(result,loaded,today());
-   const detail=demoUnreflectedDetails(loaded),unreflected=document.createElement('section');
-   unreflected.setAttribute('aria-label','残高に未反映の明細');
-   const heading=document.createElement('h3');heading.textContent='残高に未反映の明細';unreflected.append(heading);
-   const info=document.createElement('p');info.className='small';info.textContent=detail===null?'内訳を確認できません。再計算してください。':detail.length?detail.length+'件。下記は口座残高に反映していません。':'未反映の明細はありません。';unreflected.append(info);
-   if(detail?.length){const list=document.createElement('ul');for(const row of detail){const li=document.createElement('li');li.textContent=row.name+' ／ '+row.date+' ／ '+yen(row.amount)+' ／ '+row.reason;list.append(li);}unreflected.append(list);}
-   if(detail?.length){const help=document.createElement('div');help.className='small';
-    const instructions=[['未確定','確定した明細と日付・金額を照合してから明細の状態を確認します。'],['口座未照合・保留','銀行の確定入出金と対象口座を照合してから残高への反映を確認します。'],['重複の可能性','同じ取引か別の取引かを確認します。'],['取引内容を確認','金額・日付・取引区分などを確認します。']];
-    for(const [reason,description] of instructions){if(!detail.some(row=>row.reason===reason))continue;const p=document.createElement('p');p.textContent=reason+'：'+description;help.append(p);}
-    const note=document.createElement('p');note.textContent='このデモでは照合・確定操作はできません。';help.append(note);unreflected.append(help);}
-   result.append(unreflected);
+   renderUnreflectedDetails(result,loaded,true);
    const remaining=remainingDemoFixed(fixedPlans(),rows,today());
    const section=document.createElement('section');section.setAttribute('aria-label','今月の残り固定費候補');
    section.innerHTML='<h3>今月の残り固定費候補</h3><p class="small">架空デモ・今日以降の予定で照合候補のない固定費のみ。未払い確定額ではありません。</p><p><strong>'+yen(remaining.total)+'</strong>（'+remaining.items.length+'件）</p>'+(remaining.items.length?'<ul>'+remaining.items.map(p=>'<li>'+esc(p.due)+' '+esc(p.name)+' '+yen(p.amount)+'</li>').join('')+'</ul>':'')+'<p class="small">照合・金額確認が必要な予定 '+remaining.reviewCount+'件 ／ 期限を過ぎた未照合予定 '+remaining.pastCount+'件。支払済みとは判定していません。固定費候補とカード請求には重複があり得るため合算しません。この金額を推定残高から差し引いていません。</p>';
@@ -350,6 +354,7 @@ function wireBalanceRead(){
     return;
    }
    renderBalanceSummary(result,loaded,asOf);
+   renderUnreflectedDetails(result,loaded);
    wireBatchBalanceReviews(loaded,{result,button,open,status,current});
    wireIndividualBalanceReviews(loaded,{result,button,open,status,current});
    wireBalanceCorrections(loaded,{result,button,open,status,current});
