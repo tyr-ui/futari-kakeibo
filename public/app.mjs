@@ -5,7 +5,7 @@ import {previewIndividualBalanceReview,individualBalanceCandidates,balanceReview
 import {saveBalanceReviews,correctBalanceReview} from './account-balance-review-store.mjs';
 import {loadBalanceEstimate} from './account-balance-read.mjs';
 import {balanceReviewFingerprint} from './account-balance-ledger-adapter.mjs';
-import {createBalanceDemo,readDemoBalance,remainingDemoFixed,scheduledDemoDebits,demoDebitScenario} from './account-balance-review-demo.mjs';
+import {createBalanceDemo,readDemoBalance,remainingDemoFixed,scheduledDemoDebits,demoDebitScenario,addDemoDebit,cancelDemoDebit} from './account-balance-review-demo.mjs';
 import {previewFixedCostRestore} from './fixed-cost-restore-preview.mjs';
 import {recurringFixedStore} from './recurring-fixed-store.mjs';
 import {recurringFixedSummary,validateRecurringFixedCost} from './annual-fixed-costs.mjs';
@@ -233,6 +233,28 @@ function wireBalanceRead(){
     debitSection.innerHTML='<h3>今月のカード引落予定（架空請求）</h3><p class="small">請求額と引落日が確定した架空のカード請求のみ。実際の請求額や未確認の銀行通知ではありません。</p><p><strong>'+yen(planned.total)+'</strong>（'+planned.items.length+'件）</p>'+(planned.items.length?'<ul>'+planned.items.map(p=>'<li>'+esc(p.date)+' '+esc(p.label)+' '+yen(p.amount)+'</li>').join('')+'</ul>':'')+'<p class="small">期限超過の未照合予定 '+planned.pastCount+'件。支払済み・取消済みは除外。固定費候補とは合算せず、推定残高からも差し引きません。その他の支払・入金、月末残高予測は未対応です。</p>';
    }catch{debitSection.textContent='架空のカード引落予定を確認できません。合計は表示しません。'}
    result.append(debitSection);
+   const scheduleEditor=document.createElement('details');
+   scheduleEditor.innerHTML='<summary>架空の引落予定を追加・取消</summary><p class="small">デモ専用。実際の請求・個人情報を入力しないでください。変更はこの画面の架空データだけに反映し、再読み込みで初期化されます。</p><form aria-label="架空の引落予定を追加"><label>架空の請求名<input name="label" required maxlength="80"></label><label>引落予定日<input type="date" name="date" required></label><label>確定請求額（円）<input type="number" name="amount" min="1" max="100000000" step="1" inputmode="numeric" required></label><label><input type="checkbox" name="linked">この架空口座から引き落とすことを確認した</label><button type="submit">架空の引落予定を追加</button></form><p role="alert" class="small" hidden></p><div data-demo-debit-cancel></div>';
+   const scheduleForm=scheduleEditor.querySelector('form'),issue=scheduleEditor.querySelector('[role="alert"]'),cancelList=scheduleEditor.querySelector('[data-demo-debit-cancel]');
+   const activeScope=mode,activeData=balanceDemoData[activeScope],asOf=today();
+   scheduleForm.elements.date.min=asOf;
+   scheduleForm.elements.date.max=asOf.slice(0,7)+'-'+String(new Date(Date.UTC(Number(asOf.slice(0,4)),Number(asOf.slice(5,7)),0)).getUTCDate()).padStart(2,'0');
+   scheduleForm.elements.date.value=asOf;
+   const showIssue=error=>{issue.hidden=false;issue.textContent=error instanceof Error?error.message:'予定を確認してください。'};
+   scheduleForm.onsubmit=event=>{
+    event.preventDefault();if(mode!==activeScope||!scheduleEditor.isConnected)return;
+    try{
+     activeData.debits=addDemoDebit(activeData.debits,{scope:activeScope,uid:user.uid,accountId:activeData.accountId,asOf:today(),id:crypto.randomUUID(),label:scheduleForm.elements.label.value,date:scheduleForm.elements.date.value,amount:scheduleForm.elements.amount.valueAsNumber,linked:scheduleForm.elements.linked.checked});
+     refresh();status.textContent='架空の引落予定を追加しました。';
+    }catch(error){showIssue(error)}
+   };
+   for(const debit of activeData.debits.filter(r=>r.status==='scheduled')){
+    const row=document.createElement('p'),cancel=document.createElement('button');
+    row.append(document.createTextNode(debit.date+' '+debit.label+' '+yen(debit.amount)+' '));cancel.type='button';cancel.textContent='取消';cancel.setAttribute('aria-label',debit.label+'を取消');
+    cancel.onclick=()=>{if(mode!==activeScope||!scheduleEditor.isConnected||!confirm('架空の引落予定を取り消しますか？'))return;try{activeData.debits=cancelDemoDebit(activeData.debits,{scope:activeScope,uid:user.uid,asOf:today(),id:debit.id});refresh();status.textContent='架空の引落予定を取り消しました。'}catch(error){showIssue(error)}};
+    row.append(cancel);cancelList.append(row);
+   }
+   result.append(scheduleEditor);
    const scenario=document.createElement('section');scenario.setAttribute('aria-label','カード引落後の参考残高');
    try{
     const current=balanceDemoData[mode];
