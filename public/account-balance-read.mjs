@@ -33,7 +33,8 @@ export async function loadBalanceEstimate(api,db,{scope,uid,asOf,isCurrent}={}){
   if(!isCurrent())return unavailable('context-changed');
   if(!fresh(end)||!end.exists()||end.data().revision!==b.revision||end.data().date!==b.date||end.data().balance!==b.balance)return unavailable('baseline-changed');
   const context={scope,ownerUid:uid,baseline,asOf,reviews,snapshot:{scope,viewerUid:uid,ownerUid:personal?uid:undefined,allOwnerTransactions:personal,...(personal?{}:{range}),complete:true,fromCache:false,hasPendingWrites:false,rows:txs.docs.map(d=>({...d.data(),id:d.id}))}};
-  const result=estimateFromLedgerSnapshot(context);
+  // Include the same classified detail IDs used by the normal balance screen; no extra reads.
+  const result=estimateFromLedgerSnapshot({...context,includeUnreflected:true});
   return result.status==='unavailable'?unavailable(result.reason):{result,context,revision:b.revision};
  }catch{return unavailable('read-failed');}
 }
