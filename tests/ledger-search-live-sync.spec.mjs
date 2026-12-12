@@ -381,3 +381,36 @@ test('個人の銀行通知照合は本人の同額明細だけをサーバー�
  await expect(panel.getByText(/同額・前後2日の既存明細 1件/)).toBeVisible();
  await expect(panel.getByText(/架空カード通知/)).toBeVisible();
 });
+
+for(const source of ['transactions','personalTransactions'])test(source+'の同期で同じ明細にフォーカスを保ち、消えた場合だけ検索に戻る',async({page})=>{
+ await mockFirebase(page);
+ await page.goto('/');
+ if(source==='personalTransactions')await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="list"]').click();
+ const search=page.locator('#search'),entry=page.locator('#results [data-edit="0"]');
+ await search.fill('スーパー');
+ await expect(entry).toContainText('架空スーパー本店');
+ await entry.focus();
+ const emit=store=>page.evaluate(({source,store})=>window.ledgerTestSnapshots.get(source)([store,'架空の文房具店']),{source,store});
+ await emit('架空スーパー支店');
+ await expect(entry).toContainText('架空スーパー支店');
+ await expect(entry).toBeFocused();
+ await emit('架空の食料品店');
+ await expect(entry).toHaveCount(0);
+ await expect(search).toBeFocused();
+ await expect(search).toHaveValue('スーパー');
+});
+
+test('絞り込み解除で消えるボタンから明細の件数へ移動する',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="list"]').click();
+ const search=page.locator('#search');
+ await search.fill('架空の一致しない店舗');
+ const clear=page.getByRole('button',{name:'絞り込みを解除'});
+ await clear.focus();
+ await clear.press('Enter');
+ await expect(clear).toBeHidden();
+ await expect(page.locator('#results .ledger-count')).toBeFocused();
+ await expect(search).toHaveValue('');
+});
