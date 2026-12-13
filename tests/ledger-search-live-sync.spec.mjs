@@ -18,6 +18,7 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
    const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7)+'-15';
    window.ledgerTestSnapshots=new Map();
    window.ledgerTestTransactionCalls=0;
+   window.ledgerTestBudgetWrites=0;
    const allowDelayedSave=${allowDelayedSave};
    export const getDocsFromServer=ref=>new Promise((resolve,reject)=>{
     if(allowDelayedSave&&ref.path==='transactions'){resolve(snap(undefined,[]));return;}
@@ -37,6 +38,10 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
    export const serverTimestamp=()=>({isEqual:()=>true});
    export const runTransaction=async(_db,action)=>{
     window.ledgerTestTransactionCalls++;
+    if(window.ledgerTestBudgetServer)return action({
+     get:async ref=>snap(window.ledgerTestBudgetServer[ref.path]),
+     set:()=>{window.ledgerTestBudgetWrites++}
+    });
     if(!allowDelayedSave)throw Error('This fixture does not allow writes');
     return action({
      get:async()=>snap({updatedAt:serverTimestamp()}),
@@ -523,4 +528,33 @@ test('共用予算の最新値を受信しても編集中の入力を保ち、�
  await page.locator('[data-mode="personal"]').click();
  await expect(amount).toHaveValue('80000');
  await expect(support).toHaveValue('0');
+});
+
+for(const [scope,path,width,initial,draft,latest,supportValue] of [
+ ['共用家計','settings/budget',320,200000,210000,220000,45000],
+ ['個人家計','personalSettings/sample-a',390,80000,85000,90000,10000]
+])test(scope+'の予算が別の端末で変わったら、入力を残して保存済みの金額を比較できる',async({page})=>{
+ await page.setViewportSize({width,height:650});
+ await mockFirebase(page,{budgetSnapshots:true});
+ await page.goto('/');
+ if(scope==='個人家計')await page.getByRole('button',{name:scope,exact:true}).click();
+ await page.locator('#nav [data-tab="review"]').click();
+ const form=page.locator('#budget'),amount=form.locator('#budgetAmount'),support=form.locator('#budgetSupport');
+ const save=form.locator('#budgetSave'),status=form.getByRole('status');
+ await expect(amount).toHaveValue(String(initial));
+ const initialSupport=await support.inputValue();
+ await amount.fill(String(draft));
+ await page.evaluate(({path,latest,supportValue})=>{
+  window.ledgerTestBudgetServer={[path]:{amount:latest,housingSupport:supportValue}};
+ },{path,latest,supportValue});
+ await save.tap();
+ await expect(status).toContainText(scope+'の予算が別の端末で変更されました');
+ await expect(status).toContainText('保存済み：予算 '+latest.toLocaleString('ja-JP')+'円、家賃補助 '+supportValue.toLocaleString('ja-JP')+'円');
+ await expect(status).toContainText('入力は保持しています。保存はしていません。');
+ await expect(amount).toHaveValue(String(draft));
+ await expect(support).toHaveValue(initialSupport);
+ await expect(save).toBeEnabled();
+ expect(await page.evaluate(()=>[window.ledgerTestTransactionCalls,window.ledgerTestBudgetWrites])).toEqual([1,0]);
+ await amount.fill(String(draft+1));
+ await expect(status).toHaveText('');
 });

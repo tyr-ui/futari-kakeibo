@@ -19,7 +19,7 @@ import {loadFirebaseSdk} from './firebase-sdk.mjs';
 import {categoryComposition,mailSyncHealth,layoutTabs,layoutHome,normalizeLayout,moveLayoutItem} from './core.mjs';
 import {receiptItems,allocateReceiptItems} from './receipt-items.mjs';
 import {recognizeReceiptImage,receiptImageAccept,hasReceiptMoney} from './receipt-ocr.mjs';
-import {categories,yen,today,normalize,matchesLedgerSearch,ledgerSearchPredicate,emptyParts,singleParts,validate,classify,personalMerchantSuggestion,totals,candidateIndex,hasMailManualCandidate,duplicateExpenseImpact,ledgerYearWindow,candidateDateWindow,receiptText,entryCandidates,candidates,needsDuplicateCheck,duplicateConfirmation,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,parseNewLifePurchase,newLifeParts,transferValuesMatch,csv,budgetStatus,validateBudget,checkBudgetConflict,transactionTypes,paymentMethods,transactionType,isExpense,validateFixedCost,fixedSummary,housingSupportSummary,adjacentMonth,previousMonthExpense,groupByDate} from './core.mjs';
+import {categories,yen,today,normalize,matchesLedgerSearch,ledgerSearchPredicate,emptyParts,singleParts,validate,classify,personalMerchantSuggestion,totals,candidateIndex,hasMailManualCandidate,duplicateExpenseImpact,ledgerYearWindow,candidateDateWindow,receiptText,entryCandidates,candidates,needsDuplicateCheck,duplicateConfirmation,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,parseNewLifePurchase,newLifeParts,transferValuesMatch,csv,budgetStatus,validateBudget,checkBudgetConflict,BudgetConflict,transactionTypes,paymentMethods,transactionType,isExpense,validateFixedCost,fixedSummary,housingSupportSummary,adjacentMonth,previousMonthExpense,groupByDate} from './core.mjs';
 const buildRevision = ''; // build-stamp
 const $=s=>document.querySelector(s),app=$('#app'),nav=$('#nav');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -802,7 +802,14 @@ if($('#budget')){
    if(scope==='personal')personalBudget=obj;else sharedBudget=obj;
    selectData();draftBaseline=null;refreshLedgerSnapshot();
    if($('#budgetStatus'))$('#budgetStatus').textContent='予算を保存しました。';
-  }catch(err){if(form.isConnected)status.textContent='保存できません: '+err.message}
+  }catch(err){
+   if(!form.isConnected||user?.uid!==uid||mode!==scope)return;
+   if(err instanceof BudgetConflict){
+    const ledger=scope==='personal'?'個人家計':'共用家計';
+    const {amount,housingSupport}=err.saved;
+    status.textContent=ledger+'の予算が別の端末で変更されました。保存済み：予算 '+yen(amount)+'、家賃補助 '+yen(housingSupport)+'。入力は保持しています。保存はしていません。編集し直す場合は入力を控えて画面を開き直してください。';
+   }else status.textContent='保存できません: '+err.message;
+  }
   finally{saving=false;if(form.isConnected)controls.forEach(control=>control.disabled=false)}
  };
  }wireLedgerBackup();wireLedgerExport();wireBalanceRead()}
