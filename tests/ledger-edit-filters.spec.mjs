@@ -38,3 +38,41 @@ test('費目を修正した明細を表示し、まだ合う店舗名検索は�
  await expect(page.locator('#results [data-edit]')).toContainText('ニトリ');
  await expect(page.locator('#results [data-edit]')).toContainText('日用品');
 });
+
+test('除外済みにした明細が一覧から消えても、保存結果と確認先を案内する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ const search=page.locator('#search');
+ await search.fill('ニトリ');
+ await page.locator('#results [data-edit]').click();
+ await page.locator('#entryStatus').selectOption('excluded');
+ await page.locator('#save').click();
+
+ const result=page.getByRole('status').filter({hasText:'「ニトリ」を除外済みに変更しました'});
+ await expect(page.locator('#results [data-edit]')).toHaveCount(0);
+ await expect(search).toHaveValue('ニトリ');
+ await expect(result).toContainText('集計には含まれません');
+ await expect(result).toBeFocused();
+ await expect(result).toBeInViewport();
+
+ await page.getByRole('button',{name:'前月'}).click();
+ await expect(result).toHaveCount(0);
+ await page.getByRole('button',{name:'今月に戻る'}).click();
+ await expect(result).toHaveCount(0);
+ await page.locator('#advancedFilters summary').click();
+ await page.locator('#statusFilter').selectOption('excluded');
+ await expect(page.locator('#results [data-edit]')).toContainText('ニトリ');
+});
+
+test('要確認から除外した案内は、別の家計に切り替えると残らない',async({page})=>{
+ await page.locator('#nav [data-tab="review"]').click();
+ await page.getByRole('button',{name:/ドン・キホーテ/}).first().click();
+ await page.locator('#entry [name="store"]').fill('架空 <除外確認>');
+ await page.locator('#entryStatus').selectOption('excluded');
+ await page.locator('#save').click();
+ const result=page.getByRole('status').filter({hasText:'「架空 <除外確認>」を除外済みに変更しました'});
+ await expect(result).toBeVisible();
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await expect(result).toHaveCount(0);
+ await page.getByRole('button',{name:'共用家計',exact:true}).click();
+ await expect(result).toHaveCount(0);
+});
