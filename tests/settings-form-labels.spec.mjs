@@ -67,3 +67,20 @@ test('キーボードから予算を保存するとフォーカスが保存ボ�
  await expect(amount).toHaveValue('165000');
  await expect(save).toBeFocused({timeout:2500});
 });
+
+test('予算と家賃補助の入力欄でEnter保存しても元の欄に戻る',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="review"]').click();
+ const form=page.locator('#budget'),amount=form.locator('#budgetAmount'),support=form.locator('#budgetSupport');
+ for(const [field,value] of [[amount,'165001'],[support,'31001']]){
+  await field.fill(value);await field.press('Enter');
+  await expect(form.getByRole('status')).toHaveText('予算を保存しました。');
+  await expect(field).toHaveValue(value);
+  await expect(field).toBeFocused();
+ }
+ await page.locator('[data-mode="personal"]').click();
+ await amount.fill('72001');await amount.press('Enter');
+ await expect(form.getByRole('status')).toHaveText('予算を保存しました。');
+ await expect(amount).toHaveValue('72001');await expect(amount).toBeFocused();
+});
