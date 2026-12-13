@@ -42,6 +42,7 @@ test('予算に変更がない場合は編集位置と個人・共用の値を�
  await expect(amount).toHaveValue(initial[0]);
  await expect(support).toHaveValue(initial[1]);
  await amount.fill('230001');
+ await expect(status).toHaveText('');
  await save.click();
  await expect(status).toHaveText('予算を保存しました。');
  await expect(amount).toHaveValue('230001');

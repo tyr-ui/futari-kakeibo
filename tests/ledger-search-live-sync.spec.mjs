@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test';
 
-async function mockFirebase(page,{allowDelayedSave=false}={}){
+async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}={}){
  const scripts={
   'firebase-app.js':'export const initializeApp=()=>({});',
   'firebase-auth.js':"const auth={currentUser:{uid:'sample-a'}};export const getAuth=()=>auth;export const setPersistence=async()=>{};export const browserSessionPersistence={};export const getRedirectResult=async()=>null;export const onAuthStateChanged=(a,cb)=>queueMicrotask(()=>cb(a.currentUser));",
@@ -17,6 +17,7 @@ async function mockFirebase(page,{allowDelayedSave=false}={}){
    export const getDocFromServer=async()=>snap({enabled:true});
    const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7)+'-15';
    window.ledgerTestSnapshots=new Map();
+   window.ledgerTestTransactionCalls=0;
    const allowDelayedSave=${allowDelayedSave};
    export const getDocsFromServer=ref=>new Promise((resolve,reject)=>{
     if(allowDelayedSave&&ref.path==='transactions'){resolve(snap(undefined,[]));return;}
@@ -35,6 +36,7 @@ async function mockFirebase(page,{allowDelayedSave=false}={}){
    });
    export const serverTimestamp=()=>({isEqual:()=>true});
    export const runTransaction=async(_db,action)=>{
+    window.ledgerTestTransactionCalls++;
     if(!allowDelayedSave)throw Error('This fixture does not allow writes');
     return action({
      get:async()=>snap({updatedAt:serverTimestamp()}),
@@ -46,6 +48,10 @@ async function mockFirebase(page,{allowDelayedSave=false}={}){
      const emit=stores=>next(snap(undefined,stores.map((store,i)=>({id:String(i),data:()=>({ownerUid:'sample-a',date,amount:900,parts:{food:900},status:'confirmed',kind:'expense',source:'manual',note:'',...(typeof store==='string'?{store}:store)})}))));
      window.ledgerTestSnapshots.set(ref.path,emit);
      queueMicrotask(()=>emit(['架空スーパー本店','架空の文房具店']));
+    }else if(${budgetSnapshots}&&(ref.path==='settings/budget'||ref.path==='personalSettings/sample-a')){
+     const emit=budget=>next(snap(budget));
+     window.ledgerTestSnapshots.set(ref.path,emit);
+     queueMicrotask(()=>emit(ref.path==='settings/budget'?{amount:200000,housingSupport:40000}:{amount:80000,housingSupport:0}));
     }else queueMicrotask(()=>next(snap(ref.path.startsWith('members/')?{enabled:true}:undefined)));
     return ()=>window.ledgerTestSnapshots.delete(ref.path);
    };
@@ -487,4 +493,34 @@ for(const interact of [false,true])test('日付保存後の遅い同期でも操
   await expect(target).toBeFocused();
   await expect(target).toBeInViewport();
  }
+});
+
+
+test('共用予算の最新値を受信しても編集中の入力を保ち、変更なしの保存では通信せずに表示を更新する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await mockFirebase(page,{budgetSnapshots:true});
+ await page.goto('/');
+ await page.locator('#nav [data-tab="review"]').click();
+ const form=page.locator('#budget'), amount=form.locator('#budgetAmount'),support=form.locator('#budgetSupport');
+ const save=form.locator('#budgetSave'),status=form.getByRole('status');
+ await expect(amount).toHaveValue('200000');
+ await amount.fill('210000');
+ await page.evaluate(()=>window.ledgerTestSnapshots.get('settings/budget')({amount:220000,housingSupport:45000}));
+ await expect(amount).toHaveValue('210000');
+ await expect(support).toHaveValue('40000');
+ // Undo the local edit without leaving the form. The app already received the remote setting.
+ await amount.fill('200000');
+ await save.focus();
+ await page.keyboard.press('Enter');
+ await expect(status).toHaveText('同期済みの最新の予算を表示しました。保存はしていません。',{timeout:2500});
+ await expect(save).toBeFocused();
+ await expect(amount).toHaveValue('220000');
+ await expect(support).toHaveValue('45000');
+ // A second no-op sees the updated baseline, and a scope switch needs no discard.
+ await page.keyboard.press('Enter');
+ await expect(status).toHaveText('予算に変更はありません。');
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
+ await page.locator('[data-mode="personal"]').click();
+ await expect(amount).toHaveValue('80000');
+ await expect(support).toHaveValue('0');
 });
