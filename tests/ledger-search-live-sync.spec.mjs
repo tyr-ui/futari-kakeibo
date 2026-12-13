@@ -38,6 +38,7 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
    export const serverTimestamp=()=>({isEqual:()=>true});
    export const runTransaction=async(_db,action)=>{
     window.ledgerTestTransactionCalls++;
+    if(window.ledgerTestBudgetError)throw Error('架空通信エラー');
     if(window.ledgerTestBudgetServer)return action({
      get:async ref=>snap(window.ledgerTestBudgetServer[ref.path]),
      set:()=>{window.ledgerTestBudgetWrites++}
@@ -574,4 +575,31 @@ for(const [scope,path,width,initial,draft,latest,supportValue] of [
  await expect(amount).toHaveValue(String(latest));
  await expect(support).toHaveValue(String(supportValue));
  expect(await page.evaluate(()=>[window.ledgerTestTransactionCalls,window.ledgerTestBudgetWrites])).toEqual([1,0]);
+});
+
+test('予算競合後の再保存エラーは入力再開で古い競合表示に置き換わらない',async({page})=>{
+ await page.setViewportSize({width:320,height:650});
+ await mockFirebase(page,{budgetSnapshots:true});
+ await page.goto('/');
+ await page.locator('#nav [data-tab="review"]').click();
+ const form=page.locator('#budget'),amount=form.locator('#budgetAmount'),status=form.getByRole('status');
+ await expect(amount).toHaveValue('200000');
+ await amount.fill('210000');
+ await page.evaluate(()=>window.ledgerTestBudgetServer={'settings/budget':{amount:220000,housingSupport:45000}});
+ await amount.press('Enter');
+ await expect(status).toContainText('保存済み：予算 220,000円');
+ await page.evaluate(()=>window.ledgerTestBudgetError=true);
+ await amount.fill('211000');await amount.press('Enter');
+ await expect(status).toContainText('保存できません: 架空通信エラー');
+ await expect(status).toContainText('前回の競合情報');
+ await expect(amount).toBeFocused();
+ await amount.fill('212000');
+ await expect(status).toContainText('保存できません: 架空通信エラー');
+ await expect(status).toContainText('保存済み：予算 220,000円');
+ expect(await page.evaluate(()=>[window.ledgerTestTransactionCalls,window.ledgerTestBudgetWrites])).toEqual([2,0]);
+ await page.evaluate(()=>window.ledgerTestBudgetError=false);
+ await amount.press('Enter');
+ await expect(status).toContainText('保存済み：予算 220,000円');
+ await expect(status).not.toContainText('架空通信エラー');
+ expect(await page.evaluate(()=>[window.ledgerTestTransactionCalls,window.ledgerTestBudgetWrites])).toEqual([3,0]);
 });
