@@ -72,3 +72,30 @@ test('明示された支払額の税込価格・内税・コロン・分割さ�
   'お支払合計（税込価格）0円\nお支払金額 1,280円',
  ])assert.equal(receiptText(raw).amount,null,raw);
 });
+
+
+test('明示した支払額と同じ行の括弧なし税込・内税末尾を認識する',()=>{
+ for(const raw of [
+  'お支払合計 900円 税込',
+  'お支払い金額 ￥９００税込価格',
+  'お支払合計 900円 内税',
+ ])assert.equal(receiptText(raw).amount,900,raw);
+ for(const raw of [
+  '合計 900円 税込',
+  'お買上合計 900円 内税',
+  'お支払合計 900円 税抜',
+  'お支払合計 900円 税込10%',
+  'お支払合計 900円 税込\nお支払金額 980円',
+  'お支払合計 0円 内税\nお支払金額 900円',
+ ])assert.equal(receiptText(raw).amount,null,raw);
+});
+
+test('別行の内税は税額内訳の可能性があるため支払額として採用しない',()=>{
+ for(const raw of [
+  'お支払合計\n（内税）¥116',
+  'お支払合計\n内税 116円',
+  'お支払合計\n116円 内税',
+  'お支払合計\n900円 税込',
+ ])assert.equal(receiptText(raw).amount,null,raw);
+ assert.equal(receiptText('お支払合計 900円\n（内税）¥116').amount,900);
+});

@@ -124,8 +124,12 @@ export function receiptTextReview(text){
   const sameLine=rest!=='';
   let value=sameLine?rest:(lines[i+1]??'');
   if(explicitPayment){
+   // A standalone tax breakdown can be "(内税) ¥116"; do not adopt it as the payment.
    if(!sameLine&&/^\(\s*内税\s*\)/.test(value))continue;
    value=value.replace(paymentTaxPrefix,'').replace(/^:\s*/,'').replace(paymentTaxSuffix,'');
+   // Bare suffixes are supported only on the explicit payment-label line.
+   // Do not turn an independent tax-amount line into a payment candidate.
+   if(sameLine)value=value.replace(/\s*(?:税込(?:価格)?|内税)$/,'').trim();
   }
   // A separate line must carry a currency marker, not just a number.
   const m=sameLine||/[¥￥円]/.test(value)?money.exec(value):null;
