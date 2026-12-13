@@ -235,7 +235,11 @@ function ensureLiveFixed(requestHome=false){
 }
 function draftSignature(){
  const form=$('#entry')||$('#fixedForm')||$('#budget');if(!form)return null;
- return JSON.stringify([...form.querySelectorAll('input,select,textarea')].map(el=>[el.name||el.id,el.type==='file'?[...el.files].map(f=>[f.name,f.size,f.lastModified]):el.type==='checkbox'||el.type==='radio'?el.checked:el.value]));
+ return JSON.stringify([...form.querySelectorAll('input,select,textarea')].map(el=>{
+  // Fixed-cost names are trimmed on save; surrounding whitespace alone is not a change.
+  const value=form.id==='fixedForm'&&el.name==='name'?el.value.trim():el.value;
+  return [el.name||el.id,el.type==='file'?[...el.files].map(f=>[f.name,f.size,f.lastModified]):el.type==='checkbox'||el.type==='radio'?el.checked:value];
+ }));
 }
 // Keep inputs and draft values intact while an asynchronous save is pending.
 function lockPendingForm(form){const status=document.createElement('p');status.className='small';status.setAttribute('role','status');status.textContent='保存処理中です。';form.before(status);form.inert=true;form.setAttribute('aria-busy','true');return ()=>{form.inert=false;form.removeAttribute('aria-busy');status.remove()}}
