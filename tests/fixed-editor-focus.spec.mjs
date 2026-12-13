@@ -63,3 +63,60 @@ test('固定費編集を閉じたら元の行へ、追加を閉じたら追加�
  await expect(stoppedEdit).toBeFocused();
  await expect(stoppedEdit).toBeInViewport();
 });
+
+for(const [scope,width,annual] of [['shared',320,true],['personal',390,true],['shared',390,false]]){
+ test('固定費の追加・保存・停止・再開・削除の後も操作位置を見失わない: '+[scope,width,annual].join('/'),async({page})=>{
+  await page.setViewportSize({width,height:568});
+  await page.goto(annual?'/?demo=1&annualFixed=1&fixed=1':'/?demo=1');
+  if(!annual){
+   await page.locator('#nav [data-tab="review"]').click();
+   await page.getByRole('button',{name:'固定費を管理'}).click();
+  }
+  if(scope==='personal')await page.getByRole('button',{name:'個人家計',exact:true}).click();
+  const form=page.locator('#fixedForm'),name='架空の着地確認固定費';
+  const add=page.locator('#fixedNew'),inactive=page.locator('.fixed-inactive');
+  const activeRow=page.locator('article.item').filter({hasText:name});
+  const activeEdit=activeRow.getByRole('button',{name:'編集',exact:true});
+  const stoppedEdit=inactive.locator('.item').filter({hasText:name}).getByRole('button',{name:'編集・再開',exact:true});
+  const save=form.locator('#fixedSave');
+  const expectLanding=async button=>{
+   await expect(form).toHaveCount(0);
+   await expect(button).toBeFocused();
+   await expect(button).toBeInViewport();
+  };
+
+  await add.click();
+  await form.locator('[name=name]').fill(name);
+  await form.locator('[name=amount]').fill('980');
+  await save.click();
+  await expectLanding(activeEdit);
+
+  await activeEdit.click();
+  await form.locator('[name=amount]').fill('1040');
+  await save.click();
+  await expectLanding(activeEdit);
+  await expect(activeRow).toContainText('1,040');
+
+  await activeEdit.click();
+  page.once('dialog',dialog=>dialog.accept());
+  await form.locator('#fixedStop').click();
+  await expectLanding(stoppedEdit);
+  await expect(inactive).toHaveAttribute('open','');
+  await expect(activeRow).toHaveCount(0);
+
+  await stoppedEdit.click();
+  await form.locator('[name=active]').check();
+  await save.click();
+  await expectLanding(activeEdit);
+  await expect(stoppedEdit).toHaveCount(0);
+
+  await activeEdit.click();
+  page.once('dialog',dialog=>dialog.dismiss());
+  await form.locator('#fixedDelete').click();
+  await expect(form).toBeVisible();
+  page.once('dialog',dialog=>dialog.accept());
+  await form.locator('#fixedDelete').click();
+  await expectLanding(add);
+  await expect(activeRow).toHaveCount(0);
+ });
+}
