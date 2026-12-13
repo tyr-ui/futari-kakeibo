@@ -153,13 +153,26 @@ test('固定費の保存に変更がない場合は通信せず、年払いの�
  for(const name of ['架空月払い','架空共用年会費']){
   await page.locator('article.item').filter({hasText:name}).getByRole('button',{name:'編集',exact:true}).click();
   const before=await stats();
+  await form.locator('[name=name]').fill('  '+name+'　');
   await save.focus();
   await page.keyboard.press('Enter');
   expect(await stats()).toEqual(before);
   await expect(form.getByRole('status')).toHaveText('固定費に変更はありません。',{timeout:2300});
   await expect(save).toBeFocused();
   expect(await stats()).toEqual(before);
-  if(name==='架空月払い')await form.getByRole('button',{name:'閉じる',exact:true}).click();
+  if(name==='架空月払い'){
+   const close=form.getByRole('button',{name:'閉じる',exact:true});
+   await close.click();
+   await expect(form).toHaveCount(0);
+   await page.locator('article.item').filter({hasText:name}).getByRole('button',{name:'編集',exact:true}).click();
+   await form.locator('[name=name]').fill('別の架空固定費名');
+   page.once('dialog',async prompt=>{expect(prompt.message()).toContain('未保存');await prompt.dismiss()});
+   await close.click();
+   await expect(form.locator('[name=name]')).toHaveValue('別の架空固定費名');
+   page.once('dialog',prompt=>prompt.accept());
+   await close.click();
+   await expect(form).toHaveCount(0);
+  }
  }
  await form.getByLabel('支払月').selectOption('7');
  await expect(form.getByRole('status')).toHaveText('');
