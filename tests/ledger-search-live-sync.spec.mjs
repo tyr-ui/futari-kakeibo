@@ -547,14 +547,31 @@ for(const [scope,path,width,initial,draft,latest,supportValue] of [
  await page.evaluate(({path,latest,supportValue})=>{
   window.ledgerTestBudgetServer={[path]:{amount:latest,housingSupport:supportValue}};
  },{path,latest,supportValue});
- await save.tap();
+ await amount.focus();
+ await page.keyboard.press('Enter');
  await expect(status).toContainText(scope+'の予算が別の端末で変更されました');
  await expect(status).toContainText('保存済み：予算 '+latest.toLocaleString('ja-JP')+'円、家賃補助 '+supportValue.toLocaleString('ja-JP')+'円');
  await expect(status).toContainText('入力は保持しています。保存はしていません。');
  await expect(amount).toHaveValue(String(draft));
  await expect(support).toHaveValue(initialSupport);
  await expect(save).toBeEnabled();
+ await expect(amount).toBeFocused();
  expect(await page.evaluate(()=>[window.ledgerTestTransactionCalls,window.ledgerTestBudgetWrites])).toEqual([1,0]);
  await amount.fill(String(draft+1));
- await expect(status).toHaveText('');
+ await expect(status).toContainText('保存済み：予算 '+latest.toLocaleString('ja-JP')+'円');
+ // Reverting locally without having received a snapshot does not make the server value current.
+ await amount.fill(String(initial));
+ await page.keyboard.press('Enter');
+ await expect(status).toContainText('入力は保持しています。保存はしていません。');
+ expect(await page.evaluate(()=>[window.ledgerTestTransactionCalls,window.ledgerTestBudgetWrites])).toEqual([1,0]);
+ // Only adopt the synchronized value once the draft is explicitly back to its baseline.
+ await amount.fill(String(draft));
+ await page.evaluate(({path,latest,supportValue})=>window.ledgerTestSnapshots.get(path)({amount:latest,housingSupport:supportValue}),{path,latest,supportValue});
+ await expect(amount).toHaveValue(String(draft));
+ await amount.fill(String(initial));
+ await page.keyboard.press('Enter');
+ await expect(status).toHaveText('同期済みの最新の予算を表示しました。保存はしていません。');
+ await expect(amount).toHaveValue(String(latest));
+ await expect(support).toHaveValue(String(supportValue));
+ expect(await page.evaluate(()=>[window.ledgerTestTransactionCalls,window.ledgerTestBudgetWrites])).toEqual([1,0]);
 });
