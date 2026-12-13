@@ -767,10 +767,11 @@ const refundSign=$('#refundSign'),refundAmounts=[el('amount'),...categories.map(
 if($('#budget')){
  const form=$('#budget'),status=form.querySelector('#budgetStatus');
  let expected={amount:settings.amount,housingSupport:settings.housingSupport};
- let conflictNotice='';
- form.addEventListener('input',()=>{if(!saving&&status.textContent!==conflictNotice)status.textContent=conflictNotice});
+ let conflictNotice='',latestSaveError=false;
+ form.addEventListener('input',()=>{if(!saving&&!latestSaveError&&status.textContent!==conflictNotice)status.textContent=conflictNotice});
  form.onsubmit=async e=>{
   e.preventDefault();if(saving)return;
+  latestSaveError=false;
   const obj={amount:form.elements.amount.valueAsNumber,housingSupport:form.elements.housingSupport.valueAsNumber};
   const scope=mode,uid=user.uid;
   const controls=[...form.querySelectorAll('input,button')];
@@ -820,9 +821,12 @@ if($('#budget')){
    if(err instanceof BudgetConflict){
     const ledger=scope==='personal'?'個人家計':'共用家計';
     const {amount,housingSupport}=err.saved;
-    conflictNotice=ledger+'の予算が別の端末で変更されました。保存済み：予算 '+yen(amount)+'、家賃補助 '+yen(housingSupport)+'。入力は保持しています。保存はしていません。表示金額は最後に保存を試みた時点の値です。編集し直す場合は入力を控えて画面を開き直してください。';
+    conflictNotice=ledger+'の予算が別の端末で変更されました。保存済み：予算 '+yen(amount)+'、家賃補助 '+yen(housingSupport)+'。入力は保持しています。保存はしていません。表示金額は競合を検出した時点の値です。編集し直す場合は入力を控えて画面を開き直してください。';
     status.textContent=conflictNotice;
-   }else status.textContent='保存できません: '+err.message;
+   }else{
+    latestSaveError=true;
+    status.textContent='保存できません: '+err.message+(conflictNotice?' ／ 前回の競合情報：'+conflictNotice:'');
+   }
   }
   finally{saving=false;if(form.isConnected){controls.forEach(control=>control.disabled=false);if(user?.uid===uid&&mode===scope)restoreFocus(form)}}
  };
