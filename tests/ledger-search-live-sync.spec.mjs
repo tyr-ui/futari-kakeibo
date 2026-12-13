@@ -414,3 +414,43 @@ test('絞り込み解除で消えるボタンから明細の件数へ移動す�
  await expect(page.locator('#results .ledger-count')).toBeFocused();
  await expect(search).toHaveValue('');
 });
+
+for(const source of ['transactions','personalTransactions'])test(source+'の日付が別端末から変更され明細が移動しても、選択中の行が画面内に残る',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await mockFirebase(page);
+ await page.goto('/');
+ if(source==='personalTransactions')await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="list"]').click();
+ const target=page.locator('#results [data-edit="0"]');
+ const period=await page.locator('#month').inputValue();
+ const emit=day=>page.evaluate(({source,period,day})=>{
+  window.ledgerTestSnapshots.get(source)([
+   {store:'架空の選択中明細',date:period+'-'+day},
+   ...Array.from({length:12},(_,i)=>({store:'架空の別明細 '+i,date:period+'-'+String(10+i).padStart(2,'0')}))
+  ]);
+ },{source,period,day});
+ const visible=()=>target.evaluate(el=>{
+  const r=el.getBoundingClientRect();
+  return r.top>=document.querySelector('header').getBoundingClientRect().bottom&&
+   r.bottom<=document.querySelector('#nav').getBoundingClientRect().top;
+ });
+ await emit('28');
+ await expect(target).toContainText('架空の選択中明細');
+ await target.evaluate(el=>el.scrollIntoView({block:'center'}));
+ await target.focus();
+ await expect.poll(visible).toBe(true);
+
+ await emit('01');
+ await expect(page.locator('#results .date-group h2').last()).toHaveText(period.replace('-','/')+'/01');
+ await expect(target).toBeFocused();
+ await expect.poll(visible).toBe(true);
+ const y=await page.evaluate(()=>scrollY);
+ await emit('01');
+ await expect(target).toBeFocused();
+ expect(await page.evaluate(()=>scrollY)).toBe(y);
+ await page.evaluate(()=>scrollTo(0,0));
+ await expect.poll(visible).toBe(false);
+ await emit('01');
+ await expect(target).toBeFocused();
+ expect(await page.evaluate(()=>scrollY)).toBe(0);
+});

@@ -620,15 +620,26 @@ app.dataset.ledger=mode;const scopeLabel=mode==='personal'?'個人家計（本�
 function matchesListStatus(r){return statusFilter?r.status===statusFilter:r.status!=='excluded'}
 function matchesListFilter(r){return !filter||(filter.startsWith('kind:')?transactionType(r)===filter.slice(5):Boolean(r.parts[filter]))}
 function matchesListConditions(r,matchesSearch=row=>matchesLedgerSearch(row,search)){return matchesListStatus(r)&&matchesListFilter(r)&&matchesSearch(r)}
+// The sticky header and bottom navigation can hide a focused result.
+function ledgerEntryInView(element){
+ const rect=element.getBoundingClientRect();
+ const top=document.querySelector('header')?.getBoundingClientRect().bottom??0;
+ const bottom=nav.hidden?window.innerHeight:Math.min(window.innerHeight,nav.getBoundingClientRect().top);
+ return rect.top>=top&&rect.bottom<=bottom;
+}
 function listResults(){
  const results=$('#results'),focused=document.activeElement;
  const focusedRow=results.contains(focused)?focused.dataset.edit:undefined;
+ const followedVisibleRow=focusedRow!==undefined&&ledgerEntryInView(focused);
  const focusedStatic=results.contains(focused)&&['.ledger-subtotal summary','.ledger-count'].find(selector=>focused.matches(selector));
  const clear=$('#clearFilters');clear.disabled=!filter&&!statusFilter&&!search;clear.hidden=clear.disabled;$('#activeFilterSummary').textContent=[filter?$('#filter').selectedOptions[0]?.textContent:'',statusFilter?$('#statusFilter').selectedOptions[0]?.textContent:''].filter(Boolean).join(' ／ ')?'（'+[filter?$('#filter').selectedOptions[0]?.textContent:'',statusFilter?$('#statusFilter').selectedOptions[0]?.textContent:''].filter(Boolean).join(' ／ ')+'）':'';const matchesSearch=ledgerSearchPredicate(search);const list=current().filter(r=>matchesListConditions(r,matchesSearch));const summary=totals(list);const category=categories.find(([key])=>key===filter);const subtotal=statusFilter==='excluded'?'':` ／ 表示明細の純支出（返金反映）：<strong>${yen(summary.sum)}</strong>${category?' ／ '+esc(category[1])+'内訳：'+yen(summary.p[category[0]]):''}`;const movementOpen=$('#results .ledger-subtotal')?.open;const movement=statusFilter==='excluded'?'':`<details class="ledger-subtotal" ${movementOpen?'open':''}><summary>収入・資金移動の内訳</summary><p class="small">収入 ${yen(summary.income)} ／ 振替 ${yen(summary.transfer)} ／ 共用費拠出 ${yen(summary.contribution)} ／ カード精算 ${yen(summary.settlement)}</p></details>`;results.innerHTML=`<p class="small ledger-count" tabindex="-1">${list.length}件${list.length?subtotal:''}</p>${groupByDate(list).map(([date,entries])=>`<section class="date-group"><h2>${esc(date.replaceAll('-','/'))}</h2>${entries.map(item).join('')}</section>`).join('')||'<p>該当する明細はありません</p>'}${list.length?movement:''}`;bindEdit();
  if(focusedRow!==undefined||focusedStatic){
   const replacement=focusedStatic?results.querySelector(focusedStatic):results.querySelector('[data-edit="'+CSS.escape(focusedRow)+'"]');
-  if(replacement)replacement.focus({preventScroll:true});
-  else $('#search').focus();
+  if(replacement){
+   replacement.focus({preventScroll:true});
+   // Do not pull the user back if they had already scrolled away manually.
+   if(followedVisibleRow&&!ledgerEntryInView(replacement))replacement.scrollIntoView({block:'center'});
+  }else $('#search').focus();
  }
 }
 
