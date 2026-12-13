@@ -105,7 +105,7 @@ test('合計候補の結果を取得ボタン直後で区別し入力済み金�
   await raw.fill('牛乳 215円');await parse.click();
   await expect(status).toContainText('有効な合計候補が見つかりませんでした');
   await expect(amount).toHaveValue('900');
-  await raw.fill('合計 1,280円\\nお支払金額 980円');
+  await raw.fill('合計 1,280円\nお支払金額 980円');
   await expect(status).toBeHidden();await parse.click();
   await expect(status).toContainText('異なる合計候補が複数あります');
   await expect(amount).toHaveValue('900');
