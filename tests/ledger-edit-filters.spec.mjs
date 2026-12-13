@@ -76,3 +76,40 @@ test('要確認から除外した案内は、別の家計に切り替えると�
  await page.getByRole('button',{name:'共用家計',exact:true}).click();
  await expect(result).toHaveCount(0);
 });
+
+test('除外直後の案内から一操作で同じ明細を確認できる',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ const search=page.locator('#search'),rows=page.locator('#results [data-edit]');
+ await search.fill('ニトリ');
+ if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
+ await page.locator('#filter').selectOption('furniture');
+ const id=await rows.first().getAttribute('data-edit');
+ await rows.first().click();
+ await page.locator('#entryStatus').selectOption('excluded');
+ await page.locator('#save').click();
+ await expect(rows).toHaveCount(0);
+ const target=page.locator('#results [data-edit="'+id+'"]');
+ const reveal=page.getByRole('button',{name:'除外した明細を確認'});
+ await expect(reveal).toBeVisible();
+ await reveal.focus();
+ await reveal.press('Enter');
+ await expect(page.locator('#statusFilter')).toHaveValue('excluded');
+ await expect(search).toHaveValue('ニトリ');
+ await expect(page.locator('#filter')).toHaveValue('furniture');
+ await expect(target).toBeFocused();
+ await expect(target).toBeInViewport();
+ await expect(target).toContainText('除外');
+ await expect(page.locator('#entry')).toHaveCount(0);
+});
+
+
+test('要確認から除外済みの明細に戻っても編集画面は開かない',async({page})=>{
+ await page.locator('#nav [data-tab="review"]').click();
+ await page.getByRole('button',{name:/ドン・キホーテ/}).first().click();
+ await page.locator('#entryStatus').selectOption('excluded');
+ await page.locator('#save').click();
+ await page.getByRole('button',{name:'除外した明細を確認'}).click();
+ await expect(page.locator('#statusFilter')).toHaveValue('excluded');
+ await expect(page.locator('#results [data-edit]').filter({hasText:'ドン・キホーテ'})).toBeFocused();
+ await expect(page.locator('#entry')).toHaveCount(0);
+});
