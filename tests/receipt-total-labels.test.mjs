@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {receiptText} from '../public/core.mjs';
+import {receiptText,receiptTextReview} from '../public/core.mjs';
 
 test('レシートの「お支払合計」は通貨付き別行も読み、税・預り・お釣りと区別する',()=>{
  for(const text of [
@@ -34,4 +34,13 @@ test('税込注記があっても別行の番号や複数の支払総額は採�
   'お支払合計（税込） 1,280円（税抜）',
   'お支払合計（税込）\nお預り 2,000円'
  ])assert.equal(receiptText(text).amount,null,text);
+});
+
+
+test('合計候補の診断は重複を数えず、抽出結果の互換性を維持する',()=>{
+ for(const [raw,count,amount] of [['牛乳 215円',0,null],['合計 0円',1,null],['合計 1,280円\\nお支払金額 1,280円',1,1280],['合計 1,280円\\nお支払金額 980円',2,null]]){
+  const text=raw.replaceAll('\\n','\n');
+  assert.deepEqual(receiptTextReview(text),{date:'',amount,amountCandidateCount:count});
+  assert.deepEqual(receiptText(text),{date:'',amount});
+ }
 });
