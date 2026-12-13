@@ -23,6 +23,7 @@ test('検索に合わなくなった編集結果も保存先の月に表示し�
  await expect(search).toHaveValue('');
  await expect(filter).toHaveValue('furniture');
  await expect(page.locator('#results [data-edit]')).toContainText('架空の家具店');
+ await expect(page.locator('#results [data-edit]')).toBeFocused();
 });
 
 test('費目を修正した明細を表示し、まだ合う店舗名検索は保持する',async({page})=>{
@@ -111,5 +112,24 @@ test('要確認から除外済みの明細に戻っても編集画面は開か�
  await page.getByRole('button',{name:'除外した明細を確認'}).click();
  await expect(page.locator('#statusFilter')).toHaveValue('excluded');
  await expect(page.locator('#results [data-edit]').filter({hasText:'ドン・キホーテ'})).toBeFocused();
+ await expect(page.locator('#entry')).toHaveCount(0);
+});
+
+test('日付を変更して保存したら、同じ明細を表示して操作位置を戻す',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ const search=page.locator('#search');
+ const row=page.getByRole('button',{name:/ニトリ/}).first();
+ const id=await row.getAttribute('data-edit');
+ await row.click();
+ const date=page.locator('#entry [name=date]');
+ const when=await date.inputValue();
+ await date.fill(when.slice(0,7)+'-01');
+ await page.locator('#save').click();
+
+ const saved=page.locator('#results [data-edit="'+id+'"]');
+ await expect(saved).toContainText(when.slice(0,7)+'-01');
+ await expect(saved).toBeFocused();
+ await expect(saved).toBeInViewport();
+ await expect(search).toHaveValue('');
  await expect(page.locator('#entry')).toHaveCount(0);
 });
