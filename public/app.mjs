@@ -764,6 +764,9 @@ if($('#budget')){
   const controls=[...form.querySelectorAll('input,button')],status=form.querySelector('#budgetStatus');
   try{
    validateBudget(obj);
+   if(obj.amount===expected.amount&&obj.housingSupport===expected.housingSupport){
+    status.textContent='予算に変更はありません。';return;
+   }
    saving=true;controls.forEach(control=>control.disabled=true);status.textContent='予算を保存中…';
    if(demo){checkBudgetConflict(expected,scope==='personal'?personalBudget:sharedBudget)}
    else{

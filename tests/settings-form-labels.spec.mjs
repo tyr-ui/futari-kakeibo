@@ -26,3 +26,30 @@ test('予算設定と固定費の入力欄をラベルから操作し保存で�
  await expect(fixed).toHaveCount(0);
  await expect(page.locator('article.item').filter({hasText:'架空通信費'})).toContainText('3,300');
 });
+
+test('予算に変更がない場合は編集位置と個人・共用の値を維持する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="review"]').click();
+ const form=page.locator('#budget'),amount=form.locator('#budgetAmount'),support=form.locator('#budgetSupport');
+ const save=form.locator('#budgetSave'),status=form.getByRole('status');
+ const initial=[await amount.inputValue(),await support.inputValue()];
+ await save.focus();
+ await page.keyboard.press('Enter');
+ await expect(status).toHaveText('予算に変更はありません。',{timeout:2500});
+ await expect(save).toBeFocused();
+ await expect(amount).toHaveValue(initial[0]);
+ await expect(support).toHaveValue(initial[1]);
+ await amount.fill('230001');
+ await save.click();
+ await expect(status).toHaveText('予算を保存しました。');
+ await expect(amount).toHaveValue('230001');
+ await page.locator('[data-mode="personal"]').click();
+ await expect(page.getByRole('heading',{name:'予算設定：個人家計'})).toBeVisible();
+ await expect(amount).not.toHaveValue('230001');
+ await save.focus();
+ await page.keyboard.press('Enter');
+ await expect(status).toHaveText('予算に変更はありません。');
+ await expect(save).toBeFocused();
+});
