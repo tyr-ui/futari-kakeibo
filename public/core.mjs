@@ -283,10 +283,16 @@ export function groupByDate(records){
 export function validateBudget(value){
  if(!value||!['amount','housingSupport'].every(k=>Number.isSafeInteger(value[k])&&value[k]>=0&&value[k]<=100000000))throw Error('予算・家賃補助は0〜100,000,000円の整数で入力してください。');
 }
+export class BudgetConflict extends Error{
+ constructor(saved){
+  super('別の端末で予算が変更されました。');
+  this.saved={amount:saved.amount,housingSupport:saved.housingSupport};
+ }
+}
 export function checkBudgetConflict(expected,current){
  const fresh=current??{amount:0,housingSupport:0};
  validateBudget(expected);validateBudget(fresh);
- if(expected.amount!==fresh.amount||expected.housingSupport!==fresh.housingSupport)throw Error('別の端末で予算が変更されました。入力を控え、画面を開き直して最新の設定を確認してください。');
+ if(expected.amount!==fresh.amount||expected.housingSupport!==fresh.housingSupport)throw new BudgetConflict(fresh);
 }
 
 export const layoutTabs={home:'ホーム',list:'明細',add:'登録',review:'確認'};
