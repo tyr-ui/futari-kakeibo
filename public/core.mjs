@@ -103,7 +103,7 @@ export function hasMailManualCandidate(row,matches){
  return matches.some(candidate=>candidate.id!==row.id&&candidate.status!=='excluded'&&
    ((row.source==='mail'&&candidate.source==='manual')||(row.source==='manual'&&candidate.source==='mail')));
 }
-export function receiptText(text){
+export function receiptTextReview(text){
  const normalized=text.normalize('NFKC');
  const lines=normalized.split(/\n/).map(s=>s.trim()).filter(Boolean);
  const dates=new Set([...normalized.matchAll(/(20\d{2})[年/.-](\d{1,2})[月/.-](\d{1,2})/g)].map(d=>`${d[1]}-${d[2].padStart(2,'0')}-${d[3].padStart(2,'0')}`));
@@ -128,8 +128,10 @@ export function receiptText(text){
  }
  const date=dates.size===1?[...dates][0]:'';
  const amount=amounts.size===1?[...amounts][0]:null;
- return {date:validDate(date)?date:'',amount:Number.isSafeInteger(amount)&&amount>0&&amount<=100000000?amount:null};
+ return {date:validDate(date)?date:'',amount:Number.isSafeInteger(amount)&&amount>0&&amount<=100000000?amount:null,amountCandidateCount:amounts.size};
 }
+// Keep the existing parser contract for callers that only need the values.
+export function receiptText(text){const {date,amount}=receiptTextReview(text);return {date,amount}}
 // Preview only; never creates, excludes or merges an entry. The caller supplies
 // the active shared OR personal collection, not another person's records.
 export function entryCandidates(input,rows){

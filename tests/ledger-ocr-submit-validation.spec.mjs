@@ -91,3 +91,28 @@ test('レシートのお支払合計だけを候補にし、入力済み金額�
  await expect(form.locator('[name="p_food"]')).toHaveValue('1280');
  await expect(form).toBeVisible();
 });
+
+
+test('合計候補の結果を取得ボタン直後で区別し入力済み金額を保護する',async({page})=>{
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:650});
+  await page.goto('/?demo');
+  await page.locator('#nav [data-tab="add"]').click();
+  const form=page.locator('#entry'),amount=form.locator('[name="amount"]');
+  await amount.fill('900');
+  await form.locator('#receipt-tools summary').click();
+  const raw=form.locator('#ocr'),parse=form.locator('#parse'),status=form.locator('#receiptParseStatus');
+  await raw.fill('牛乳 215円');await parse.click();
+  await expect(status).toContainText('有効な合計候補が見つかりませんでした');
+  await expect(amount).toHaveValue('900');
+  await raw.fill('合計 1,280円\\nお支払金額 980円');
+  await expect(status).toBeHidden();await parse.click();
+  await expect(status).toContainText('異なる合計候補が複数あります');
+  await expect(amount).toHaveValue('900');
+  expect(await status.evaluate(el=>el.previousElementSibling?.id)).toBe('parse');
+  await raw.fill('合計 900円');await parse.click();
+  await expect(status).toContainText('合計の候補を入力しました');
+  await expect(amount).toHaveValue('900');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ }
+});
