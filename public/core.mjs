@@ -110,18 +110,23 @@ export function receiptTextReview(text){
  const amounts=new Set();
  // Only an explicit payment label may carry a tax annotation. A generic
  // tax-inclusive total can still be a pre-discount subtotal.
- const amountLabel=/^(?:(お支払[い]?\s*(?:金額|合計(?:金額)?))|お買上[げ]?合計|合計金額|合計|総合計)/;
+ const amountLabel=/^(?:(お支払[い]?\s*(?:金額|合計(?:\s*金額)?))|お買上[げ]?合計|合計金額|合計|総合計)/;
+ const paymentTaxPrefix=/^(?:\(\s*(?:税込(?:価格)?|内税)\s*\)|税込(?:価格)?(?=\s|[:¥￥\d]|$))\s*/;
+ const paymentTaxSuffix=/\s*\(\s*(?:税込(?:価格)?|内税)\s*\)$/;
  const money=/^[¥￥]?\s*(\d+|\d{1,3}(?:,\d{3})+)\s*円?$/;
  for(let i=0;i<lines.length;i++){
   const label=amountLabel.exec(lines[i]);
   if(!label)continue;
   const explicitPayment=Boolean(label[1]);
   let rest=lines[i].slice(label[0].length).trim();
-  if(explicitPayment)rest=rest.replace(/^\(\s*税込\s*\)\s*/,'');
   rest=rest.replace(/^:\s*/,'');
+  if(explicitPayment)rest=rest.replace(paymentTaxPrefix,'').replace(/^:\s*/,'');
   const sameLine=rest!=='';
   let value=sameLine?rest:(lines[i+1]??'');
-  if(explicitPayment)value=value.replace(/\s*\(\s*税込\s*\)$/,'');
+  if(explicitPayment){
+   if(!sameLine&&/^\(\s*内税\s*\)/.test(value))continue;
+   value=value.replace(paymentTaxPrefix,'').replace(/^:\s*/,'').replace(paymentTaxSuffix,'');
+  }
   // A separate line must carry a currency marker, not just a number.
   const m=sameLine||/[¥￥円]/.test(value)?money.exec(value):null;
   if(m)amounts.add(Number(m[1].replaceAll(',','')));
