@@ -17,6 +17,7 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
    export const getDocFromServer=async()=>snap({enabled:true});
    const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7)+'-15';
    window.ledgerTestSnapshots=new Map();
+   window.ledgerTestSnapshotErrors=new Map();
    window.ledgerTestTransactionCalls=0;
    window.ledgerTestBudgetWrites=0;
    const allowDelayedSave=${allowDelayedSave};
@@ -53,13 +54,14 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
     if(ref.path==='transactions'||ref.path==='personalTransactions'){
      const emit=stores=>next(snap(undefined,stores.map((store,i)=>({id:String(i),data:()=>({ownerUid:'sample-a',date,amount:900,parts:{food:900},status:'confirmed',kind:'expense',source:'manual',note:'',...(typeof store==='string'?{store}:store)})}))));
      window.ledgerTestSnapshots.set(ref.path,emit);
+     window.ledgerTestSnapshotErrors.set(ref.path,error);
      queueMicrotask(()=>emit(['架空スーパー本店','架空の文房具店']));
     }else if(${budgetSnapshots}&&(ref.path==='settings/budget'||ref.path==='personalSettings/sample-a')){
      const emit=budget=>next(snap(budget));
      window.ledgerTestSnapshots.set(ref.path,emit);
      queueMicrotask(()=>emit(ref.path==='settings/budget'?{amount:200000,housingSupport:40000}:{amount:80000,housingSupport:0}));
     }else queueMicrotask(()=>next(snap(ref.path.startsWith('members/')?{enabled:true}:undefined)));
-    return ()=>window.ledgerTestSnapshots.delete(ref.path);
+    return ()=>{window.ledgerTestSnapshots.delete(ref.path);window.ledgerTestSnapshotErrors.delete(ref.path)};
    };
   `
  };
@@ -602,4 +604,39 @@ test('予算競合後の再保存エラーは入力再開で古い競合表示�
  await expect(status).toContainText('保存済み：予算 220,000円');
  await expect(status).not.toContainText('架空通信エラー');
  expect(await page.evaluate(()=>[window.ledgerTestTransactionCalls,window.ledgerTestBudgetWrites])).toEqual([3,0]);
+});
+
+
+test('個人明細の一時的な同期エラーと再試行で編集中の入力を保持する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await mockFirebase(page);
+ await page.goto('/');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="list"]').click();
+ await page.locator('#results [data-edit]').filter({hasText:'架空スーパー本店'}).click();
+ const entry=page.locator('#entry'),note=entry.locator('[name="note"]');
+ await note.fill('架空の編集中メモ');
+ const mounted=await entry.elementHandle();
+ await page.evaluate(()=>window.ledgerTestSnapshotErrors.get('personalTransactions')({code:'unavailable'}));
+ await expect(note).toHaveValue('架空の編集中メモ',{timeout:2500});
+ await expect(entry.getByRole('status').filter({hasText:'入力は保持しています'})).toBeVisible();
+ await page.locator('#save').click();
+ await expect(page.locator('#formError')).toContainText('同期を再試行');
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
+ await entry.getByRole('button',{name:'個人明細の同期を再試行'}).click();
+ await expect(entry.getByRole('status').filter({hasText:'同期しました'})).toBeVisible();
+ await expect(note).toHaveValue('架空の編集中メモ');
+ expect(await mounted.evaluate(el=>el.isConnected)).toBe(true);
+});
+
+test('個人明細へのアクセス失敗では編集画面を閉じる従来の動作を保つ',async({page})=>{
+ await mockFirebase(page);
+ await page.goto('/');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="add"]').click();
+ await page.locator('#entryStore').fill('架空の下書き');
+ await page.evaluate(()=>window.ledgerTestSnapshotErrors.get('personalTransactions')({code:'permission-denied'}));
+ await expect(page.locator('#entry')).toHaveCount(0);
+ await expect(page.getByRole('alert')).toContainText('本人の明細を取得できませんでした');
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
 });
