@@ -131,3 +131,41 @@ test('表示月以外の年払いと停止中の固定費も金額・周期・�
  await month.fill(year+'-02');await expect(page.locator('article.item').filter({hasText:'架空月払い'})).toContainText(year+'-02-'+(Number(year)%4===0?'29':'28'));
  expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual([]);
 });
+
+test('固定費の保存に変更がない場合は通信せず、年払いの支払月を変えたときだけ保存する',async({page})=>{
+ const sdk=await readFile('tests/recurring-live-sdk-fixture.mjs','utf8');
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!=='http://127.0.0.1:4178')return route.abort();
+  if(url.pathname==='/firebase-sdk.mjs')return route.fulfill({contentType:'text/javascript',body:sdk});
+  if(url.pathname==='/__/firebase/init.json')return route.fulfill({json:{projectId:'demo-recurring-ui'}});
+  return route.continue();
+ });
+ await page.setViewportSize({width:320,height:568});
+ await page.goto('/');
+ await expect(page.getByText('操作対象：共用家計',{exact:true})).toBeVisible();
+ await page.evaluate(()=>{window.recurringTest.failAnnual=false});
+ await page.locator('#nav [data-tab="review"]').click();
+ await page.getByRole('button',{name:'固定費を管理'}).click();
+ await expect(page.locator('#recurringTotals')).toBeVisible();
+ const form=page.locator('#fixedForm'),save=form.locator('#fixedSave');
+ const stats=()=>page.evaluate(()=>({reads:[...window.recurringTest.reads],writes:[...window.recurringTest.writes]}));
+ for(const name of ['架空月払い','架空共用年会費']){
+  await page.locator('article.item').filter({hasText:name}).getByRole('button',{name:'編集',exact:true}).click();
+  const before=await stats();
+  await save.focus();
+  await page.keyboard.press('Enter');
+  expect(await stats()).toEqual(before);
+  await expect(form.getByRole('status')).toHaveText('固定費に変更はありません。',{timeout:2300});
+  await expect(save).toBeFocused();
+  expect(await stats()).toEqual(before);
+  if(name==='架空月払い')await form.getByRole('button',{name:'閉じる',exact:true}).click();
+ }
+ await form.getByLabel('支払月').selectOption('7');
+ await expect(form.getByRole('status')).toHaveText('');
+ await save.click();
+ await expect(form).toHaveCount(0);
+ expect((await stats()).writes).toEqual(['annualFixedCosts/fee']);
+ await page.locator('article.item').filter({hasText:'架空共用年会費'}).getByRole('button',{name:'編集',exact:true}).click();
+ await expect(form.getByLabel('支払月')).toHaveValue('7');
+});
