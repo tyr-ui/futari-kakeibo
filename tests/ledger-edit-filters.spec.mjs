@@ -133,3 +133,28 @@ test('日付を変更して保存したら、同じ明細を表示して操作�
  await expect(search).toHaveValue('');
  await expect(page.locator('#entry')).toHaveCount(0);
 });
+
+test('明細の編集を戻る操作で閉じると元の明細と検索を保つ',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ const search=page.locator('#search');
+ await search.fill('ニトリ');
+ const row=page.locator('#results [data-edit]');
+ await expect(row).toHaveCount(1);
+ await row.click();
+ const back=page.getByRole('button',{name:/明細一覧に戻る/}),note=page.locator('#entryNote');
+ await expect(back).toBeVisible({timeout:2000});
+ await note.fill('架空の未保存メモ');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await back.click();
+ await expect(note).toHaveValue('架空の未保存メモ');
+ page.once('dialog',dialog=>dialog.accept());
+ await back.click();
+ await expect(search).toHaveValue('ニトリ');
+ await expect(row).toBeFocused();
+ await expect(row).toBeInViewport();
+ await row.click();
+ await expect(note).toHaveValue('');
+ // With no changes, the same control returns directly without confirmation.
+ await back.click();
+ await expect(row).toBeFocused();
+});
