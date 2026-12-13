@@ -72,10 +72,10 @@ function openVisible(){
   visibleStatus='ready';render();
  },fail);
 }
-let personalUnsubscribe=null,personalEpoch=0,personalStatus='idle',personalTimer=null;
+let personalUnsubscribe=null,personalEpoch=0,personalStatus='idle',personalTimer=null,personalError='';
 function closePersonal(){
  personalEpoch++;clearTimeout(personalTimer);personalTimer=null;
- personalUnsubscribe?.();personalUnsubscribe=null;personalStatus='idle';
+ personalUnsubscribe?.();personalUnsubscribe=null;personalStatus='idle';personalError='';
  if(!demo){personalRows=[];if(mode==='personal')selectData();indexedRows=null;indexedCandidates=()=>[]}
 }
 const personalEntrySyncRequired='個人明細の同期を再試行してから保存してください。入力は保持しています。';
@@ -112,16 +112,21 @@ function openPersonal(retryEntry=null){
  const fail=error=>{
   if(!current())return;
   const entry=tab==='add'?$('#entry'):null;
-  // Only transient connectivity failures may retain the already-open editor.
-  // Access failures still follow the existing path that closes it.
-  const transient=['unavailable','deadline-exceeded'].includes(error?.code)||(!error&&retryEntry===entry);
+  // A timeout is transient regardless of whether this was the initial subscription or a retry.
+  const transient=['unavailable','deadline-exceeded'].includes(error?.code);
+  const accessDenied=['permission-denied','unauthenticated'].includes(error?.code);
   closePersonal();personalStatus='error';
+  personalError=accessDenied?'本人の明細を取得できませんでした。アクセス権または認証を確認できないため、編集画面を閉じ、未保存の入力を破棄しました。保存はしていません。':error?.code==='deadline-exceeded'?'本人の明細を取得できませんでした。同期が12秒以内に完了しませんでした。再試行してください。':'本人の明細を取得できませんでした。通信を確認してください。';
   if(entry&&transient){
-   showPersonalEntrySync(entry,'個人明細を同期できませんでした。入力は保持しています。',()=>{if(!saving&&entry.isConnected)openPersonal(entry)});
-  }else render();
+   showPersonalEntrySync(entry,(error?.code==='deadline-exceeded'?'個人明細の同期が12秒以内に完了しませんでした。':'個人明細を同期できませんでした。')+'入力は保持しています。',()=>{if(!saving&&entry.isConnected)openPersonal(entry)});
+  }else{
+   if(entry){tab='home';edit=null;entryReturn='list'}
+   if(accessDenied&&!entry)personalError='本人の明細を取得できませんでした。アクセス権または認証を確認してください。';
+   render();
+  }
  };
  if(retryEntry?.isConnected)showPersonalEntrySync(retryEntry,'個人明細を同期し直しています…');
- personalTimer=setTimeout(fail,12000);
+ personalTimer=setTimeout(()=>fail({code:'deadline-exceeded'}),12000);
  personalUnsubscribe=api.onSnapshot(api.query(api.collection(db,'personalTransactions'),api.where('ownerUid','==',uid)),{includeMetadataChanges:true},s=>{
   if(!current()||s.metadata.fromCache)return;
   clearTimeout(personalTimer);personalTimer=null;
@@ -673,7 +678,7 @@ function showExcludedEntry(){
  landing?.focus({preventScroll:true});
  landing?.scrollIntoView({block:'center'});
 }
-function render(){prepareFixedLanding();abortOcr();draftBaseline=null;if(!user)return;loadLayout();if(!demo&&ready.size!==6){nav.hidden=true;return}const openReceipt=receiptEntryRequested&&mode==='shared'&&tab==='home';if(openReceipt){receiptEntryRequested=false;tab='add';edit=null;entryReturn='list';history.replaceState(history.state,'',location.pathname+location.search)}selectData();nav.hidden=mode==='visible';$('#logout').hidden=demo;if(mode==='personal'&&personalStatus!=='ready'&&!demo){nav.hidden=true;app.innerHTML=modeBar()+'<section class="card"><h1>個人家計</h1>'+(personalStatus==='error'?'<p role="alert">本人の明細を取得できませんでした。通信を確認してください。</p><button type="button" id="retryPersonal">再試行</button>':'<p role="status">本人の明細を同期中…</p>')+'</section>';wireMode();if($('#retryPersonal'))$('#retryPersonal').onclick=()=>{openPersonal();render()};return}if(mode==='visible'){app.innerHTML=modeBar()+'<section class="card"><h1>相手の共有明細</h1><p class="small">相手が明示的に共有した個人明細のみ表示。共用家計や自分の家計には計上しません。編集は登録した本人のみ可能です。</p>'+((visibleStatus==='loading')?'<p role="status">共有明細を取得中…</p>':visibleStatus==='error'?'<p role="alert">共有明細を取得できませんでした。通信を確認してください。</p><button type="button" id="retryVisible">再試行</button>':(visibleRows.filter(r=>r.ownerUid!==user.uid&&r.status!=='excluded').length?visibleRows.filter(r=>r.ownerUid!==user.uid&&r.status!=='excluded').map(r=>'<div class="item"><span class="grow"><strong>'+esc(r.store)+'</strong><small>'+esc(r.date)+' ・ '+esc(stateNames[r.status])+' ・ '+esc(transactionTypes[transactionType(r)])+'</small><small>'+esc(r.note)+'</small></span><span class="num">'+yen(r.amount)+'</span></div>').join(''):'<p class="small">共有明細はありません</p>'))+'</section>';wireMode();if($('#retryVisible'))$('#retryVisible').onclick=()=>{openVisible();render()};return}nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===tab;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});ensureLiveFixed();const t=totals(current()),budget=budgetStatus(t,settings.amount),plans=fixedPlans(),recurring=(annualPreview||annualLive&&['fixed','home'].includes(tab)&&liveFixed?.status==='ready')?recurringFixedSummary(plans,rows,month):null,fixed=recurring?{items:recurring.dueItems,total:recurring.dueTotal}:fixedSummary(plans,rows,month),support=housingSupportSummary(current(),settings.housingSupport);let body='';
+function render(){prepareFixedLanding();abortOcr();draftBaseline=null;if(!user)return;loadLayout();if(!demo&&ready.size!==6){nav.hidden=true;return}const openReceipt=receiptEntryRequested&&mode==='shared'&&tab==='home';if(openReceipt){receiptEntryRequested=false;tab='add';edit=null;entryReturn='list';history.replaceState(history.state,'',location.pathname+location.search)}selectData();nav.hidden=mode==='visible';$('#logout').hidden=demo;if(mode==='personal'&&personalStatus!=='ready'&&!demo){nav.hidden=true;app.innerHTML=modeBar()+'<section class="card"><h1>個人家計</h1>'+(personalStatus==='error'?'<p role="alert">'+esc(personalError||'本人の明細を取得できませんでした。通信を確認してください。')+'</p><button type="button" id="retryPersonal">再試行</button>':'<p role="status">本人の明細を同期中…</p>')+'</section>';wireMode();if($('#retryPersonal'))$('#retryPersonal').onclick=()=>{openPersonal();render()};return}if(mode==='visible'){app.innerHTML=modeBar()+'<section class="card"><h1>相手の共有明細</h1><p class="small">相手が明示的に共有した個人明細のみ表示。共用家計や自分の家計には計上しません。編集は登録した本人のみ可能です。</p>'+((visibleStatus==='loading')?'<p role="status">共有明細を取得中…</p>':visibleStatus==='error'?'<p role="alert">共有明細を取得できませんでした。通信を確認してください。</p><button type="button" id="retryVisible">再試行</button>':(visibleRows.filter(r=>r.ownerUid!==user.uid&&r.status!=='excluded').length?visibleRows.filter(r=>r.ownerUid!==user.uid&&r.status!=='excluded').map(r=>'<div class="item"><span class="grow"><strong>'+esc(r.store)+'</strong><small>'+esc(r.date)+' ・ '+esc(stateNames[r.status])+' ・ '+esc(transactionTypes[transactionType(r)])+'</small><small>'+esc(r.note)+'</small></span><span class="num">'+yen(r.amount)+'</span></div>').join(''):'<p class="small">共有明細はありません</p>'))+'</section>';wireMode();if($('#retryVisible'))$('#retryVisible').onclick=()=>{openVisible();render()};return}nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.tab===tab;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});ensureLiveFixed();const t=totals(current()),budget=budgetStatus(t,settings.amount),plans=fixedPlans(),recurring=(annualPreview||annualLive&&['fixed','home'].includes(tab)&&liveFixed?.status==='ready')?recurringFixedSummary(plans,rows,month):null,fixed=recurring?{items:recurring.dueItems,total:recurring.dueTotal}:fixedSummary(plans,rows,month),support=housingSupportSummary(current(),settings.housingSupport);let body='';
 const mailHealth=mailSyncHealth(sync);
 if(tab==='home'){
  const previousExpense=previousMonthExpense(rows,month,!demo&&mode==='shared'?loadedSharedYear:null);const y=month.slice(0,4),months=Array.from({length:12},(_,i)=>({m:`${y}-${String(i+1).padStart(2,'0')}`,n:i+1})).map(o=>({...o,v:totals(rows.filter(r=>r.date.startsWith(o.m))).sum}));const reviews=active().filter(r=>r.status==='pending'||r.parts.unknown||matching(r).length).length;

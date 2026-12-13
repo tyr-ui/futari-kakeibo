@@ -55,7 +55,7 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
      const emit=stores=>next(snap(undefined,stores.map((store,i)=>({id:String(i),data:()=>({ownerUid:'sample-a',date,amount:900,parts:{food:900},status:'confirmed',kind:'expense',source:'manual',note:'',...(typeof store==='string'?{store}:store)})}))));
      window.ledgerTestSnapshots.set(ref.path,emit);
      window.ledgerTestSnapshotErrors.set(ref.path,error);
-     queueMicrotask(()=>emit(['架空スーパー本店','架空の文房具店']));
+     if(ref.path!=='personalTransactions'||!window.deferPersonalSnapshot)queueMicrotask(()=>emit(['架空スーパー本店','架空の文房具店']));
     }else if(${budgetSnapshots}&&(ref.path==='settings/budget'||ref.path==='personalSettings/sample-a')){
      const emit=budget=>next(snap(budget));
      window.ledgerTestSnapshots.set(ref.path,emit);
@@ -645,5 +645,46 @@ test('個人明細へのアクセス失敗では編集画面を閉じる従来�
  await page.evaluate(()=>window.ledgerTestSnapshotErrors.get('personalTransactions')({code:'permission-denied'}));
  await expect(page.locator('#entry')).toHaveCount(0);
  await expect(page.getByRole('alert')).toContainText('本人の明細を取得できませんでした');
+ await expect(page.getByRole('alert')).toContainText('アクセス権または認証を確認できないため');
+ await expect(page.getByRole('alert')).toContainText('未保存の入力を破棄しました');
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
+ await page.getByRole('button',{name:'再試行',exact:true}).click();
+ await expect(page.locator('.scope-indicator').first()).toContainText('個人家計');
+ await expect(page.locator('#entry')).toHaveCount(0);
+});
+
+
+test('個人明細の初回同期タイムアウトを案内し、編集中の再試行タイムアウトでも下書きを保持する',async({page})=>{
+ await page.clock.install();
+ await page.setViewportSize({width:390,height:650});
+ await mockFirebase(page);
+ await page.goto('/');
+ await expect(page.locator('.scope-indicator').first()).toContainText('共用家計');
+ await page.evaluate(()=>window.deferPersonalSnapshot=true);
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'本人の明細を同期中'})).toBeVisible();
+ await page.clock.fastForward(12001);
+ await expect(page.getByRole('alert')).toContainText('同期が12秒以内に完了しませんでした');
+ await expect(page.locator('#entry')).toHaveCount(0);
+ await page.evaluate(()=>window.deferPersonalSnapshot=false);
+ await page.getByRole('button',{name:'再試行',exact:true}).click();
+ await page.locator('#nav [data-tab="list"]').click();
+ await page.locator('#results [data-edit]').filter({hasText:'架空スーパー本店'}).click();
+ const form=page.locator('#entry'),note=form.locator('[name="note"]'),mounted=await form.elementHandle();
+ await note.fill('架空の未保存メモ');
+ await page.evaluate(()=>{window.deferPersonalSnapshot=true;window.ledgerTestSnapshotErrors.get('personalTransactions')({code:'unavailable'})});
+ const retry=form.getByRole('button',{name:'個人明細の同期を再試行'});
+ await retry.click();
+ await page.clock.fastForward(12001);
+ await expect(form.locator('#personalEntrySyncStatus')).toContainText('同期が12秒以内に完了しませんでした');
+ await expect(note).toHaveValue('架空の未保存メモ');
+ await form.locator('#save').click();
+ await expect(form.locator('#formError')).toContainText('同期を再試行');
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
+ await page.evaluate(()=>window.deferPersonalSnapshot=false);
+ await retry.click();
+ await expect(form.locator('#personalEntrySyncStatus')).toContainText('同期しました');
+ await expect(note).toHaveValue('架空の未保存メモ');
+ expect(await mounted.evaluate(el=>el.isConnected)).toBe(true);
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
 });
