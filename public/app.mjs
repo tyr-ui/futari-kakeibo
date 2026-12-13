@@ -236,8 +236,9 @@ function ensureLiveFixed(requestHome=false){
 function draftSignature(){
  const form=$('#entry')||$('#fixedForm')||$('#budget');if(!form)return null;
  return JSON.stringify([...form.querySelectorAll('input,select,textarea')].map(el=>{
-  // Fixed-cost names are trimmed on save; surrounding whitespace alone is not a change.
-  const value=form.id==='fixedForm'&&el.name==='name'?el.value.trim():el.value;
+  // Compare only fields whose persisted values are trimmed on save.
+  const trimmed=form.id==='fixedForm'&&el.name==='name'||form.id==='entry'&&['store','note'].includes(el.name);
+  const value=trimmed?el.value.trim():el.value;
   return [el.name||el.id,el.type==='file'?[...el.files].map(f=>[f.name,f.size,f.lastModified]):el.type==='checkbox'||el.type==='radio'?el.checked:value];
  }));
 }

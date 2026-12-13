@@ -18,3 +18,34 @@ test('登録の詳細欄を表示ラベルで検索・操作できる',async({pa
  await add.click();
  await expect(entry.getByLabel('この明細の公開範囲',{exact:true})).toHaveValue('private');
 });
+
+
+test('明細の店名・メモの前後空白だけでは未保存警告を出さず実変更は保持する',async({page})=>{
+ for(const [scope,width] of [['shared',320],['personal',390]]){
+  await page.setViewportSize({width,height:700});
+  await page.goto('/?demo=1');
+  if(scope==='personal')await page.getByRole('button',{name:'個人家計',exact:true}).click();
+  const nav=page.locator('#nav'),home=nav.locator('[data-tab="home"]'),list=nav.locator('[data-tab="list"]'),add=nav.locator('[data-tab="add"]');
+  await add.click();
+  const form=page.locator('#entry'),store=form.locator('[name="store"]'),note=form.locator('[name="note"]');
+  await store.fill('架空の空白確認店');await note.fill('架空のメモ');await form.locator('[name="amount"]').fill('913');await form.locator('#single').selectOption('unknown');
+  await form.locator('#save').click();
+  const row=page.locator('#results [data-edit]').filter({hasText:'架空の空白確認店'});
+  await expect(row).toHaveCount(1);await row.click();
+  await store.fill(' 　架空の空白確認店　 ');await note.fill('　 架空のメモ 　');
+  const unexpected=[];const dismiss=async d=>{unexpected.push(d.message());await d.dismiss()};
+  page.on('dialog',dismiss);await home.click();page.off('dialog',dismiss);
+  expect(unexpected).toEqual([]);await expect(form).toHaveCount(0);
+  await list.click();await row.click();await expect(store).toHaveValue('架空の空白確認店');await expect(note).toHaveValue('架空のメモ');
+  await note.fill('架空の 変更メモ');
+  const pending=page.waitForEvent('dialog',{timeout:3000});
+  await Promise.all([home.click(),pending.then(async d=>{expect(d.message()).toContain('未保存の入力内容');await d.dismiss()})]);
+  await expect(note).toHaveValue('架空の 変更メモ');
+  page.once('dialog',d=>d.accept());await home.click();await add.click();
+  await store.fill(' 　');await form.locator('[name="amount"]').fill('913');await form.locator('#single').selectOption('unknown');
+  await form.locator('#save').click();
+  await expect(form.locator('#formError')).toContainText('日付・店名・金額を確認');
+  await expect(form).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ }
+});
