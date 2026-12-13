@@ -127,8 +127,10 @@ export function receiptTextReview(text){
   if(m)amounts.add(Number(m[1].replaceAll(',','')));
  }
  const date=dates.size===1?[...dates][0]:'';
- const amount=amounts.size===1?[...amounts][0]:null;
- return {date:validDate(date)?date:'',amount:Number.isSafeInteger(amount)&&amount>0&&amount<=100000000?amount:null,amountCandidateCount:amounts.size};
+ const validAmounts=[...amounts].filter(amount=>Number.isSafeInteger(amount)&&amount>0&&amount<=100000000);
+ const hasInvalidAmount=validAmounts.length!==amounts.size;
+ // Preserve the conservative adoption rule: never choose between conflicting totals, even if one is invalid.
+ return {date:validDate(date)?date:'',amount:amounts.size===1&&validAmounts.length===1?validAmounts[0]:null,amountCandidateCount:validAmounts.length,hasInvalidAmount};
 }
 // Keep the existing parser contract for callers that only need the values.
 export function receiptText(text){const {date,amount}=receiptTextReview(text);return {date,amount}}

@@ -107,9 +107,17 @@ test('合計候補の結果を取得ボタン直後で区別し入力済み金�
   await expect(amount).toHaveValue('900');
   await raw.fill('合計 1,280円\nお支払金額 980円');
   await expect(status).toBeHidden();await parse.click();
-  await expect(status).toContainText('異なる合計候補が複数あります');
+  await expect(status).toContainText('異なる有効な合計候補が複数あります');
   await expect(amount).toHaveValue('900');
   expect(await status.evaluate(el=>el.previousElementSibling?.id)).toBe('parse');
+  for(const invalid of ['0','100000001']){
+   await raw.fill('合計 '+invalid+'円\nお支払金額 900円');await parse.click();
+   await expect(status).toContainText('有効な合計候補と範囲外の金額が混在しています');
+   await expect(amount).toHaveValue('900');
+   await raw.fill('合計 '+invalid+'円');await parse.click();
+   await expect(status).toContainText('合計候補が有効な金額の範囲外です');
+   await expect(amount).toHaveValue('900');
+  }
   await raw.fill('合計 900円');await parse.click();
   await expect(status).toContainText('合計の候補を入力しました');
   await expect(amount).toHaveValue('900');

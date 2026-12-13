@@ -38,9 +38,9 @@ test('税込注記があっても別行の番号や複数の支払総額は採�
 
 
 test('合計候補の診断は重複を数えず、抽出結果の互換性を維持する',()=>{
- for(const [raw,count,amount] of [['牛乳 215円',0,null],['合計 0円',1,null],['合計 1,280円\\nお支払金額 1,280円',1,1280],['合計 1,280円\\nお支払金額 980円',2,null]]){
+ for(const [raw,count,amount,hasInvalidAmount=false] of [['牛乳 215円',0,null],['合計 0円',0,null,true],['合計 100000001円',0,null,true],['合計 0円\\nお支払金額 900円',1,null,true],['合計 100000001円\\nお支払金額 900円',1,null,true],['合計 1,280円\\nお支払金額 1,280円',1,1280],['合計 1,280円\\nお支払金額 980円',2,null]]){
   const text=raw.replaceAll('\\n','\n');
-  assert.deepEqual(receiptTextReview(text),{date:'',amount,amountCandidateCount:count});
+  assert.deepEqual(receiptTextReview(text),{date:'',amount,amountCandidateCount:count,hasInvalidAmount});
   assert.deepEqual(receiptText(text),{date:'',amount});
  }
 });
