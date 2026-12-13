@@ -54,3 +54,16 @@ test('予算に変更がない場合は編集位置と個人・共用の値を�
  await expect(status).toHaveText('予算に変更はありません。');
  await expect(save).toBeFocused();
 });
+
+test('キーボードから予算を保存するとフォーカスが保存ボタンに残る',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="review"]').click();
+ const form=page.locator('#budget'),amount=form.locator('#budgetAmount'),save=form.locator('#budgetSave');
+ await amount.fill('165000');
+ await save.focus();
+ await page.keyboard.press('Enter');
+ await expect(form.getByRole('status')).toHaveText('予算を保存しました。');
+ await expect(amount).toHaveValue('165000');
+ await expect(save).toBeFocused({timeout:2500});
+});
