@@ -158,3 +158,29 @@ test('明細の編集を戻る操作で閉じると元の明細と検索を保�
  await back.click();
  await expect(row).toBeFocused();
 });
+
+test('除外結果の日付・金額を確認でき、除外済みの再編集後も同じ行へ戻る',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ const search=page.locator('#search');
+ await search.fill('ニトリ');
+ const row=page.locator('#results [data-edit]').filter({hasText:'ニトリ'});
+ await row.click();
+ const date=await page.locator('#entryDate').inputValue();
+ await page.locator('#entryStatus').selectOption('excluded');
+ await page.locator('#save').click();
+ const notice=page.locator('#entryExclusionResult');
+ await expect(notice).toContainText(date);
+ await expect(notice).toContainText('9,500円');
+ await page.getByRole('button',{name:'除外した明細を確認'}).click();
+ await row.click();
+ const note=page.locator('#entryNote');
+ await note.fill('架空の除外理由');
+ await page.locator('#save').click();
+ await expect(page.locator('#statusFilter')).toHaveValue('excluded');
+ await expect(search).toHaveValue('ニトリ');
+ await expect(row).toBeFocused();
+ await expect(row).toBeInViewport({ratio:1});
+ await expect(notice).toHaveCount(0);
+ await row.press('Enter');
+ await expect(note).toHaveValue('架空の除外理由');
+});
