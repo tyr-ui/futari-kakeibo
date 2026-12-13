@@ -68,3 +68,26 @@ test('未反映の商品候補がある明細は保存前に確認し、取消�
  await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
  await expect(page.locator('#results [data-edit]').filter({hasText:'架空の候補確認店'})).toHaveCount(1);
 });
+
+test('レシートのお支払合計だけを候補にし、入力済み金額は確認してから変える',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="add"]').click();
+ const form=page.locator('#entry');
+ const amount=form.locator('[name="amount"]');
+ await amount.fill('1550');
+ await form.locator('#single').selectOption('food');
+ await form.locator('#receipt-tools summary').click();
+ await form.locator('#ocr').fill('お支払い合計：\n￥１，２８０\n消費税合計 116円\nお預り 2,000円\nお釣り 720円');
+ const parse=form.locator('#parse');
+ const pending=page.waitForEvent('dialog',{timeout:2500});
+ await Promise.all([parse.click(),pending.then(async d=>{expect(d.message()).toContain('1,550円 → 1,280円');await d.dismiss()})]);
+ await expect(amount).toHaveValue('1550');
+ await expect(form.locator('[name="p_food"]')).toHaveValue('1550');
+ page.once('dialog',d=>d.accept());
+ await parse.click();
+ await expect(amount).toHaveValue('1280');
+ await expect(form.locator('[name="p_food"]')).toHaveValue('1280');
+ await expect(form).toBeVisible();
+});
