@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test';
 
-async function mockFirebase(page){
+async function mockFirebase(page,{allowDelayedSave=false}={}){
  const scripts={
   'firebase-app.js':'export const initializeApp=()=>({});',
   'firebase-auth.js':"const auth={currentUser:{uid:'sample-a'}};export const getAuth=()=>auth;export const setPersistence=async()=>{};export const browserSessionPersistence={};export const getRedirectResult=async()=>null;export const onAuthStateChanged=(a,cb)=>queueMicrotask(()=>cb(a.currentUser));",
@@ -17,7 +17,9 @@ async function mockFirebase(page){
    export const getDocFromServer=async()=>snap({enabled:true});
    const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7)+'-15';
    window.ledgerTestSnapshots=new Map();
+   const allowDelayedSave=${allowDelayedSave};
    export const getDocsFromServer=ref=>new Promise((resolve,reject)=>{
+    if(allowDelayedSave&&ref.path==='transactions'){resolve(snap(undefined,[]));return;}
     if(ref.path==='personalSettings/sample-a/bankCandidates'){
      resolve(snap(undefined,[{id:'bank_'+'a'.repeat(64),data:()=>({ownerUid:'sample-a',scope:'personal',kind:'incoming',date,amount:1234,review:'unreviewed'})}]));
      return;
@@ -31,6 +33,14 @@ async function mockFirebase(page){
     window.ledgerTestExportReads=(window.ledgerTestExportReads||0)+1;
     window.finishLedgerExport=()=>resolve(snap(undefined,[{id:'export-test',data:()=>({store:'架空CSV店舗',date,amount:1200,parts:{food:1200},status:'confirmed',kind:'expense',source:'manual',note:''})}]));
    });
+   export const serverTimestamp=()=>({isEqual:()=>true});
+   export const runTransaction=async(_db,action)=>{
+    if(!allowDelayedSave)throw Error('This fixture does not allow writes');
+    return action({
+     get:async()=>snap({updatedAt:serverTimestamp()}),
+     set:(ref,data)=>{window.applyFakeSave=()=>window.ledgerTestSnapshots.get(ref.path.split('/')[0])([data,'架空の文房具店']);}
+    });
+   };
    export const onSnapshot=(ref,opts,next,error)=>{
     if(ref.path==='transactions'||ref.path==='personalTransactions'){
      const emit=stores=>next(snap(undefined,stores.map((store,i)=>({id:String(i),data:()=>({ownerUid:'sample-a',date,amount:900,parts:{food:900},status:'confirmed',kind:'expense',source:'manual',note:'',...(typeof store==='string'?{store}:store)})}))));
@@ -453,4 +463,28 @@ for(const source of ['transactions','personalTransactions'])test(source+'の日�
  await emit('01');
  await expect(target).toBeFocused();
  expect(await page.evaluate(()=>scrollY)).toBe(0);
+});
+
+for(const interact of [false,true])test('日付保存後の遅い同期でも操作位置を守る: '+(interact?'検索へ移動済み':'明細を確認待ち'),async({page})=>{
+ await page.setViewportSize({width:390,height:664});
+ await mockFirebase(page,{allowDelayedSave:true});
+ await page.goto('/');
+ await page.locator('#nav [data-tab=list]').click();
+ const target=page.locator('#results [data-edit="0"]');
+ await target.click();
+ const input=page.locator('#entry [name=date]');
+ const old=await input.inputValue();
+ await input.fill(old.slice(0,7)+'-02');
+ await page.locator('#save').click();
+ await page.waitForFunction(()=>Boolean(window.applyFakeSave));
+ const search=page.locator('#search');
+ await expect(page.locator('#results .ledger-count')).toBeFocused();
+ if(interact)await search.focus();
+ await page.evaluate(()=>window.applyFakeSave());
+ await expect(target).toContainText(old.slice(0,7)+'-02');
+ if(interact)await expect(search).toBeFocused();
+ else{
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+ }
 });
