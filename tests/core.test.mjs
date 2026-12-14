@@ -1019,6 +1019,11 @@ test('固定費の保存は本人・家計・更新時刻を確認し、新規ID
  assert.doesNotThrow(()=>assertFixedWriteTarget(old,{updatedAt:stamp(1)}));
  assert.throws(()=>assertFixedWriteTarget(old,{updatedAt:stamp(2)}),/他の端末/);
  assert.throws(()=>assertFixedWriteTarget(old,undefined),/他の端末/);
+ // Incomplete or malformed timestamps must fail closed with an actionable error, not a TypeError.
+ for(const malformed of [undefined,null,'2026-12-14',{}, {isEqual:true}]){
+  assert.throws(()=>assertFixedWriteTarget(old,{updatedAt:malformed}),/更新時刻を確認できません/);
+  assert.throws(()=>assertFixedWriteTarget({updatedAt:malformed},{updatedAt:stamp(1)}),/更新時刻を確認できません/);
+ }
  assert.doesNotThrow(()=>assertFixedWriteTarget(null,undefined));
  assert.throws(()=>assertFixedWriteTarget(null,{updatedAt:stamp(1)}),/同じID/);
 });
