@@ -28,6 +28,7 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
      return;
     }
     if(ref.path==='personalTransactions'){
+     window.finishWithoutDuplicate=()=>resolve(snap(undefined,[]));
      window.personalDuplicateQuery=ref.args;
      window.finishPersonalDuplicate=(date,amount)=>resolve(snap(undefined,[{id:'fresh-personal-mail',data:()=>({ownerUid:'sample-a',store:'架空カード通知',date,amount,parts:{unknown:amount},status:'pending',kind:'expense',source:'mail',note:''})}]));
      window.failPersonalDuplicate=()=>reject(Error('架空通信エラー'));
@@ -47,14 +48,14 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
     if(!allowDelayedSave)throw Error('This fixture does not allow writes');
     const result=await action({
      get:async()=>snap({updatedAt:serverTimestamp()}),
-     set:(ref,data)=>{window.applyFakeSave=()=>window.ledgerTestSnapshots.get(ref.path.split('/')[0])([data,'架空の文房具店']);}
+     set:(ref,data)=>{window.applyFakeSave=()=>window.ledgerTestSnapshots.get(ref.path.split('/')[0])([data,'架空の文房具店'],ref.path.split('/')[1]);}
     });
     if(window.holdEntrySave)await new Promise((resolve,reject)=>{window.finishEntrySave=resolve;window.rejectEntrySave=code=>reject(Object.assign(Error('架空の保存応答エラー'),{code}))});
     return result;
    };
    export const onSnapshot=(ref,opts,next,error)=>{
     if(ref.path==='transactions'||ref.path==='personalTransactions'){
-     const emit=stores=>next(snap(undefined,stores.map((store,i)=>({id:String(i),data:()=>({ownerUid:'sample-a',date,amount:900,parts:{food:900},status:'confirmed',kind:'expense',source:'manual',note:'',...(typeof store==='string'?{store}:store)})}))));
+     const emit=(stores,firstId)=>next(snap(undefined,stores.map((store,i)=>({id:i===0&&firstId?firstId:String(i),data:()=>({ownerUid:'sample-a',date,amount:900,parts:{food:900},status:'confirmed',kind:'expense',source:'manual',note:'',...(typeof store==='string'?{store}:store)})}))));
      window.ledgerTestSnapshots.set(ref.path,emit);
      window.ledgerTestSnapshotErrors.set(ref.path,error);
      if(ref.path!=='personalTransactions'||!window.deferPersonalSnapshot)queueMicrotask(()=>emit(['架空スーパー本店','架空の文房具店']));
@@ -839,4 +840,42 @@ test('個人明細の保存応答がunavailableでも同期状態によらず再
  await page.evaluate(()=>window.rejectEntrySave('unavailable'));
  await expect(form.locator('#personalEntrySyncStatus')).toContainText('保存結果を確認できません');await expect(note).toHaveValue('架空の通信障害メモ');
  await save.click();await expect(form.locator('#formError')).toContainText('二重登録を防ぐため');expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+});
+
+for(const scope of ['shared','personal'])for(const dismissEarly of [false,true])test(scope+' 新規登録の同期が遅れても登録結果の操作位置を保つ：'+(dismissEarly?'閉じた後':'閉じるボタンを選択中'),async({page})=>{
+ await page.setViewportSize(scope==='shared'?{width:320,height:568}:{width:390,height:844});
+ await mockFirebase(page,{allowDelayedSave:true});
+ await page.goto('/');
+ if(scope==='personal'){
+  await page.locator('[data-mode=personal]').click();
+  await page.evaluate(()=>document.documentElement.style.fontSize='125%');
+ }
+ await page.locator('#nav [data-tab=add]').click();
+ await page.locator('#entryStore').fill('架空の新規登録');
+ await page.locator('#entry [name=amount]').fill('1234');
+ await page.locator('#single').selectOption('daily');
+ await page.locator('#save').click();
+ if(scope==='personal'){
+  await page.waitForFunction(()=>Boolean(window.finishWithoutDuplicate),null,{timeout:3500});
+  await page.evaluate(()=>window.finishWithoutDuplicate());
+ }
+ const notice=page.locator('#newEntryReceipt'),dismiss=page.getByRole('button',{name:'登録結果を閉じる',exact:true});
+ await expect(notice).toContainText('現在の一覧に表示されていません');
+ await dismiss.focus();
+ if(dismissEarly)await dismiss.click();
+ await page.evaluate(()=>window.applyFakeSave());
+ const row=page.locator('#results [data-edit]').filter({hasText:'架空の新規登録'});
+ await expect(row).toHaveCount(1);
+ if(dismissEarly){
+  await expect(notice).toHaveCount(0);
+  await expect(page.locator('#results .ledger-count')).toBeFocused();
+ }else{
+  await expect(notice).not.toContainText('現在の一覧に表示されていません');
+  await expect(dismiss).toBeFocused();
+  await expect(dismiss).toBeInViewport();
+  await dismiss.press('Enter');
+  await expect(notice).toHaveCount(0);
+  await expect(row).toBeFocused();
+  await expect(row).toBeInViewport();
+ }
 });

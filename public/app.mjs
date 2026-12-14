@@ -761,23 +761,32 @@ function ledgerEntryInView(element){
 function listResults(){
  const results=$('#results'),focused=document.activeElement;
  const focusedRow=results.contains(focused)?focused.dataset.edit:undefined;
- const followedVisibleRow=focusedRow!==undefined&&ledgerEntryInView(focused);
- const focusedStatic=results.contains(focused)&&['.ledger-subtotal summary','.ledger-count'].find(selector=>focused.matches(selector));
+ const focusedStatic=results.contains(focused)&&['.ledger-subtotal summary','.ledger-count','.entry-receipt-dismiss'].find(selector=>focused.matches(selector));
+ const followedVisibleControl=(focusedRow!==undefined||focusedStatic==='.entry-receipt-dismiss')&&ledgerEntryInView(focused);
  const clear=$('#clearFilters');clear.disabled=!filter&&!statusFilter&&!search;clear.hidden=clear.disabled;$('#activeFilterSummary').textContent=[filter?$('#filter').selectedOptions[0]?.textContent:'',statusFilter?$('#statusFilter').selectedOptions[0]?.textContent:''].filter(Boolean).join(' ／ ')?'（'+[filter?$('#filter').selectedOptions[0]?.textContent:'',statusFilter?$('#statusFilter').selectedOptions[0]?.textContent:''].filter(Boolean).join(' ／ ')+'）':'';const matchesSearch=ledgerSearchPredicate(search);const list=current().filter(r=>matchesListConditions(r,matchesSearch));const summary=totals(list);const category=categories.find(([key])=>key===filter);const subtotal=statusFilter==='excluded'?'':` ／ 表示明細の純支出（返金反映）：<strong>${yen(summary.sum)}</strong>${category?' ／ '+esc(category[1])+'内訳：'+yen(summary.p[category[0]]):''}`;const movementOpen=$('#results .ledger-subtotal')?.open;const movement=statusFilter==='excluded'?'':`<details class="ledger-subtotal" ${movementOpen?'open':''}><summary>収入・資金移動の内訳</summary><p class="small">収入 ${yen(summary.income)} ／ 振替 ${yen(summary.transfer)} ／ 共用費拠出 ${yen(summary.contribution)} ／ カード精算 ${yen(summary.settlement)}</p></details>`;results.innerHTML=`<p class="small ledger-count" tabindex="-1">${list.length}件${list.length?subtotal:''}</p>${groupByDate(list).map(([date,entries])=>`<section class="date-group"><h2>${esc(date.replaceAll('-','/'))}</h2>${entries.map(item).join('')}</section>`).join('')||'<p>該当する明細はありません</p>'}${list.length?movement:''}`;bindEdit();
- if(focusedRow!==undefined||focusedStatic){
-  const replacement=focusedStatic?results.querySelector(focusedStatic):results.querySelector('[data-edit="'+CSS.escape(focusedRow)+'"]');
-  if(replacement){
-   replacement.focus({preventScroll:true});
-   // Do not pull the user back if they had already scrolled away manually.
-   if(followedVisibleRow&&!ledgerEntryInView(replacement))replacement.scrollIntoView({block:'center'});
-  }else $('#search').focus();
- }
  const receipt=newEntryReceipt;
  if(receipt&&receipt.scope===mode&&receipt.uid===user?.uid&&receipt.month===month){
   const saved=list.find(row=>row.id===receipt.id&&row.date===receipt.date),target=saved?results.querySelector('[data-edit="'+CSS.escape(receipt.id)+'"]'):null;
   const notice=document.createElement('p');notice.id='newEntryReceipt';notice.className='notice entry-save-receipt';notice.setAttribute('role','status');notice.textContent='「'+receipt.store+'」を'+(receipt.restored?stateNames[receipt.status]+'に戻しました。除外を解除しました。取引種別に応じて集計に反映されます。':'登録しました。')+receipt.date+' ／ '+yen(receipt.amount)+' ／ '+stateNames[receipt.status]+'（保存時点）。'+(receipt.status==='pending'?'要確認に入りました。':receipt.status==='excluded'?'除外済みのため集計対象外です。確認状態で除外済を選択すると確認できます。':'')+(target?'':' 現在の一覧に表示されていません。同期状態や絞り込みをご確認ください。');
   if(target){target.before(notice);target.classList.add('entry-just-added');target.setAttribute('aria-describedby',notice.id)}else results.prepend(notice);
-  const dismiss=document.createElement('button');dismiss.type='button';dismiss.className='entry-receipt-dismiss';dismiss.textContent='登録結果を閉じる';dismiss.onclick=()=>{newEntryReceipt=null;notice.remove();dismiss.remove();target?.classList.remove('entry-just-added');target?.removeAttribute('aria-describedby');(target??results.querySelector('.ledger-count'))?.focus({preventScroll:true})};(target??notice).after(dismiss);
+  const dismiss=document.createElement('button');dismiss.type='button';dismiss.className='entry-receipt-dismiss';dismiss.textContent='登録結果を閉じる';dismiss.onclick=()=>{
+   // Explicit dismissal also cancels a pending jump when the first snapshot is late.
+   if(entryEditLanding?.id===receipt.id)entryEditLanding=null;
+   newEntryReceipt=null;notice.remove();dismiss.remove();
+   target?.classList.remove('entry-just-added');target?.removeAttribute('aria-describedby');
+   const next=target??results.querySelector('.ledger-count');
+   next?.focus({preventScroll:true});
+   if(next&&!ledgerEntryInView(next))next.scrollIntoView({block:'center'});
+  };
+  (target??notice).after(dismiss);
+ }
+ if(focusedRow!==undefined||focusedStatic){
+  const replacement=focusedStatic?results.querySelector(focusedStatic):results.querySelector('[data-edit="'+CSS.escape(focusedRow)+'"]');
+  if(replacement){
+   replacement.focus({preventScroll:true});
+   // Do not pull the user back if they had already scrolled away manually.
+   if(followedVisibleControl&&!ledgerEntryInView(replacement))replacement.scrollIntoView({block:'center'});
+  }else $('#search').focus();
  }
  const landing=entryEditLanding;
  if(landing){
