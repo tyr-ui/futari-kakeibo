@@ -296,3 +296,12 @@ test('日付不明のレシートからアプリ連携に切り替えたら、�
  await expect(date).toHaveValue(payload.date);await expect(hint).toBeHidden({timeout:1500});
  await expect(page.locator('#entryStore')).toHaveValue(payload.store);await expect(page.locator('#entryAmount')).toHaveValue('1280');
 });
+
+
+test('日付候補なしの取得直後に確認操作が見え、利用日へ移動できる',async({page})=>{
+ for(const width of [320,390])for(const height of [568,844]){
+  await page.setViewportSize({width,height});await page.goto('/?demo');await page.locator('#nav [data-tab="add"]').click();await page.locator('#receipt-tools summary').click();const ocr=page.locator('#ocr'),date=page.locator('#entryDate'),hint=page.locator('#receiptDateHint'),jump=page.locator('#receiptDateJump'),status=page.locator('#receiptParseStatus'),original=await date.inputValue();
+  await ocr.fill('伝票番号 12026/12/10\n合計 1280円');await page.locator('#parse').click();await expect(status).toContainText('日付候補を特定できませんでした');await expect(jump).toBeInViewport({ratio:1});await expect(date).toHaveValue(original);
+  await jump.click();await expect(date).toBeFocused();await expect(date).toBeInViewport({ratio:1});await expect(hint).toBeInViewport({ratio:1});await date.fill('2026-12-10');await expect(jump).toBeHidden();await expect(hint).toBeHidden();
+ }
+});
