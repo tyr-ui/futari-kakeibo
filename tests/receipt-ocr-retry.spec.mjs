@@ -110,3 +110,34 @@ test('税込注記付きの支払合計は候補になり、明細金額を勝�
  await expect(amount).toHaveValue('1280');
  await expect(page.locator('#entry')).toBeVisible();
 });
+
+for(const width of [320,390])test(`認識中の手入力を元の文字に戻しても遅いOCR結果で上書きしない（${width}px）`,async({page})=>{
+ await page.setViewportSize({width,height:700});
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!=='http://127.0.0.1:4178')return route.abort();
+  if(url.pathname==='/ocr/tesseract.min.js')return route.fulfill({contentType:'text/javascript',body:
+   'window.Tesseract={createWorker:async()=>({recognize:()=>new Promise(resolve=>{window.finishReceipt=()=>resolve({data:{text:"架空レシート\\n合計 900円"}})}),terminate:async()=>{}})};'
+  });
+  return route.continue();
+ });
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="add"]').click();
+ await page.locator('#receipt-tools summary').click();
+ const ocr=page.locator('#ocr'),read=page.locator('#readImage');
+ const image=page.locator('#receiptImage'),amount=page.locator('#entryAmount');
+ await amount.fill('1200');
+ await ocr.fill('残したい手入力');
+ await image.setInputFiles({name:'receipt.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgo=','base64')});
+ page.once('dialog',dialog=>dialog.accept());
+ await read.click();
+ await page.waitForFunction(()=>typeof window.finishReceipt==='function');
+ await ocr.fill('途中の変更');
+ await ocr.fill('残したい手入力');
+ await page.evaluate(()=>window.finishReceipt());
+ await expect(read).toBeEnabled();
+ await expect(ocr).toHaveValue('残したい手入力',{timeout:1500});
+ await expect(page.locator('#imageStatus')).toContainText('上書きしませんでした');
+ await expect(amount).toHaveValue('1200');
+ expect(await image.evaluate(el=>el.files.length)).toBe(1);
+});
