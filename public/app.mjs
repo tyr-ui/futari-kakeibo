@@ -663,15 +663,26 @@ function entryExclusionResult(){
   entryExclusionNotice=null;
   return '';
  }
- return `<section class="notice"><p id="entryExclusionResult" role="status" tabindex="-1">「${esc(result.store)}」を除外済みに変更しました。<br>利用日：${esc(result.date)} ／ 金額：${yen(result.amount)}<br>集計には含まれません。</p><button type="button" id="showExcludedEntry">除外した明細を確認</button></section>`;
+ return `<section class="notice"><p id="entryExclusionResult" role="status" tabindex="-1">「${esc(result.store)}」を除外済みに変更しました。<br>利用日：${esc(result.date)} ／ 金額：${yen(result.amount)}<br>除外済みの間は集計には含まれません。</p><button type="button" id="showExcludedEntry">除外した明細を確認</button><p id="excludedEntryLookup" class="small" role="status" tabindex="-1" hidden></p></section>`;
 }
 function showExcludedEntry(){
  const result=entryExclusionNotice;
  if(!result||saving||result.scope!==mode||result.uid!==user?.uid||result.month!==month||result.tab!==tab)return;
  const entry=current().find(row=>row.id===result.id);
+ // The save may have completed before the list snapshot, or a later edit
+ // may have changed the status/date. Do not clear filters or claim the row
+ // is excluded when the current view cannot confirm that.
+ if(!entry||entry.status!=='excluded'){
+  const status=$('#excludedEntryLookup');
+  if(status){
+   status.textContent='現在の一覧データでは対象の除外済み明細を確認できません。同期の反映後にもう一度お試しください。既に変更された場合は通常の明細一覧で確認してください。';
+   status.hidden=false;status.focus({preventScroll:true});status.scrollIntoView({block:'center'});
+  }
+  return;
+ }
  statusFilter='excluded';
- if(!entry||!matchesListFilter(entry))filter='';
- if(!entry||!matchesLedgerSearch(entry,search))search='';
+ if(!matchesListFilter(entry))filter='';
+ if(!matchesLedgerSearch(entry,search))search='';
  entryExclusionNotice=null;
  if(tab==='list')render();else changeTab('list',null,true);
  const landing=app.querySelector('#results [data-edit="'+CSS.escape(result.id)+'"]')??$('#results .ledger-count');
