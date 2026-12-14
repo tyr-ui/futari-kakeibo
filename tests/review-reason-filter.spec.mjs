@@ -54,7 +54,7 @@ test('メールと手入力の重複候補だけを絞り込んで確認でき�
  await expect(field('status')).toBeFocused();
  await expect(field('status')).toHaveValue(before);
  await expect(field('p_food')).toHaveValue('4280');
- await page.getByRole('button',{name:'‹ 要確認一覧に戻る'}).click();
+ await page.getByRole('button',{name:'要確認一覧に戻る'}).click();
  await expect(filter).toHaveValue('mailManual');
  await expect(section.locator('[data-edit]')).toHaveCount(2);
 });
