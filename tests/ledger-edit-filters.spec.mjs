@@ -310,3 +310,11 @@ test('日付候補なしの取得直後に確認操作が見え、利用日へ�
 test('日付を修正してもOCR合計不明の警告は残る',async({page})=>{
  await page.goto('/?demo');await page.locator('#nav [data-tab="add"]').click();await page.locator('#receipt-tools summary').click();await page.locator('#ocr').fill('伝票番号 12026/12/10');await page.locator('#parse').click();const status=page.locator('#receiptParseStatus');await expect(status).toContainText('有効な合計候補が見つかりませんでした');await page.locator('#entryDate').fill('2026-12-10');await expect(status).toContainText('利用日を入力しました');await expect(status).toContainText('合計は原本を確認して入力');await expect(status).not.toContainText('日付候補を特定できませんでした');
 });
+
+
+test('OCR後に利用日を空に戻すと警告が復帰し、再入力で解除する',async({page})=>{
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:700});await page.goto('/?demo');await page.locator('#nav [data-tab="add"]').click();await page.locator('#receipt-tools summary').click();await page.locator('#ocr').fill('合計 1280円');await page.locator('#parse').click();const date=page.locator('#entryDate'),hint=page.locator('#receiptDateHint'),jump=page.locator('#receiptDateJump'),status=page.locator('#receiptParseStatus');
+  await date.fill('2026-12-09');await expect(hint).toBeHidden();await expect(status).toContainText('利用日を入力しました');await date.fill('');await expect(hint).toBeVisible();await expect(jump).toBeVisible();await expect(status).toContainText('利用日が未入力です');await expect(status).not.toContainText('利用日を入力しました');await expect(status).toContainText('内訳・合計を確認');await date.fill('2026-12-10');await expect(hint).toBeHidden();await expect(jump).toBeHidden();await expect(status).toContainText('利用日を入力しました');await expect(status).not.toContainText('利用日が未入力です');
+ }
+});
