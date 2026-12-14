@@ -282,3 +282,17 @@ test('レシート日付が不明なら利用日の直下にも案内を出し�
   await date.fill('2026-12-10');await expect(hint).toBeHidden();await ocr.fill('伝票番号 2026/12/100\n合計 1280円');await page.locator('#parse').click();await expect(hint).toBeVisible();await ocr.fill('2026/12/10 14:30\n合計 1280円');await page.locator('#parse').click();await expect(hint).toBeHidden();await expect(date).toHaveValue('2026-12-10');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  }
 });
+
+test('日付不明のレシートからアプリ連携に切り替えたら、採用した日付の古い案内を消す',async({page})=>{
+ await page.setViewportSize({width:320,height:568});await page.goto('/?demo');
+ await page.locator('#nav [data-tab="add"]').click();await page.locator('#receipt-tools summary').click();
+ const ocr=page.locator('#ocr'),hint=page.locator('#receiptDateHint'),date=page.locator('#entryDate');
+ await ocr.fill('伝票番号 12026/12/10\n合計 1280円');await page.locator('#parse').click();await expect(hint).toBeVisible();
+ const payload={version:1,currency:'JPY',date:'2026-12-10',store:'架空の家具店',receiptTotal:1280,category:'furniture'};
+ await ocr.fill(payload.date+'\n合計 1280円\nNewLife purchase v1 '+JSON.stringify(payload));
+ const importButton=page.locator('#mealLifeImport');
+ page.once('dialog',d=>d.dismiss());await importButton.click();await expect(hint).toBeVisible();
+ page.once('dialog',d=>d.accept());await importButton.click();
+ await expect(date).toHaveValue(payload.date);await expect(hint).toBeHidden({timeout:1500});
+ await expect(page.locator('#entryStore')).toHaveValue(payload.store);await expect(page.locator('#entryAmount')).toHaveValue('1280');
+});
