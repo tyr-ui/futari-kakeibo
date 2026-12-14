@@ -45,10 +45,12 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
      set:()=>{window.ledgerTestBudgetWrites++}
     });
     if(!allowDelayedSave)throw Error('This fixture does not allow writes');
-    return action({
+    const result=await action({
      get:async()=>snap({updatedAt:serverTimestamp()}),
      set:(ref,data)=>{window.applyFakeSave=()=>window.ledgerTestSnapshots.get(ref.path.split('/')[0])([data,'架空の文房具店']);}
     });
+    if(window.holdEntrySave)await new Promise(resolve=>{window.finishEntrySave=resolve});
+    return result;
    };
    export const onSnapshot=(ref,opts,next,error)=>{
     if(ref.path==='transactions'||ref.path==='personalTransactions'){
@@ -745,5 +747,27 @@ test('除外確認で対象が別状態なら、明示操作で通常一覧へ�
  await reveal.click();await expect(normal).toBeVisible();await expect(status).toHaveValue('confirmed');
  await normal.click();await expect(status).toHaveValue('');await expect(search).toHaveValue('スーパー');await expect(filter).toHaveValue('food');
  await expect(target).toBeFocused();await expect(target).toContainText('未確定');await expect(reveal).toHaveCount(0);
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+});
+
+
+test('個人明細の保存中にアクセス権を失った場合は保存結果を断定せず、旧画面を復活させない',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await mockFirebase(page,{allowDelayedSave:true});await page.goto('/');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="list"]').click();
+ await page.locator('#results [data-edit="0"]').click();
+ await page.locator('#entryNote').fill('架空の保存中メモ');
+ await page.evaluate(()=>{window.holdEntrySave=true});
+ await page.locator('#save').click();
+ await page.waitForFunction(()=>Boolean(window.finishEntrySave));
+ await page.evaluate(()=>window.ledgerTestSnapshotErrors.get('personalTransactions')({code:'permission-denied'}));
+ const error=page.getByRole('alert');await expect(page.locator('#entry')).toHaveCount(0);
+ await expect(error).toContainText('保存処理の結果は確認できません');await expect(error).not.toContainText('保存はしていません');
+ await page.evaluate(()=>window.finishEntrySave());
+ await expect(page.locator('#entry')).toHaveCount(0);await expect(error).toContainText('保存処理の結果は確認できません');
+ await page.getByRole('button',{name:'再試行',exact:true}).click();
+ await expect(page.locator('.scope-indicator').first()).toContainText('個人家計');
+ await expect(page.locator('#entry')).toHaveCount(0);
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
 });
