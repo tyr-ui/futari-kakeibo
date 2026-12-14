@@ -23,11 +23,14 @@ test('登録内容の入力エラーが出ても進行中の画像読み取り�
  await form.locator('#readImage').click();
  await page.waitForFunction(()=>typeof window.finishReceiptOcr==='function');
  await form.locator('#save').click();
- await expect(form.locator('#formError')).toContainText('費目内訳の合計');
+ await expect(form.locator('#entryCategoryError')).toContainText('費目内訳の合計');
+ await expect(form.locator('#single')).toBeFocused();
+ await expect(form.locator('#single')).toHaveAttribute('aria-invalid','true');
  await expect(status).toContainText('端末内で読み取り中');
  await expect(cancel).toBeVisible();
  // A valid save still requires permission to interrupt the in-flight OCR.
  await form.locator('#single').selectOption('unknown');
+ await expect(form.locator('#entryCategoryError')).toBeHidden();
  page.once('dialog',async dialog=>{expect(dialog.message()).toContain('画像の読み取り中');await dialog.dismiss()});
  await form.locator('#save').click();
  await expect(form.locator('#formError')).toContainText('画像の読み取りは継続しています');
