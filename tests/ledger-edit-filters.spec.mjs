@@ -223,3 +223,14 @@ test('未保存の戻る・下部ナビ・家計切替を中止した理由を�
   await notice.getByRole('button',{name:'閉じる',exact:true}).click();page.once('dialog',d=>d.accept());await back.click();await expect(notice).toHaveCount(0);await expect(page.locator('#search')).toHaveValue('ニトリ');await expect(page.locator('#results [data-edit]')).toBeFocused();
  }
 });
+
+
+test('新規登録後は未来日付より下にあっても対象明細と未確定の保存結果を示す',async({page})=>{
+ for(const scope of ['shared','personal']){
+  await page.setViewportSize({width:320,height:568});await page.goto('/?demo');if(scope==='personal')await page.locator('[data-mode="personal"]').click();
+  await page.locator('#nav [data-tab="add"]').click();const name='架空の新規登録 '+scope;
+  const date=(await page.locator('#entryDate').inputValue()).slice(0,7)+'-02';await page.locator('#entryDate').fill(date);await page.locator('#entry [name="store"]').fill(name);await page.locator('#entry [name="amount"]').fill('1234');await page.locator('#single').selectOption('daily');await page.locator('#save').click();
+  const notice=page.locator('#newEntryReceipt'),row=page.locator('#results [data-edit]').filter({hasText:name});await expect(notice).toContainText('登録しました');await expect(notice).toContainText('要確認に入りました');await expect(notice).toContainText('1,234円');await expect(row).toBeFocused();await expect(row).toBeInViewport();await expect(row).toHaveClass(/entry-just-added/);
+  await page.getByRole('button',{name:'登録結果を閉じる',exact:true}).click();await expect(notice).toHaveCount(0);await expect(row).not.toHaveClass(/entry-just-added/);await expect(row).toBeFocused();
+ }
+});
