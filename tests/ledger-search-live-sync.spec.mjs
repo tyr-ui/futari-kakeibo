@@ -688,3 +688,39 @@ test('個人明細の初回同期タイムアウトを案内し、編集中の�
  expect(await mounted.evaluate(el=>el.isConnected)).toBe(true);
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
 });
+
+
+test('除外保存後の一覧同期が遅れても、確認操作で検索・絞り込みを失わず再試行できる',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await mockFirebase(page,{allowDelayedSave:true});
+ await page.goto('/');
+ await page.locator('#nav [data-tab="list"]').click();
+ const search=page.locator('#search'),filter=page.locator('#filter'),status=page.locator('#statusFilter');
+ await search.fill('スーパー');
+ await page.locator('#advancedFilters summary').click();
+ await filter.selectOption('food');
+ const target=page.locator('#results [data-edit="0"]');
+ await target.click();
+ await page.locator('#entryStatus').selectOption('excluded');
+ await page.locator('#save').click();
+ await page.waitForFunction(()=>Boolean(window.applyFakeSave));
+ const reveal=page.getByRole('button',{name:'除外した明細を確認'});
+ await expect(reveal).toBeVisible();
+ await reveal.click();
+ const lookup=page.locator('#excludedEntryLookup');
+ await expect(lookup).toContainText('対象の除外済み明細を確認できません');
+ await expect(lookup).toBeFocused();
+ await expect(search).toHaveValue('スーパー');
+ await expect(filter).toHaveValue('food');
+ await expect(status).toHaveValue('');
+ await page.evaluate(()=>window.applyFakeSave());
+ await expect(target).toHaveCount(0);
+ await reveal.click();
+ await expect(status).toHaveValue('excluded');
+ await expect(search).toHaveValue('スーパー');
+ await expect(filter).toHaveValue('food');
+ await expect(target).toBeFocused();
+ await expect(target).toContainText('除外');
+ await expect(lookup).toHaveCount(0);
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+});
