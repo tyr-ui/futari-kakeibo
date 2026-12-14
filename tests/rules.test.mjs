@@ -547,3 +547,29 @@ test('現行Rulesと公開用残高処理で復旧・照合・出力・本人分
   await assertFails(deleteDoc(doc(sharedRef,'history','r1')));
  }finally{await integration.cleanup()}
 });
+
+
+test('除外直後の再取得では本人の別端末による同一内容の更新を識別できない',async()=>{
+ const a=member('a'),second=member('a');
+ for(const [scope,path] of [['shared','transactions/exclusion-version-proof'],['personal','personalTransactions/exclusion-version-proof']]){
+  const ref=doc(a,path),other=doc(second,path);
+  await assertSucceeds(setDoc(ref,{...tx('a'),...(scope==='personal'?{ownerUid:'a',visibility:'private'}:{})}));
+  await assertSucceeds(updateDoc(ref,{status:'excluded',updatedBy:'a',updatedAt:serverTimestamp()}));
+  const own=(await getDocFromServer(ref)).data();
+  await assertSucceeds(updateDoc(other,{note:'別端末の編集',updatedBy:'a',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(other,{note:own.note,updatedBy:'a',updatedAt:serverTimestamp()}));
+  const later=(await getDocFromServer(ref)).data();
+  const {updatedAt:ownVersion,...ownFields}=own,{updatedAt:laterVersion,...laterFields}=later;
+  assert.deepEqual(laterFields,ownFields);
+  assert.equal(laterVersion.isEqual(ownVersion),false);
+  // A version known to belong to the exclusion must reject a later edit even with identical fields.
+  await assert.rejects(runTransaction(a,async tr=>{
+   const fresh=(await tr.get(ref)).data();
+   if(!fresh.updatedAt.isEqual(ownVersion))throw Error('revision conflict');
+   tr.update(ref,{status:'confirmed',updatedBy:'a',updatedAt:serverTimestamp()});
+  }),/revision conflict/);
+  assert.equal((await getDocFromServer(ref)).data().status,'excluded');
+  // Current rules disallow adding a per-write identifier; do not smuggle it into another field.
+  await assertFails(updateDoc(ref,{operationId:'test-only',updatedBy:'a',updatedAt:serverTimestamp()}));
+ }
+});
