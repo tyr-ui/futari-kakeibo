@@ -191,3 +191,19 @@ test('除外結果の日付・金額を確認でき、除外済みの再編集�
  await row.press('Enter');
  await expect(note).toHaveValue('架空の除外理由');
 });
+
+
+test('明細一覧は確認情報を維持したまま従来の余白より短く、44px以上で操作できる',async({page})=>{
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:568});
+  await page.locator('#search').fill('ニトリ');
+  const row=page.locator('#results [data-edit]');await expect(row).toHaveCount(1);await expect(row).toContainText('ニトリ');await expect(row).toContainText('9,500円');await expect(row).toContainText('家具');
+  for(const scale of ['100%','125%']){
+   await page.evaluate(s=>document.documentElement.style.fontSize=s,scale);
+   const compact=await row.boundingBox();expect(compact.height).toBeGreaterThanOrEqual(44);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   const baseline=await page.addStyleTag({content:'.ledger-list .date-group .item{padding-block:13px;gap:'+ (width<=360?'7':'12')+'px}.ledger-list .date-group .item small{margin-top:3px;line-height:normal}.ledger-list .date-group .item .icon{width:'+(width<=360?'28':'34')+'px;height:'+(width<=360?'28':'34')+'px}'});
+   const previous=await row.boundingBox();await baseline.evaluate(el=>el.remove());expect(compact.height).toBeLessThan(previous.height);console.log('LEDGER_ROW_DENSITY',JSON.stringify({width,scale,previous:previous.height,compact:compact.height}));
+  }
+  await page.evaluate(()=>document.documentElement.style.fontSize='');await row.click();await expect(page.locator('#entryStore')).toHaveValue('ニトリ');await page.getByRole('button',{name:'明細一覧に戻る',exact:true}).click();await expect(row).toBeFocused();
+ }
+});
