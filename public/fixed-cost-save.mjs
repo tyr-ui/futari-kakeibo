@@ -5,6 +5,6 @@ export function assertFixedWriteScope(scope,uid,currentScope,currentUid){
 }
 export function assertFixedWriteTarget(old,fresh){
  if(old){
-  if(!fresh?.updatedAt?.isEqual(old.updatedAt))throw Error('他の端末で変更されました。開き直してください。');
+  if(typeof old.updatedAt?.isEqual!=='function'||typeof fresh?.updatedAt?.isEqual!=='function'||!fresh.updatedAt.isEqual(old.updatedAt))throw Error('他の端末で変更されたか、更新時刻を確認できません。開き直してください。');
  }else if(fresh!==undefined)throw Error('同じIDの固定費が既にあります。もう一度保存してください。');
 }
