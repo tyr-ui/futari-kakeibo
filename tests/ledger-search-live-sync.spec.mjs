@@ -49,7 +49,7 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
      get:async()=>snap({updatedAt:serverTimestamp()}),
      set:(ref,data)=>{window.applyFakeSave=()=>window.ledgerTestSnapshots.get(ref.path.split('/')[0])([data,'架空の文房具店']);}
     });
-    if(window.holdEntrySave)await new Promise((resolve,reject)=>{window.finishEntrySave=resolve;window.rejectEntrySave=()=>reject(Error('架空の保存応答エラー'))});
+    if(window.holdEntrySave)await new Promise((resolve,reject)=>{window.finishEntrySave=resolve;window.rejectEntrySave=code=>reject(Object.assign(Error('架空の保存応答エラー'),{code}))});
     return result;
    };
    export const onSnapshot=(ref,opts,next,error)=>{
@@ -798,5 +798,17 @@ test('個人明細の保存応答エラーと同期障害が重なった場合�
  await form.getByRole('button',{name:'個人明細の同期を再試行'}).click();
  await expect(form.locator('#personalEntrySyncStatus')).toContainText('前回の保存結果は不明');await expect(note).toHaveValue('架空の保存結果不明メモ');
  await save.click();await expect(form.locator('#formError')).toContainText('二重登録を防ぐため');await expect(note).toHaveValue('架空の保存結果不明メモ');
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+});
+
+test('個人明細の保存応答だけが時間切れでも、そのまま再保存しない',async({page})=>{
+ await page.setViewportSize({width:320,height:568});await mockFirebase(page,{allowDelayedSave:true});await page.goto('/');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();
+ const form=page.locator('#entry'),note=form.locator('#entryNote'),save=form.locator('#save');await note.fill('架空の時間切れメモ');
+ await page.evaluate(()=>{window.holdEntrySave=true});await save.click();await page.waitForFunction(()=>Boolean(window.rejectEntrySave));
+ await page.evaluate(()=>window.rejectEntrySave('deadline-exceeded'));
+ await expect(form.locator('#personalEntrySyncStatus')).toContainText('保存結果を確認できません',{timeout:2000});
+ await expect(note).toHaveValue('架空の時間切れメモ');
+ await save.click();await expect(form.locator('#formError')).toContainText('二重登録を防ぐため');
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
 });
