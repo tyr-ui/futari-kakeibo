@@ -77,3 +77,6 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .entry-save-receipt{overflow-wrap:anywhere;margin:8px 0;}
 .entry-receipt-dismiss{min-height:44px;margin-bottom:8px;}
 .entry-just-added{outline:2px solid var(--accent);outline-offset:-2px;}
+
+/* Reserve the measured notice height, including larger text and wrapped lines. */
+#app{padding-bottom:calc(108px + var(--draft-notice-space,0px));}

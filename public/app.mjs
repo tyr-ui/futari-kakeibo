@@ -252,13 +252,18 @@ function lockPendingForm(form){const status=document.createElement('p');status.c
 function balanceReviewDraftDirty(except=null){return [...document.querySelectorAll('#balanceReadResult [data-balance-dirty="true"]')].some(node=>node!==except)}
 function otherBalanceDraftWarning(except=null){return balanceReviewDraftDirty(except)?' 他の未保存の残高照合の選択は破棄されます。':''}
 function hasDraft(){return draftBaseline!==null&&draftSignature()!==draftBaseline||Boolean(ocrController)||bankDraftDirty()||Boolean($('#baselineForm')?.dataset.dirty==='true')||balanceReviewDraftDirty()}
-function clearDraftLeaveNotice(){$('#draftLeaveNotice')?.remove()}
+let draftNoticeObserver=null;
+function clearDraftLeaveNotice(){draftNoticeObserver?.disconnect();draftNoticeObserver=null;$('#draftLeaveNotice')?.remove();app.style.removeProperty('--draft-notice-space');}
+function refreshDraftLeaveNotice(){if($('#draftLeaveNotice')&&!hasDraft())clearDraftLeaveNotice()}
+for(const event of ['input','change','click'])app.addEventListener(event,()=>{if($('#draftLeaveNotice'))queueMicrotask(refreshDraftLeaveNotice)});
 function showDraftLeaveNotice(){
  clearDraftLeaveNotice();
  const notice=document.createElement('div');notice.id='draftLeaveNotice';notice.className='draft-leave-notice';
- const status=document.createElement('p');status.setAttribute('role','status');status.textContent='未保存の入力があるため移動しませんでした。保存するか、移動時の確認で破棄を選んでください。';
+ const status=document.createElement('p');status.setAttribute('role','status');status.textContent='未保存の入力があるため移動しませんでした。保存するか、もう一度移動先を押して、確認で破棄を選んでください。';
  const close=document.createElement('button');close.type='button';close.textContent='閉じる';close.addEventListener('click',clearDraftLeaveNotice);
- notice.append(status,close);notice.style.bottom=(nav.hidden?0:nav.getBoundingClientRect().height)+'px';document.body.append(notice);
+ notice.append(status,close);document.body.append(notice);
+ const measure=()=>{if(!notice.isConnected)return;notice.style.bottom=(nav.hidden?0:nav.getBoundingClientRect().height)+'px';app.style.setProperty('--draft-notice-space',Math.ceil(notice.getBoundingClientRect().height)+16+'px')};
+ measure();draftNoticeObserver=new ResizeObserver(measure);draftNoticeObserver.observe(notice);draftNoticeObserver.observe(nav);
 }
 function mayLeaveDraft(){if(!hasDraft()||confirm('未保存の入力内容があります。破棄して移動しますか？')){clearDraftLeaveNotice();return true}showDraftLeaveNotice();return false}
 window.addEventListener('beforeunload',event=>{if(hasDraft()){event.preventDefault();event.returnValue=''}});

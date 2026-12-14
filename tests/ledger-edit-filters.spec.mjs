@@ -234,3 +234,16 @@ test('新規登録後は未来日付より下にあっても対象明細と未�
   await page.getByRole('button',{name:'登録結果を閉じる',exact:true}).click();await expect(notice).toHaveCount(0);await expect(row).not.toHaveClass(/entry-just-added/);await expect(row).toBeFocused();
  }
 });
+
+
+test('未保存案内は保存操作に重ならず、元の入力に戻すと消える',async({page})=>{
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:568});await page.goto('/?demo');await page.locator('#nav [data-tab="add"]').click();
+  const store=page.locator('#entryStore'),save=page.locator('#save'),notice=page.locator('#draftLeaveNotice');const original=await store.inputValue();await store.fill('架空の未保存店舗');await page.locator('#nav [data-tab="home"]').click();
+  await expect(notice).toContainText('もう一度移動先を押して');
+  for(const scale of ['100%','125%']){
+   await page.evaluate(s=>document.documentElement.style.fontSize=s,scale);await expect.poll(async()=>{await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));const s=await save.boundingBox(),n=await notice.boundingBox();return !!s&&!!n&&s.y>=0&&s.y+s.height<=n.y}).toBe(true);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  }
+  await store.fill(original);await expect(notice).toHaveCount(0);expect(await page.locator('#app').evaluate(e=>e.style.getPropertyValue('--draft-notice-space'))).toBe('');await page.evaluate(()=>document.documentElement.style.fontSize='');await page.locator('#nav [data-tab="home"]').click();await expect(page.locator('#entry')).toHaveCount(0);
+ }
+});
