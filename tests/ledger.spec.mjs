@@ -56,8 +56,11 @@ test('未保存入力と金額不整合、取引区分、画面幅の回帰確�
   await field(page,'p_food').fill('1');
   await page.locator('#save').click();
   await expect(page.locator('#entry')).toBeVisible();
-  await expect(page.locator('#formError')).not.toHaveText('');
+  await expect(page.locator('#entryCategoryError')).toContainText('費目内訳の合計');
+  await expect(page.locator('#single')).toBeFocused();
   await field(page,'kind').selectOption('transfer');
+  await expect(page.locator('#entryCategoryError')).toBeHidden();
+  await expect(page.locator('#single')).not.toHaveAttribute('aria-invalid','true');
   await expect(page.locator('#expenseFields')).toBeHidden();
   await page.locator('#save').click();
   await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
