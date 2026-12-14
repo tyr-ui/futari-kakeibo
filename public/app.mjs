@@ -260,9 +260,13 @@ app.addEventListener('input',event=>{
 function resumeDraft(){
  clearDraftLeaveNotice();
  const field=lastDraftField;
- if(saving||!field||!app.contains(field)||field.matches(':disabled')||field.closest('[inert]')||!field.getClientRects().length)return;
- field.focus({preventScroll:true});
- field.scrollIntoView({block:'center',inline:'nearest'});
+ if(saving||!field||!app.contains(field)||field.matches(':disabled')||field.closest('[inert]'))return;
+ // Respect the user's choice to hide draft details, especially receipt text.
+ const closed=field.closest('details:not([open])');
+ const target=closed?closed.querySelector(':scope > summary'):field;
+ if(!target?.getClientRects().length)return;
+ target.focus({preventScroll:true});
+ target.scrollIntoView({block:'center',inline:'nearest'});
 }
 function clearDraftLeaveNotice(){draftNoticeObserver?.disconnect();draftNoticeObserver=null;$('#draftLeaveNotice')?.remove();app.style.removeProperty('--draft-notice-space');}
 function refreshDraftLeaveNotice(){if($('#draftLeaveNotice')&&!hasDraft())clearDraftLeaveNotice()}

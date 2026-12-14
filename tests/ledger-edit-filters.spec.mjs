@@ -345,3 +345,25 @@ test('未保存案内を閉じると家計を切り替えず最後の編集欄�
   await expect(notice).toHaveCount(0);
  }
 });
+
+for(const [scope,width,height] of [['shared',320,568],['personal',390,844]])test(scope+' 未保存のレシートを折りたたんで移動を中止したら、内容を開かず見出しへ戻る',async({page})=>{
+  page.on('dialog',dialog=>dialog.dismiss());
+  await page.setViewportSize({width,height});
+  await page.goto('/?demo');
+  if(scope==='personal')await page.locator('[data-mode="personal"]').click();
+  await page.locator('#nav [data-tab="add"]').click();
+  const summary=page.locator('#receipt-tools summary').first(),ocr=page.locator('#ocr');
+  await summary.click();
+  await ocr.fill('架空スーパー 1234円');
+  await summary.click();
+  await expect(ocr).toBeHidden();
+  await page.locator('#nav [data-tab="list"]').click();
+  await page.locator('#draftLeaveNotice').getByRole('button',{name:'閉じる',exact:true}).click();
+  await expect(summary).toBeFocused({timeout:1800});
+  await expect(summary).toBeInViewport();
+  await expect(ocr).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(ocr).toBeVisible();
+  await expect(ocr).toHaveValue('架空スーパー 1234円');
+  await expect(page.locator('[data-mode="'+scope+'"]')).toHaveAttribute('aria-pressed','true');
+});
