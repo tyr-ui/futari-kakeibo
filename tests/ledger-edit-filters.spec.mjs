@@ -143,6 +143,13 @@ test('明細の編集を戻る操作で閉じると元の明細と検索を保�
  await row.click();
  const back=page.getByRole('button',{name:/明細一覧に戻る/}),note=page.locator('#entryNote');
  await expect(back).toBeVisible({timeout:2000});
+ await expect(back).toHaveAttribute('aria-label','明細一覧に戻る');
+ await expect(back.locator('svg')).toHaveCount(1);
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:568});
+  const bounds=await back.boundingBox();expect(bounds.width).toBeGreaterThanOrEqual(44);expect(bounds.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ }
  await note.fill('架空の未保存メモ');
  page.once('dialog',dialog=>dialog.dismiss());
  await back.click();
