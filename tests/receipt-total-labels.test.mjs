@@ -99,3 +99,13 @@ test('別行の内税は税額内訳の可能性があるため支払額とし�
  ])assert.equal(receiptText(raw).amount,null,raw);
  assert.equal(receiptText('お支払合計 900円\n（内税）¥116').amount,900);
 });
+
+test('長い数字の途中を利用日と誤認せず、日付と時刻の区切りは保つ',()=>{
+ for(const label of ['伝票番号 12026/12/14','日時 2026/12/140','2026/12/1405','番号 １２０２６／１２／１４']){
+  assert.deepEqual(receiptText(label+'\n合計 900円'),{date:'',amount:900},label);
+ }
+ for(const label of ['利用日:2026/12/14 10:00','2026年12月14日10:00','2026-12-14T15:30','２０２６／１２／１４']){
+  assert.deepEqual(receiptText(label+'\n合計 900円'),{date:'2026-12-14',amount:900},label);
+ }
+ assert.deepEqual(receiptText('2026/12/14、2026/12/15\n合計 900円'),{date:'',amount:900});
+});
