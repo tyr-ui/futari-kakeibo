@@ -247,3 +247,14 @@ test('未保存案内は保存操作に重ならず、元の入力に戻すと�
   await store.fill(original);await expect(notice).toHaveCount(0);expect(await page.locator('#app').evaluate(e=>e.style.getPropertyValue('--draft-notice-space'))).toBe('');await page.evaluate(()=>document.documentElement.style.fontSize='');await page.locator('#nav [data-tab="home"]').click();await expect(page.locator('#entry')).toHaveCount(0);
  }
 });
+
+
+test('通常のフォーム末尾から登録すると保存通知全体と対象行が固定ヘッダー・ナビの間に見える',async({page})=>{
+ for(const width of [320,390])for(const height of [568,844]){
+  await page.setViewportSize({width,height});await page.goto('/?demo');await page.locator('#nav [data-tab="add"]').click();
+  const name='架空の保存位置確認';await page.locator('#entryDate').fill((await page.locator('#entryDate').inputValue()).slice(0,7)+'-02');await page.locator('#entryStore').fill(name);await page.locator('#entry [name="amount"]').fill('1234');await page.locator('#single').selectOption('daily');
+  await page.locator('#save').scrollIntoViewIfNeeded();await page.locator('#save').click();
+  const row=page.locator('#results [data-edit]').filter({hasText:name}),notice=page.locator('#newEntryReceipt');await expect(row).toBeFocused();await expect(notice).toContainText('要確認に入りました');
+  await expect.poll(()=>page.evaluate(()=>{const n=document.querySelector('#newEntryReceipt').getBoundingClientRect(),r=document.querySelector('.entry-just-added').getBoundingClientRect(),top=document.querySelector('header').getBoundingClientRect().bottom,bottom=document.querySelector('#nav').getBoundingClientRect().top;return n.top>=top-1&&n.bottom<=bottom+1&&r.top>=top-1&&r.bottom<=bottom+1})).toBe(true);
+ }
+});

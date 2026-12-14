@@ -765,7 +765,7 @@ function listResults(){
   const saved=list.find(row=>row.id===receipt.id&&row.date===receipt.date),target=saved?results.querySelector('[data-edit="'+CSS.escape(receipt.id)+'"]'):null;
   const notice=document.createElement('p');notice.id='newEntryReceipt';notice.className='notice entry-save-receipt';notice.setAttribute('role','status');notice.textContent='「'+receipt.store+'」を登録しました。'+receipt.date+' ／ '+yen(receipt.amount)+' ／ '+stateNames[receipt.status]+'（保存時点）。'+(receipt.status==='pending'?'要確認に入りました。':receipt.status==='excluded'?'除外済みのため集計対象外です。確認状態で除外済を選択すると確認できます。':'')+(target?'':' 現在の一覧に表示されていません。同期状態や絞り込みをご確認ください。');
   if(target){target.before(notice);target.classList.add('entry-just-added');target.setAttribute('aria-describedby',notice.id)}else results.prepend(notice);
-  const dismiss=document.createElement('button');dismiss.type='button';dismiss.className='entry-receipt-dismiss';dismiss.textContent='登録結果を閉じる';dismiss.onclick=()=>{newEntryReceipt=null;notice.remove();dismiss.remove();target?.classList.remove('entry-just-added');target?.removeAttribute('aria-describedby');(target??results.querySelector('.ledger-count'))?.focus({preventScroll:true})};notice.after(dismiss);
+  const dismiss=document.createElement('button');dismiss.type='button';dismiss.className='entry-receipt-dismiss';dismiss.textContent='登録結果を閉じる';dismiss.onclick=()=>{newEntryReceipt=null;notice.remove();dismiss.remove();target?.classList.remove('entry-just-added');target?.removeAttribute('aria-describedby');(target??results.querySelector('.ledger-count'))?.focus({preventScroll:true})};(target??notice).after(dismiss);
  }
  const landing=entryEditLanding;
  if(landing){
@@ -775,7 +775,14 @@ function listResults(){
   const target=entry?results.querySelector('[data-edit="'+CSS.escape(entry.id)+'"]'):null;
   const next=target??results.querySelector('.ledger-count');
   next?.focus({preventScroll:true});
-  if(next&&!ledgerEntryInView(next))next.scrollIntoView({block:'center'});
+  const savedNotice=receipt?.id===landing.id?$('#newEntryReceipt'):null;
+  if(savedNotice){
+   // Prioritize the receipt and its row as a group, rather than centering only the row.
+   const top=(document.querySelector('header')?.getBoundingClientRect().bottom??0)+8;
+   const bottom=(nav.hidden?window.innerHeight:Math.min(window.innerHeight,nav.getBoundingClientRect().top))-8;
+   const first=savedNotice.getBoundingClientRect(),last=(target??savedNotice).getBoundingClientRect();
+   if(first.top<top||last.bottom>bottom)window.scrollBy({top:first.top-top,behavior:'instant'});
+  }else if(next&&!ledgerEntryInView(next))next.scrollIntoView({block:'center'});
   // Personal and shared snapshots may arrive after the save resolved.
   if(target)entryEditLanding=null;else landing.anchor=next;
  }
