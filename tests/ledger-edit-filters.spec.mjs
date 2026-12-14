@@ -273,3 +273,12 @@ test('編集時に削除の代わりとなる除外と復旧方法を案内し�
 test('除外を未確定へ復旧した場合は要確認の案内を表示する',async({page})=>{
  await page.goto('/?demo');await page.locator('#nav [data-tab="list"]').click();await page.locator('#search').fill('ニトリ');const row=page.locator('#results [data-edit]');await row.click();await page.locator('#entryStatus').selectOption('excluded');await page.locator('#save').click();await page.getByRole('button',{name:'除外した明細を確認'}).click();await row.click();await page.locator('#entryStatus').selectOption('pending');await page.locator('#save').click();const notice=page.locator('#newEntryReceipt');await expect(notice).toContainText('未確定に戻しました');await expect(notice).toContainText('要確認に入りました');await expect(row).toBeFocused();
 });
+
+
+test('レシート日付が不明なら利用日の直下にも案内を出し、日付の修正で解除する',async({page})=>{
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:700});await page.goto('/?demo');await page.locator('#nav [data-tab="add"]').click();await page.locator('#receipt-tools summary').click();const ocr=page.locator('#ocr'),date=page.locator('#entryDate'),hint=page.locator('#receiptDateHint'),original=await date.inputValue();
+  await ocr.fill('伝票番号 12026/12/10\n合計 1280円');await page.locator('#parse').click();await expect(date).toHaveValue(original);await expect(hint).toBeVisible();await expect(hint).toContainText('原本の利用日を確認');await expect(date).toHaveAttribute('aria-describedby','receiptDateHint');await expect(page.locator('#entryAmount')).toHaveValue('1280');
+  await date.fill('2026-12-10');await expect(hint).toBeHidden();await ocr.fill('伝票番号 2026/12/100\n合計 1280円');await page.locator('#parse').click();await expect(hint).toBeVisible();await ocr.fill('2026/12/10 14:30\n合計 1280円');await page.locator('#parse').click();await expect(hint).toBeHidden();await expect(date).toHaveValue('2026-12-10');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ }
+});
