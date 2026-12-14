@@ -258,3 +258,13 @@ test('通常のフォーム末尾から登録すると保存通知全体と対�
   await expect.poll(()=>page.evaluate(()=>{const n=document.querySelector('#newEntryReceipt').getBoundingClientRect(),r=document.querySelector('.entry-just-added').getBoundingClientRect(),top=document.querySelector('header').getBoundingClientRect().bottom,bottom=document.querySelector('#nav').getBoundingClientRect().top;return n.top>=top-1&&n.bottom<=bottom+1&&r.top>=top-1&&r.bottom<=bottom+1})).toBe(true);
  }
 });
+
+
+test('編集時に削除の代わりとなる除外と復旧方法を案内し、案内だけでは変更しない',async({page})=>{
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:568});await page.goto('/?demo');await page.locator('#nav [data-tab="list"]').click();await page.locator('#search').fill('ニトリ');const row=page.locator('#results [data-edit]');await row.click();
+  const status=page.locator('#entryStatus'),help=page.locator('#entryExclusionHelp');await expect(help).toContainText('削除の代わりに「除外」');await expect(help).toContainText('「除外済」を選び');await expect(help).toContainText('復旧できます');await expect(status).toHaveAttribute('aria-describedby','entryExclusionHelp');await expect(status).toHaveValue('confirmed');
+  await status.selectOption('excluded');await page.locator('#save').click();await page.getByRole('button',{name:'除外した明細を確認'}).click();await row.click();await expect(status).toHaveValue('excluded');await status.selectOption('confirmed');await page.locator('#save').click();await expect(row).toHaveCount(1);await expect(row).toContainText('確認済');
+  await page.locator('#nav [data-tab="add"]').click();await expect(page.locator('#entryExclusionHelp')).toHaveCount(0);await expect(page.locator('#entryStatus option[value="excluded"]')).toHaveCount(0);
+ }
+});
