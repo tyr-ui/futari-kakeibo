@@ -106,7 +106,7 @@ export function hasMailManualCandidate(row,matches){
 export function receiptTextReview(text){
  const normalized=text.normalize('NFKC');
  const lines=normalized.split(/\n/).map(s=>s.trim()).filter(Boolean);
- const dates=new Set([...normalized.matchAll(/(20\d{2})[年/.-](\d{1,2})[月/.-](\d{1,2})/g)].map(d=>`${d[1]}-${d[2].padStart(2,'0')}-${d[3].padStart(2,'0')}`));
+ const dates=new Set([...normalized.matchAll(/(?:^|[^\d])(20\d{2})[年/.-](\d{1,2})[月/.-](\d{1,2})(?!\d)/g)].map(d=>`${d[1]}-${d[2].padStart(2,'0')}-${d[3].padStart(2,'0')}`));
  const amounts=new Set();
  // Only an explicit payment label may carry a tax annotation. A generic
  // tax-inclusive total can still be a pre-discount subtotal.
