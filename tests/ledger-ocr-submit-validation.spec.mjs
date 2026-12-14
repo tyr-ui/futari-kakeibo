@@ -23,7 +23,7 @@ test('登録内容の入力エラーが出ても進行中の画像読み取り�
  await form.locator('#readImage').click();
  await page.waitForFunction(()=>typeof window.finishReceiptOcr==='function');
  await form.locator('#save').click();
- await expect(form.locator('#entryCategoryError')).toContainText('費目内訳の合計');
+ await expect(form.locator('#entryCategoryError')).toHaveText('費目を選択してください');
  await expect(form.locator('#single')).toBeFocused();
  await expect(form.locator('#single')).toHaveAttribute('aria-invalid','true');
  await expect(status).toContainText('端末内で読み取り中');
