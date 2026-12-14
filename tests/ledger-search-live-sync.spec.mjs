@@ -812,3 +812,29 @@ test('個人明細の保存応答だけが時間切れでも、そのまま再�
  await save.click();await expect(form.locator('#formError')).toContainText('二重登録を防ぐため');
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
 });
+
+
+test('費目未設定の保存エラーは費目欄に案内し、修正で解除する',async({page})=>{
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:664});await page.goto('/?demo=1');
+  await page.getByRole('button',{name:'個人家計',exact:true}).click();
+  await expect(page.getByText('共用家計は表示年を中心に取得します。',{exact:true})).toHaveCount(0);
+  await page.locator('#nav [data-tab="add"]').click();
+  const form=page.locator('#entry'),category=form.locator('#single');await form.locator('[name="store"]').fill('架空の店');await form.locator('[name="amount"]').fill('1234');
+  await form.locator('#save').click();await expect(category).toBeFocused();await expect(category).toHaveAttribute('aria-invalid','true');await expect(category).toHaveAccessibleDescription('費目内訳の合計を支出額に合わせてください');await expect(form.locator('#entryCategoryError')).toBeInViewport({ratio:1});
+  await category.selectOption('food');await expect(category).not.toHaveAttribute('aria-invalid','true');await expect(form.locator('#entryCategoryError')).toBeHidden();
+  await form.locator('#save').click();await expect(form).toHaveCount(0);
+  await page.getByRole('button',{name:'共用家計',exact:true}).click();await page.locator('#nav [data-tab="home"]').click();await expect(page.getByText('共用家計は表示年を中心に取得します。',{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ }
+});
+
+test('個人明細の保存応答がunavailableでも同期状態によらず再保存を止める',async({page})=>{
+ await page.setViewportSize({width:320,height:568});await mockFirebase(page,{allowDelayedSave:true});await page.goto('/');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();
+ const form=page.locator('#entry'),note=form.locator('#entryNote'),save=form.locator('#save');await note.fill('架空の通信障害メモ');
+ await page.evaluate(()=>{window.holdEntrySave=true});await save.click();await page.waitForFunction(()=>Boolean(window.rejectEntrySave));
+ await page.evaluate(()=>window.rejectEntrySave('unavailable'));
+ await expect(form.locator('#personalEntrySyncStatus')).toContainText('保存結果を確認できません');await expect(note).toHaveValue('架空の通信障害メモ');
+ await save.click();await expect(form.locator('#formError')).toContainText('二重登録を防ぐため');expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+});
