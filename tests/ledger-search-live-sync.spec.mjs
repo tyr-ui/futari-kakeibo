@@ -724,3 +724,26 @@ test('除外保存後の一覧同期が遅れても、確認操作で検索・�
  await expect(lookup).toHaveCount(0);
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
 });
+
+
+test('除外確認で対象が別状態なら、明示操作で通常一覧へ戻り検索・費目を保持する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await mockFirebase(page,{allowDelayedSave:true});
+ await page.goto('/');
+ await page.locator('#nav [data-tab="list"]').click();
+ const search=page.locator('#search'),filter=page.locator('#filter'),status=page.locator('#statusFilter');
+ await search.fill('スーパー');
+ await page.locator('#advancedFilters summary').click();
+ await filter.selectOption('food');await status.selectOption('confirmed');
+ const target=page.locator('#results [data-edit="0"]');
+ await target.click();await page.locator('#entryStatus').selectOption('excluded');await page.locator('#save').click();
+ await page.waitForFunction(()=>Boolean(window.applyFakeSave));
+ const reveal=page.getByRole('button',{name:'除外した明細を確認'}),normal=page.getByRole('button',{name:'通常の明細一覧で確認',exact:true});
+ await expect(reveal).toBeVisible();await expect(normal).toBeHidden();
+ await page.evaluate(()=>window.ledgerTestSnapshots.get('transactions')([{store:'架空スーパー本店',status:'pending'},'架空の文房具店']));
+ await expect(target).toHaveCount(0);
+ await reveal.click();await expect(normal).toBeVisible();await expect(status).toHaveValue('confirmed');
+ await normal.click();await expect(status).toHaveValue('');await expect(search).toHaveValue('スーパー');await expect(filter).toHaveValue('food');
+ await expect(target).toBeFocused();await expect(target).toContainText('未確定');await expect(reveal).toHaveCount(0);
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+});
