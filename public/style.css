@@ -68,3 +68,8 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .ledger-list .date-group .item{padding-block:7px;min-height:44px;gap:8px;}
 .ledger-list .date-group .item small{margin-top:1px;line-height:1.35;}
 .ledger-list .date-group .item .icon{width:28px;height:28px;}
+
+/* A cancelled or suppressed native confirmation must not look like a frozen navigation. */
+.draft-leave-notice{position:fixed;left:8px;right:8px;max-width:608px;margin:0 auto 8px;z-index:4;background:var(--card);color:var(--ink);border:1px solid var(--danger);border-radius:12px;padding:8px;display:flex;align-items:center;gap:8px;box-shadow:0 2px 12px #0002;}
+.draft-leave-notice p{flex:1;min-width:0;margin:0;font-size:.85rem;overflow-wrap:anywhere;}
+.draft-leave-notice button{flex:none;min-height:44px;min-width:44px;}
