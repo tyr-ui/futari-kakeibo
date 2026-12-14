@@ -357,10 +357,10 @@ test('要確認一覧から開いた明細を保存すると一覧に戻り続�
  await page.getByRole('button',{name:/架空確認A/}).click();
  await field(page,'note').fill('未保存');
  page.once('dialog',d=>d.dismiss());
- await page.getByRole('button',{name:'‹ 要確認一覧に戻る'}).click();
+ await page.getByRole('button',{name:'要確認一覧に戻る'}).click();
  await expect(field(page,'note')).toHaveValue('未保存');
  page.once('dialog',d=>d.accept());
- await page.getByRole('button',{name:'‹ 要確認一覧に戻る'}).click();
+ await page.getByRole('button',{name:'要確認一覧に戻る'}).click();
  await page.getByRole('button',{name:/架空確認A/}).click();
  await expect(field(page,'note')).toHaveValue('');
  await field(page,'status').selectOption('confirmed');
@@ -500,7 +500,7 @@ test('固定費から開いた明細は保存後も連続して照合できる',
  }
  const candidate=name=>page.locator('article.item').filter({hasText:name}).getByRole('button',{name:/確認済を確認/});
  await candidate('家賃').click();
- const back=page.getByRole('button',{name:'‹ 固定費一覧に戻る',exact:true});
+ const back=page.getByRole('button',{name:'固定費一覧に戻る',exact:true});
  await expect(back).toBeVisible();
  await field(page,'note').fill('架空の照合メモ');
  page.once('dialog',dialog=>dialog.dismiss());
@@ -624,7 +624,7 @@ test('固定費で予定より高い月の明細を参考表示し、元の一�
  await item.getByRole('button',{name:/参考明細を確認/}).click();
  await expect(field(page,'store')).toHaveValue('東京ガス');
  await expect(field(page,'amount')).toHaveValue('14500');
- await page.getByRole('button',{name:'‹ 固定費一覧に戻る',exact:true}).click();
+ await page.getByRole('button',{name:'固定費一覧に戻る',exact:true}).click();
  await item.getByRole('button',{name:'編集',exact:true}).click();
  await form.locator('[name=amount]').fill('14500');
  await form.locator('#fixedSave').click();
