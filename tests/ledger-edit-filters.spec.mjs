@@ -318,3 +318,52 @@ test('OCR後に利用日を空に戻すと警告が復帰し、再入力で解�
   await date.fill('2026-12-09');await expect(hint).toBeHidden();await expect(status).toContainText('利用日を入力しました');await date.fill('');await expect(hint).toBeVisible();await expect(jump).toBeVisible();await expect(status).toContainText('利用日が未入力です');await expect(status).not.toContainText('利用日を入力しました');await expect(status).toContainText('内訳・合計を確認');await date.fill('2026-12-10');await expect(hint).toBeHidden();await expect(jump).toBeHidden();await expect(status).toContainText('利用日を入力しました');await expect(status).not.toContainText('利用日が未入力です');
  }
 });
+
+test('未保存案内を閉じると家計を切り替えず最後の編集欄から入力を再開できる',async({page})=>{
+ for(const [width,scope,next] of [[320,'shared','personal'],[390,'personal','shared']]){
+  await page.setViewportSize({width,height:568});
+  await page.goto('/?demo');
+  if(scope==='personal')await page.locator('[data-mode="personal"]').click();
+  await page.locator('#nav [data-tab="add"]').click();
+  await page.evaluate(()=>document.documentElement.style.fontSize='125%');
+  const store=page.locator('#entryStore'),note=page.locator('#entryNote');
+  await store.fill('架空の入力再開テスト');
+  await note.fill('編集を継続');
+  await page.locator('[data-mode="'+next+'"]').click();
+  const notice=page.locator('#draftLeaveNotice');
+  await notice.getByRole('button',{name:'閉じる',exact:true}).click();
+  await expect(note).toBeFocused();
+  await expect(note).toBeInViewport();
+  await expect(page.locator('[data-mode="'+scope+'"]')).toHaveAttribute('aria-pressed','true');
+  await expect(note).toHaveValue('編集を継続');
+  await store.fill('架空の編集後店舗');
+  await page.locator('#nav [data-tab="home"]').click();
+  await notice.getByRole('button',{name:'閉じる',exact:true}).click();
+  await expect(store).toBeFocused();
+  await expect(store).toBeInViewport();
+  await expect(store).toHaveValue('架空の編集後店舗');
+  await expect(notice).toHaveCount(0);
+ }
+});
+
+for(const [scope,width,height] of [['shared',320,568],['personal',390,844]])test(scope+' 未保存のレシートを折りたたんで移動を中止したら、内容を開かず見出しへ戻る',async({page})=>{
+  page.on('dialog',dialog=>dialog.dismiss());
+  await page.setViewportSize({width,height});
+  await page.goto('/?demo');
+  if(scope==='personal')await page.locator('[data-mode="personal"]').click();
+  await page.locator('#nav [data-tab="add"]').click();
+  const summary=page.locator('#receipt-tools summary').first(),ocr=page.locator('#ocr');
+  await summary.click();
+  await ocr.fill('架空スーパー 1234円');
+  await summary.click();
+  await expect(ocr).toBeHidden();
+  await page.locator('#nav [data-tab="list"]').click();
+  await page.locator('#draftLeaveNotice').getByRole('button',{name:'閉じる',exact:true}).click();
+  await expect(summary).toBeFocused({timeout:1800});
+  await expect(summary).toBeInViewport();
+  await expect(ocr).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(ocr).toBeVisible();
+  await expect(ocr).toHaveValue('架空スーパー 1234円');
+  await expect(page.locator('[data-mode="'+scope+'"]')).toHaveAttribute('aria-pressed','true');
+});
