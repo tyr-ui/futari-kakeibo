@@ -49,7 +49,7 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
      get:async()=>snap({updatedAt:serverTimestamp()}),
      set:(ref,data)=>{window.applyFakeSave=()=>window.ledgerTestSnapshots.get(ref.path.split('/')[0])([data,'架空の文房具店']);}
     });
-    if(window.holdEntrySave)await new Promise(resolve=>{window.finishEntrySave=resolve});
+    if(window.holdEntrySave)await new Promise((resolve,reject)=>{window.finishEntrySave=resolve;window.rejectEntrySave=()=>reject(Error('架空の保存応答エラー'))});
     return result;
    };
    export const onSnapshot=(ref,opts,next,error)=>{
@@ -764,10 +764,39 @@ test('個人明細の保存中にアクセス権を失った場合は保存結�
  await page.evaluate(()=>window.ledgerTestSnapshotErrors.get('personalTransactions')({code:'permission-denied'}));
  const error=page.getByRole('alert');await expect(page.locator('#entry')).toHaveCount(0);
  await expect(error).toContainText('保存処理の結果は確認できません');await expect(error).not.toContainText('保存はしていません');
+ await expect(error).toContainText('保存内容が反映されていない場合だけ再入力');
  await page.evaluate(()=>window.finishEntrySave());
  await expect(page.locator('#entry')).toHaveCount(0);await expect(error).toContainText('保存処理の結果は確認できません');
  await page.getByRole('button',{name:'再試行',exact:true}).click();
  await expect(page.locator('.scope-indicator').first()).toContainText('個人家計');
  await expect(page.locator('#entry')).toHaveCount(0);
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+});
+
+
+test('個人明細の保存中に一時同期障害が起きても、成功応答があれば再入力不要と案内する',async({page})=>{
+ await page.setViewportSize({width:390,height:664});await mockFirebase(page,{allowDelayedSave:true});await page.goto('/');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();
+ const form=page.locator('#entry');await form.locator('#entryNote').fill('架空の保存中メモ');
+ await page.evaluate(()=>{window.holdEntrySave=true});await form.locator('#save').click();await page.waitForFunction(()=>Boolean(window.finishEntrySave));
+ await page.evaluate(()=>window.ledgerTestSnapshotErrors.get('personalTransactions')({code:'unavailable'}));
+ await expect(form.locator('#personalEntrySyncStatus')).toContainText('保存処理の結果はまだ確認できません');await expect(form.locator('#entryNote')).toHaveValue('架空の保存中メモ');
+ await page.evaluate(()=>window.finishEntrySave());await expect(form).toHaveCount(0);
+ await expect(page.getByRole('alert')).toContainText('明細は保存されましたが、一覧を同期できません');await expect(page.getByRole('alert')).toContainText('再入力は不要です');
+ await page.getByRole('button',{name:'再試行',exact:true}).click();await expect(page.locator('.scope-indicator').first()).toContainText('個人家計');
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+});
+
+
+test('個人明細の保存応答エラーと同期障害が重なった場合、同期復旧後も再保存を止める',async({page})=>{
+ await page.setViewportSize({width:320,height:568});await mockFirebase(page,{allowDelayedSave:true});await page.goto('/');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();
+ const form=page.locator('#entry'),note=form.locator('#entryNote'),save=form.locator('#save');await note.fill('架空の保存結果不明メモ');
+ await page.evaluate(()=>{window.holdEntrySave=true});await save.click();await page.waitForFunction(()=>Boolean(window.rejectEntrySave));
+ await page.evaluate(()=>{window.ledgerTestSnapshotErrors.get('personalTransactions')({code:'unavailable'});window.rejectEntrySave()});
+ await expect(form.locator('#personalEntrySyncStatus')).toContainText('保存結果を確認できません');await expect(note).toHaveValue('架空の保存結果不明メモ');
+ await form.getByRole('button',{name:'個人明細の同期を再試行'}).click();
+ await expect(form.locator('#personalEntrySyncStatus')).toContainText('前回の保存結果は不明');await expect(note).toHaveValue('架空の保存結果不明メモ');
+ await save.click();await expect(form.locator('#formError')).toContainText('二重登録を防ぐため');await expect(note).toHaveValue('架空の保存結果不明メモ');
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
 });
