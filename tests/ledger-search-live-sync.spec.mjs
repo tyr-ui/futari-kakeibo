@@ -22,6 +22,7 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
    window.ledgerTestBudgetWrites=0;
    const allowDelayedSave=${allowDelayedSave};
    export const getDocsFromServer=ref=>new Promise((resolve,reject)=>{
+    if(allowDelayedSave&&ref.path==='transactions'&&window.failSharedCheck){reject(Object.assign(Error('架空の事前照合エラー'),{code:'unavailable'}));return;}
     if(allowDelayedSave&&ref.path==='transactions'){resolve(snap(undefined,[]));return;}
     if(ref.path==='personalSettings/sample-a/bankCandidates'){
      resolve(snap(undefined,[{id:'bank_'+'a'.repeat(64),data:()=>({ownerUid:'sample-a',scope:'personal',kind:'incoming',date,amount:1234,review:'unreviewed'})}]));
@@ -878,4 +879,58 @@ for(const scope of ['shared','personal'])for(const dismissEarly of [false,true])
   await expect(row).toBeFocused();
   await expect(row).toBeInViewport();
  }
+});
+
+for(const [code,width,height] of [['deadline-exceeded',320,568],['unavailable',390,844]])test('共用の新規明細の保存応答が不明なら入力を保持し、そのまま再送しない '+code,async({page})=>{
+ await page.setViewportSize({width,height});
+ await page.emulateMedia({colorScheme:width===320?'dark':'light'});
+ await mockFirebase(page,{allowDelayedSave:true});
+ await page.goto('/');
+ await page.evaluate(()=>document.documentElement.style.fontSize='125%');
+ await page.locator('#nav [data-tab=add]').click();
+ const form=page.locator('#entry'),store=form.locator('#entryStore'),amount=form.locator('[name=amount]'),save=form.locator('#save'),message=form.locator('#formError');
+ await store.fill('架空の共用新規店舗');
+ await amount.fill('1234');
+ await form.locator('#single').selectOption('daily');
+ await page.evaluate(()=>{window.holdEntrySave=true});
+ await save.click();
+ await page.waitForFunction(()=>Boolean(window.rejectEntrySave),null,{timeout:4000});
+ await page.evaluate(code=>{window.holdEntrySave=false;window.rejectEntrySave(code)},code);
+ await expect(save).toBeEnabled();
+ await expect(message).toContainText('共用家計の保存結果を確認できません');
+ await expect(message).toBeFocused();
+ const box=await message.boundingBox(),nav=await page.locator('#nav').boundingBox();
+ expect(box.y+box.height).toBeLessThanOrEqual(nav.y);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ // Even if a late snapshot arrives, never treat a second submit as a new transaction.
+ if(code==='unavailable')await page.evaluate(()=>window.applyFakeSave());
+ await save.click();
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+ await expect(message).toContainText('二重登録を防ぐため');
+ await expect(message).toBeFocused();
+ await expect(message).toBeInViewport();
+ await expect(store).toHaveValue('架空の共用新規店舗');
+ await expect(amount).toHaveValue('1234');
+ await expect(page.locator('#newEntryReceipt')).toHaveCount(0);
+ await page.locator('[data-mode=personal]').click();
+ await expect(page.locator('#draftLeaveNotice')).toBeVisible();
+ await expect(page.locator('[data-mode=shared]')).toHaveAttribute('aria-pressed','true');
+ await expect(store).toHaveValue('架空の共用新規店舗');
+});
+
+test('共用の新規登録前の照合失敗では保存をロックせず、通信回復後に一度登録できる',async({page})=>{
+ await mockFirebase(page,{allowDelayedSave:true});
+ await page.goto('/');
+ await page.locator('#nav [data-tab=add]').click();
+ await page.locator('#entryStore').fill('架空の照合再試行');
+ await page.locator('#entry [name=amount]').fill('1234');
+ await page.locator('#single').selectOption('daily');
+ await page.evaluate(()=>{window.failSharedCheck=true});
+ await page.locator('#save').click();
+ await expect(page.locator('#formError')).toContainText('架空の事前照合エラー');
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
+ await page.evaluate(()=>{window.failSharedCheck=false});
+ await page.locator('#save').click();
+ await expect(page.locator('#newEntryReceipt')).toBeVisible();
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
 });
