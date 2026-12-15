@@ -80,3 +80,5 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 
 /* Reserve the measured notice height, including larger text and wrapped lines. */
 #app{padding-bottom:calc(108px + var(--draft-notice-space,0px));}
+
+.shared-save-result-action{min-height:44px;max-width:100%;overflow-wrap:anywhere;}
