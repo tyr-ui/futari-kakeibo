@@ -694,6 +694,8 @@ test('家計のJSONの対象を明示し、形式確認で明細や固定費を�
  await tab(page,'review').click();
  await expect(page.getByRole('heading',{name:'バックアップ（共用家計）',exact:true})).toBeVisible();
  await expect(page.locator('#ledgerBackupPanel')).toContainText('年払いの固定費は対象外です。');
+ await expect(page.locator('#ledgerBackupPanel')).toContainText('デモでは形式確認のみです。本番では固定費の不足分のみ復元可能です（明細・予算は未対応）。');
+ await expect(page.locator('#fixedRestoreReview')).toHaveCount(0);
  await expect(page.locator('#backupLastStarted')).toHaveText('デモでは書き出し開始日時を記録しません。');
  let message='';
  page.once('dialog',d=>{message=d.message();return d.accept()});
@@ -831,6 +833,8 @@ test('年払い対応の通常画面から新形式JSONを保存し、旧形式�
  const file=page.getByLabel('保存したJSONの形式を確認');
  const check=async value=>file.setInputFiles({name:'check.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value))});
  await check(shared);await expect(page.locator('#backupLedgerStatus')).toContainText('年払いの固定費 1件');
+ await expect(page.locator('#ledgerBackupPanel')).toContainText('デモでは形式確認のみです。本番では固定費の不足分のみ復元可能です（明細・予算は未対応）。');
+ await expect(page.locator('#fixedRestoreReview')).toHaveCount(0);
  await check({...shared,fixedCosts:[{...shared.fixedCosts[0],paymentMonth:13}]});
  await expect(page.locator('#backupLedgerStatus')).toContainText('支払周期・支払月');
  await check({...shared,format:'futari-ledger-backup-v1',fixedCosts:[]});
