@@ -870,3 +870,35 @@ test('ホーム補助文字のコントラストと操作領域を明暗・320/3
   expect(metrics.overflow).toBe(false);
  }
 });
+
+test('keyboard previous month keeps its focus for consecutive navigation',async({page})=>{
+ await page.route(/.*/,r=>r.request().url().startsWith('http://127.0.0.1:4178/')?r.continue():r.abort());
+ await page.setViewportSize({width:320,height:568});
+ await page.clock.setFixedTime(new Date('2026-12-15T08:00:00Z'));
+ await page.goto('/?demo=1');
+ const prev=page.getByRole('button',{name:'前月',exact:true});
+ const month=page.getByLabel('表示月',{exact:true});
+ await expect(month).toHaveValue('2026-12');
+ await prev.focus();await page.keyboard.press('Enter');
+ await expect(month).toHaveValue('2026-11');
+ await expect(prev).toBeFocused({timeout:2000});
+ await page.keyboard.press('Enter');await expect(month).toHaveValue('2026-10');
+});
+
+test('month paging preserves keyboard focus in list but does not force focus on click',async({page})=>{
+ await page.route(/.*/,r=>r.request().url().startsWith('http://127.0.0.1:4178/')?r.continue():r.abort());
+ await page.clock.setFixedTime(new Date('2026-12-15T08:00:00Z'));
+ await page.goto('/?demo=1');
+ await page.locator('#nav [data-tab=list]').click();
+ const prev=page.getByRole('button',{name:'前月',exact:true});
+ const next=page.getByRole('button',{name:'翌月',exact:true});
+ const month=page.getByLabel('表示月',{exact:true});
+ await prev.click();
+ await expect(month).toHaveValue('2026-11');await expect(prev).not.toBeFocused();
+ await next.focus();await page.keyboard.press('Space');
+ await expect(month).toHaveValue('2026-12');await expect(next).toBeFocused();
+ await prev.focus();await page.keyboard.press('Enter');
+ const today=page.getByRole('button',{name:'今月に戻る',exact:true});
+ await today.focus();await page.keyboard.press('Enter');
+ await expect(today).toHaveCount(0);await expect(month).toBeFocused();
+});
