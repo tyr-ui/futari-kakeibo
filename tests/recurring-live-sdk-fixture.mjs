@@ -1,4 +1,5 @@
 // Loaded only through a Playwright route. No external network or real credentials.
+import {singleParts} from './core.mjs';
 let clock=1;
 const timestamp=(n=clock++)=>({n,isEqual(other){return this.n===other?.n}});
 const plan=(name,amount,extra={})=>({name,amount,day:31,category:'other',active:true,createdBy:'a',updatedBy:'a',createdAt:timestamp(),updatedAt:timestamp(),...extra});
@@ -13,6 +14,13 @@ const docs=new Map([
 if(new URLSearchParams(location.search).has('fixedDetails')){
  docs.set('fixedCosts/stopped',plan('架空停止月払い',500,{active:false,day:10}));
  docs.set('annualFixedCosts/stopped-annual',plan('架空停止年払い',2400,{active:false,cycle:'annual',paymentMonth:2,day:28}));
+}
+if(new URLSearchParams(location.search).has('backupRoundtrip')){
+ const expense=(store,amount)=>({date:'2026-01-01',store,amount,kind:'expense',paymentMethod:'cash',housingSupport:false,parts:singleParts('food',amount),source:'manual',status:'confirmed',note:'架空の往復検証',createdBy:'a',updatedBy:'a',createdAt:timestamp(),updatedAt:timestamp()});
+ docs.set('transactions/shared-expense',expense('架空共用明細',4321));
+ docs.set('personalTransactions/own-expense',{...expense('架空本人明細',1234),ownerUid:'a',visibility:'private'});
+ docs.set('settings/budget',{amount:45000,housingSupport:0});
+ docs.set('personalSettings/a',{amount:23000,housingSupport:0});
 }
 const metadata={fromCache:false,hasPendingWrites:false};
 const auth={currentUser:{uid:'a'}};

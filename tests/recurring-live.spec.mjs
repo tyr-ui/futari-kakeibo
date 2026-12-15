@@ -11,7 +11,7 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
   if(url.pathname==='/__/firebase/init.json')return route.fulfill({contentType:'application/json',body:'{"projectId":"demo-recurring-ui"}'});
   return route.continue();
  });
- await page.goto('/');
+ await page.goto('/?backupRoundtrip');
  await expect(page.getByText('操作対象：共用家計',{exact:true})).toBeVisible();
  await expect(page.getByText('ホームは月払いのみ。',{exact:false})).toBeVisible();
  await page.locator('#nav [data-tab="review"]').click();
@@ -54,6 +54,9 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  await page.getByRole('button',{name:'この家計のJSONを保存'}).click();
  const backup=JSON.parse(await readFile(await (await event).path(),'utf8'));
  expect(backup.scope).toBe('personal');
+ expect(backup.transactions).toHaveLength(1);
+ expect(backup.transactions[0]).toMatchObject({id:'own-expense',store:'架空本人明細',amount:1234,visibility:'private'});
+ expect(backup.budget).toEqual({amount:23000,housingSupport:0});
  expect(backup.fixedCosts).toHaveLength(1);
  expect(backup.fixedCosts[0]).toMatchObject({name:'架空個人年会費',amount:6000,cycle:'annual',paymentMonth:7});
  const reads=await page.evaluate(()=>window.recurringTest.reads);
@@ -70,6 +73,35 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  await page.getByRole('button',{name:'固定費を管理'}).click();
  await expect(page.getByText('架空復元会費',{exact:true})).toBeVisible();
  await expect(page.locator('#recurringTotals')).toContainText('9,000円');
+
+ // Write -> read -> re-export through the same production UI against a synthetic SDK.
+ // Only missing fixed-cost records are restorable; transactions and budget must stay intact.
+ await page.locator('#nav [data-tab="review"]').click();
+ const exportAgain=async()=>{
+  page.once('dialog',d=>d.accept());
+  const event=page.waitForEvent('download');
+  await page.getByRole('button',{name:'この家計のJSONを保存'}).click();
+  return JSON.parse(await readFile(await (await event).path(),'utf8'));
+ };
+ const canonical=backup=>({...backup,transactions:[...backup.transactions].sort((a,b)=>a.id.localeCompare(b.id)),fixedCosts:[...backup.fixedCosts].sort((a,b)=>a.id.localeCompare(b.id))});
+ const after=await exportAgain();
+ expect(canonical(after)).toEqual(canonical(restored));
+ await page.locator('#checkLedgerBackup').setInputFiles({name:'roundtrip.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(after))});
+ await expect(page.locator('#fixedRestoreReview')).toContainText('追加 0件、競合 0件');
+ await expect(page.getByRole('button',{name:/不足している固定費.*復元/})).toHaveCount(0);
+ expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual(['annualFixedCosts/fee','personalSettings/a/annualFixedCosts/missing-fee']);
+ await page.locator('[data-mode="shared"]').click();
+ const shared=await exportAgain();
+ expect(shared.scope).toBe('shared');
+ expect(shared.transactions).toHaveLength(1);
+ expect(shared.transactions[0]).toMatchObject({id:'shared-expense',store:'架空共用明細',amount:4321});
+ expect(shared.transactions[0]).not.toHaveProperty('visibility');
+ expect(shared.budget).toEqual({amount:45000,housingSupport:0});
+ expect(shared.fixedCosts.map(x=>x.id).sort()).toEqual(['fee','rent']);
+ await page.locator('#checkLedgerBackup').setInputFiles({name:'wrong-scope.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(after))});
+ await expect(page.locator('#backupLedgerStatus')).toContainText('現在の家計とは範囲が異なります。');
+ await expect(page.locator('#fixedRestoreReview')).toBeHidden();
+ expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual(['annualFixedCosts/fee','personalSettings/a/annualFixedCosts/missing-fee']);
 });
 
 
