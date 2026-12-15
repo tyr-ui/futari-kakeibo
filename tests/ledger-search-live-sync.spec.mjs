@@ -59,7 +59,7 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
      const emit=(stores,firstId)=>next(snap(undefined,stores.map((store,i)=>({id:i===0&&firstId?firstId:String(i),data:()=>({ownerUid:'sample-a',date,amount:900,parts:{food:900},status:'confirmed',kind:'expense',source:'manual',note:'',...(typeof store==='string'?{store}:store)})}))));
      window.ledgerTestSnapshots.set(ref.path,emit);
      window.ledgerTestSnapshotErrors.set(ref.path,error);
-     if(ref.path!=='personalTransactions'||!window.deferPersonalSnapshot)queueMicrotask(()=>emit(['架空スーパー本店','架空の文房具店']));
+     if(ref.path==='personalTransactions'?!window.deferPersonalSnapshot:!window.deferSharedYearSnapshot)queueMicrotask(()=>emit(['架空スーパー本店','架空の文房具店']));
     }else if(${budgetSnapshots}&&(ref.path==='settings/budget'||ref.path==='personalSettings/sample-a')){
      const emit=budget=>next(snap(budget));
      window.ledgerTestSnapshots.set(ref.path,emit);
@@ -1070,4 +1070,28 @@ for(const variant of ['changed','ocr','both'])test('ブラウザーの確認な�
  await expect(form.locator('[name=amount]')).toHaveValue('1234');
  expect(await page.evaluate(()=>window.ocrTerminated??0)).toBe(0);
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+});
+
+for(const stay of [true,false])test('共用家計の年またぎ同期で月ボタンのキーボード操作を継続する '+(stay?'継続':'途中移動'),async({page})=>{
+ await mockFirebase(page);
+ await page.setViewportSize({width:320,height:568});
+ await page.clock.setFixedTime(new Date('2027-01-15T08:00:00Z'));
+ await page.goto('/');
+ const previous=page.getByRole('button',{name:'前月',exact:true});
+ const month=page.getByLabel('表示月',{exact:true});
+ await expect(month).toHaveValue('2027-01');
+ await page.evaluate(()=>{window.deferSharedYearSnapshot=true;window.oldYearEmit=window.ledgerTestSnapshots.get('transactions')});
+ await previous.focus();
+ await page.keyboard.press('Enter');
+ const syncing=page.getByText('表示年の共用明細を同期中…',{exact:true});
+ await expect(syncing).toBeFocused({timeout:2500});
+ await page.evaluate(()=>window.oldYearEmit([]));
+ await expect(syncing).toBeVisible();
+ const outside=page.locator('#logout');
+ if(!stay){await outside.focus();await expect(outside).toBeFocused()}
+ await page.evaluate(()=>window.ledgerTestSnapshots.get('transactions')([]));
+ await expect(month).toHaveValue('2026-12');
+ if(stay){await expect(previous).toBeFocused();await page.keyboard.press('Enter');await expect(month).toHaveValue('2026-11')}
+ else await expect(outside).toBeFocused();
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
 });
