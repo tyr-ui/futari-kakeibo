@@ -108,19 +108,37 @@ function showUnknownSharedSave(form,attemptId){
   check.type='button';check.className='shared-save-result-action';check.textContent='入力を残して登録結果を確認';
   view.type='button';view.className='shared-save-result-action';view.textContent='登録済みの明細を見る';view.hidden=true;
   result.setAttribute('role','status');
+  const warning=document.createElement('section'),warningText=document.createElement('p'),keep=document.createElement('button'),open=document.createElement('button');
+  warning.className='card';warning.hidden=true;warning.setAttribute('aria-label','登録済み明細を開く前の確認');
+  warningText.setAttribute('role','status');keep.type=open.type='button';
+  keep.textContent='入力に戻る';open.textContent='破棄して明細を開く';
+  warning.append(warningText,keep,open);
+  const hideWarning=()=>{warning.hidden=true;warningText.textContent='';open.onclick=null};
+  keep.onclick=()=>{hideWarning();view.focus()};
+  warning.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();keep.click()}};
   const report=found=>{
+   hideWarning();
    result.textContent=found?'今回の明細は共用家計に反映されています。再登録は不要です。':'現在の同期内容では今回の明細を確認できません。未登録とは限らないため、時間をおいて再確認してください。';
    view.hidden=!found;
   };
   check.onclick=()=>{if(currentForm())report(matchingRow())};
-  view.onclick=()=>{
+  const openRow=({signature,controller}={})=>{
    if(!currentForm())return;
    const row=matchingRow();
    if(!row){report(null);check.focus();return}
-   // Only bypass the generic dirty warning for the unchanged submitted draft.
-   const changed=draftSignature()!==attemptDraft,reading=Boolean(ocrController);
+   clearDraftLeaveNotice();
+   // Do not discard a new draft or a different OCR job under an older confirmation.
+   const nextSignature=draftSignature(),nextController=ocrController;
+   const changed=nextSignature!==attemptDraft,reading=Boolean(nextController);
    const warnings=[changed?'保存結果が不明になった後の入力変更は保存されません。':'',reading?'処理中の読み取りは中止されます。':''].filter(Boolean);
-   if(warnings.length&&!confirm(warnings.join('\n')+'\n登録済み明細を開きますか？'))return;
+   if(warnings.length&&(signature!==nextSignature||controller!==nextController)){
+    warningText.textContent=warnings.join(' ');
+    warning.hidden=false;
+    open.onclick=()=>openRow({signature:nextSignature,controller:nextController});
+    keep.focus();
+    return;
+   }
+   hideWarning();
    abortOcr();draftBaseline=null;tab='list';entryReturn='list';edit=null;fixedEdit=null;liveFixed=null;entryExclusionNotice=null;newEntryReceipt=null;
    if(!matchesListFilter(row))filter='';
    if(!matchesListStatus(row))statusFilter=row.status==='excluded'?'excluded':'';
@@ -129,7 +147,8 @@ function showUnknownSharedSave(form,attemptId){
    entryEditLanding={scope:'shared',uid,month:savedMonth,date:row.date,id:row.id,anchor:null};
    changeMonth(savedMonth);
   };
-  message.after(check,result,view);
+  view.onclick=()=>openRow();
+  message.after(check,result,view,warning);
  }
  message.tabIndex=-1;
  // The form remains inert until the submit handler's finally block releases it.
