@@ -285,3 +285,51 @@ test('書き出し開始日時は本人・端末・家計別、失敗や取消�
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual([]);
 });
+
+test('共有メール取込状況の再取得は情報源の時刻と取得時刻を区別し、書込せず個人家計に混入しない',async({page})=>{
+ const sdk=await readFile('tests/recurring-live-sdk-fixture.mjs','utf8');
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!=='http://127.0.0.1:4178')return route.abort();
+  if(url.pathname==='/firebase-sdk.mjs')return route.fulfill({contentType:'text/javascript',body:sdk});
+  if(url.pathname==='/__/firebase/init.json')return route.fulfill({json:{projectId:'demo-recurring-ui'}});
+  return route.continue();
+ });
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:568});
+  await page.goto('/');
+  await page.locator('#nav [data-tab="review"]').click();
+  const panel=page.locator('#mailSyncPanel'),read=panel.getByRole('button',{name:'再取得',exact:true}),status=panel.locator('#mailSyncReadStatus'),details=panel.locator('#mailSyncDetails');
+  await expect(status).toContainText('メール取込を実行する操作ではありません');
+  await page.evaluate(()=>window.recurringTest.setSync({lastRun:'2026-01-01T00:00:00Z',lastSuccess:'2026-01-01T00:00:00Z',message:'架空の成功記録'}));
+  await read.click();
+  await expect(details).toContainText('最終成功 2026/01/01 09:00');
+  await expect(details).toContainText('架空の成功記録');
+  await expect(status).toContainText('状況の取得：');
+  await expect(status).toContainText('メール取込は実行していません');
+  await page.evaluate(()=>{window.recurringTest.failSync=true});
+  await read.click();
+  await expect(status).toContainText('表示は以前の情報です');
+  await expect(details).toContainText('架空の成功記録');
+  await page.evaluate(()=>{window.recurringTest.failSync=false;window.recurringTest.syncCache=true});
+  await read.click();
+  await expect(status).toContainText('表示は以前の情報です');
+  await page.evaluate(()=>{window.recurringTest.syncCache=false;window.recurringTest.holdSync=true});
+  await read.click();
+  await expect(read).toBeDisabled();
+  await expect(status).toContainText('取込状況を取得中');
+  await page.locator('[data-mode="personal"]').click();
+  await expect(panel).toHaveCount(0);
+  await page.evaluate(()=>{window.recurringTest.holdSync=false;window.recurringTest.releaseSync?.()});
+  await expect(page.getByText('架空の成功記録',{exact:true})).toHaveCount(0);
+  await page.locator('[data-mode="shared"]').click();
+  await expect(panel).toBeVisible();
+  await page.evaluate(()=>window.recurringTest.setSync(null));
+  await read.click();
+  await expect(details).toContainText('未接続・実行状況未確認');
+  await expect(status).toContainText('状況の取得：');
+  expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual([]);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  expect((await read.boundingBox()).height).toBeGreaterThanOrEqual(44);
+ }
+});

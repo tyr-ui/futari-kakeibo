@@ -26,6 +26,7 @@ const metadata={fromCache:false,hasPendingWrites:false};
 const auth={currentUser:{uid:'a'}};
 const control={failAnnual:true,holdAnnual:false,release:null,reads:[],writes:[],changeOnSecondRead:false};
 window.recurringTest=control;
+control.setSync=value=>{if(value===null)docs.delete('sync/status');else docs.set('sync/status',value)};
 const ref=(kind,...segments)=>({kind,path:segments.join('/')});
 const snap=p=>({id:p.split('/').at(-1),exists:()=>docs.has(p),data:()=>docs.get(p),metadata});
 const querySnap=p=>({metadata,docs:[...docs.keys()].filter(k=>k.startsWith(p+'/')&&k.split('/').length===p.split('/').length+1).map(snap)});
@@ -34,7 +35,15 @@ const firestore={
  doc:(_db,...p)=>ref('doc',...p),collection:(_db,...p)=>ref('collection',...p),
  query:r=>r,where:()=>null,orderBy:()=>null,
  initializeFirestore:()=>({}),memoryLocalCache:()=>({}),
- getDocFromServer:async r=>read(r),
+ getDocFromServer:async r=>{
+  if(r.path==='sync/status'){
+   control.reads.push(r.path);
+   if(control.failSync)throw Error('synthetic sync read failure');
+   if(control.holdSync)await new Promise(resolve=>{control.releaseSync=resolve});
+   if(control.syncCache)return {...read(r),metadata:{fromCache:true,hasPendingWrites:false}};
+  }
+  return read(r);
+ },
  getDocsFromServer:async r=>{
   control.reads.push(r.path);
   if(control.changeOnSecondRead&&r.path==='personalSettings/a/annualFixedCosts'&&control.reads.filter(p=>p===r.path).length===2){const key=r.path+'/private';docs.set(key,{...docs.get(key),updatedAt:timestamp()});control.changeOnSecondRead=false}
