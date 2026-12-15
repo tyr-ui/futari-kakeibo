@@ -693,6 +693,7 @@ test('家計のJSONの対象を明示し、形式確認で明細や固定費を�
  await expect(form).toHaveCount(0);
  await tab(page,'review').click();
  await expect(page.locator('#ledgerBackupPanel')).toContainText('年払いの固定費は対象外です。');
+ await expect(page.locator('#backupLastStarted')).toHaveText('デモでは書き出し開始日時を記録しません。');
  let message='';
  page.once('dialog',d=>{message=d.message();return d.accept()});
  const download=page.waitForEvent('download');
@@ -713,6 +714,8 @@ test('家計のJSONの対象を明示し、形式確認で明細や固定費を�
  await expect(page.locator('#backupLedgerStatus')).toContainText('この形式の対象は月払いです。');
  page.once('dialog',d=>d.accept());const again=page.waitForEvent('download');await page.getByRole('button',{name:'この家計のJSONを保存'}).click();
  expect(JSON.parse(await (await import('node:fs/promises')).readFile(await (await again).path(),'utf8'))).toEqual(saved);
+ await expect(page.locator('#backupLastStarted')).toHaveText('デモでは書き出し開始日時を記録しません。');
+ expect(await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('futari-backup-started-v1:')))).toEqual([]);
 });
 
 test('個人カード通知は本人の新規入力だけに使い、確認後も保存前は未登録',async({page})=>{

@@ -214,3 +214,59 @@ test('固定費の保存に変更がない場合は通信せず、年払いの�
  await page.locator('article.item').filter({hasText:'架空共用年会費'}).getByRole('button',{name:'編集',exact:true}).click();
  await expect(form.getByLabel('支払月')).toHaveValue('7');
 });
+
+test('書き出し開始日時は本人・端末・家計別、失敗や取消では更新しない',async({page})=>{
+ const sdk=await readFile('tests/recurring-live-sdk-fixture.mjs','utf8');
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!=='http://127.0.0.1:4178')return route.abort();
+  if(url.pathname==='/firebase-sdk.mjs')return route.fulfill({contentType:'text/javascript',body:sdk});
+  if(url.pathname==='/__/firebase/init.json')return route.fulfill({json:{projectId:'demo-recurring-ui'}});
+  return route.continue();
+ });
+ await page.setViewportSize({width:320,height:568});
+ await page.goto('/');
+ const review=page.locator('#nav [data-tab="review"]'),label=page.locator('#backupLastStarted'),button=page.locator('#backupLedger');
+ const key=scope=>'futari-backup-started-v1:a:'+scope;
+ const stored=scope=>page.evaluate(k=>localStorage.getItem(k),key(scope));
+ await review.click();
+ await expect(label).toContainText('この端末・本人の共用家計の最終書き出し開始：');
+ await expect(label).toContainText('未記録');
+ await expect(label).toContainText('保存完了は保証しません');
+ page.once('dialog',d=>d.dismiss());await button.click();
+ expect(await stored('shared')).toBeNull();
+ page.once('dialog',d=>d.accept());await button.click();
+ await expect(page.locator('#backupLedgerStatus')).toContainText('保存できませんでした');
+ expect(await stored('shared')).toBeNull();
+ await page.locator('[data-mode="personal"]').click();
+ await expect(label).toContainText('この端末・本人の個人家計の最終書き出し開始：');
+ await expect(label).toContainText('未記録');
+ const download=async()=>{page.once('dialog',d=>d.accept());const event=page.waitForEvent('download');await button.click();await event;await expect(page.locator('#backupLedgerStatus')).toContainText('JSONの保存を開始しました。')};
+ await download();
+ const personalStamp=await stored('personal');
+ expect(personalStamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+ await expect(label).toContainText('日本時間');
+ await expect(label).not.toContainText('未記録');
+ expect(await stored('shared')).toBeNull();
+ await page.reload();
+ await expect(page.getByText('操作対象：共用家計',{exact:true})).toBeVisible();
+ await review.click();
+ await expect(label).toContainText('未記録');
+ await page.locator('[data-mode="personal"]').click();
+ await expect(label).toContainText('日本時間');
+ expect(await stored('personal')).toBe(personalStamp);
+ await page.locator('[data-mode="shared"]').click();
+ await expect(label).toContainText('この端末・本人の共用家計の最終書き出し開始：');
+ await page.evaluate(()=>{window.recurringTest.failAnnual=false;const set=Storage.prototype.setItem;window.restoreBackupStorage=()=>{Storage.prototype.setItem=set};Storage.prototype.setItem=function(k,v){if(k.startsWith('futari-backup-started-v1:'))throw new DOMException('full','QuotaExceededError');return set.call(this,k,v)}});
+ try{
+  await download();
+  await expect(page.locator('#backupLedgerStatus')).toContainText('最終書き出し開始日時を端末に保存できませんでした');
+  await expect(label).toContainText('未記録');
+  expect(await stored('shared')).toBeNull();
+ }finally{await page.evaluate(()=>window.restoreBackupStorage())}
+ await download();
+ expect(await stored('shared')).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+ expect(await stored('personal')).toBe(personalStamp);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual([]);
+});
