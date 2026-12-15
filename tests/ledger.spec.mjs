@@ -846,3 +846,27 @@ test('年払い対応の通常画面から新形式JSONを保存し、旧形式�
  await check(shared);await expect(page.locator('#backupLedgerStatus')).toContainText('現在の家計とは範囲が異なります。');
  expect(await download()).toEqual(own);
 });
+
+test('ホーム補助文字のコントラストと操作領域を明暗・320/390幅で確認する',async({page})=>{
+ for(const [width,height,colorScheme] of [[320,568,'light'],[390,844,'light'],[320,568,'dark'],[390,844,'dark']]){
+  await page.setViewportSize({width,height});
+  await page.emulateMedia({colorScheme});
+  await page.goto('/?demo');
+  await expect(page.locator('.hero')).toBeVisible();
+  const metrics=await page.evaluate(()=>{
+   const luminance=rgb=>{
+    const values=rgb.match(/\d+(?:\.\d+)?/g).slice(0,3).map(x=>Number(x)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+    return values[0]*.2126+values[1]*.7152+values[2]*.0722;
+   };
+   const hero=document.querySelector('.hero'),background=luminance(getComputedStyle(hero).backgroundColor);
+   const contrasts=[...hero.querySelectorAll('small,.small')].filter(e=>e.getClientRects().length).map(e=>{const fg=luminance(getComputedStyle(e).color);return (Math.max(fg,background)+.05)/(Math.min(fg,background)+.05)});
+   const targets=[...document.querySelectorAll('.ledger-switch button,[data-home-section] button.link')].map(e=>({text:e.textContent,height:e.getBoundingClientRect().height,width:e.getBoundingClientRect().width}));
+   return {contrasts,targets,overflow:document.documentElement.scrollWidth>innerWidth+1};
+  });
+  expect(metrics.contrasts.length).toBeGreaterThan(0);
+  expect(Math.min(...metrics.contrasts)).toBeGreaterThanOrEqual(4.5);
+  expect(metrics.targets.length).toBeGreaterThanOrEqual(5);
+  for(const target of metrics.targets){expect(target.height,target.text).toBeGreaterThanOrEqual(44);expect(target.width,target.text).toBeGreaterThanOrEqual(44)}
+  expect(metrics.overflow).toBe(false);
+ }
+});
