@@ -102,15 +102,32 @@ function showUnknownSharedSave(form,attemptId){
  const message=form.querySelector('#formError');
  message.textContent='共用家計の保存結果を確認できません。入力は保持しています。二重登録を防ぐため、この画面で同期済みの共用明細を確認できます。';
  if(attemptId){
-  const uid=user?.uid,check=document.createElement('button'),result=document.createElement('p');
-  check.type='button';check.textContent='入力を残して登録結果を確認';
+  const uid=user?.uid,attemptDraft=draftSignature(),check=document.createElement('button'),result=document.createElement('p'),view=document.createElement('button');
+  const currentForm=()=>!saving&&form.isConnected&&tab==='add'&&mode==='shared'&&Boolean(uid)&&user?.uid===uid;
+  const matchingRow=()=>sharedRows.find(row=>row.id===attemptId&&row.createdBy===uid);
+  check.type='button';check.className='shared-save-result-action';check.textContent='入力を残して登録結果を確認';
+  view.type='button';view.className='shared-save-result-action';view.textContent='登録済みの明細を見る';view.hidden=true;
   result.setAttribute('role','status');
-  check.onclick=()=>{
-   if(!form.isConnected||mode!=='shared'||!uid||user?.uid!==uid)return;
-   const found=sharedRows.some(row=>row.id===attemptId&&row.createdBy===uid);
+  const report=found=>{
    result.textContent=found?'今回の明細は共用家計に反映されています。再登録は不要です。':'現在の同期内容では今回の明細を確認できません。未登録とは限らないため、時間をおいて再確認してください。';
+   view.hidden=!found;
   };
-  message.after(check,result);
+  check.onclick=()=>{if(currentForm())report(matchingRow())};
+  view.onclick=()=>{
+   if(!currentForm())return;
+   const row=matchingRow();
+   if(!row){report(null);check.focus();return}
+   // Only bypass the generic dirty warning for the unchanged submitted draft.
+   if((draftSignature()!==attemptDraft||ocrController)&&!confirm('保存結果が不明になった後の入力変更は保存されません。登録済み明細を開きますか？'))return;
+   abortOcr();draftBaseline=null;tab='list';entryReturn='list';edit=null;fixedEdit=null;liveFixed=null;entryExclusionNotice=null;newEntryReceipt=null;
+   if(!matchesListFilter(row))filter='';
+   if(!matchesListStatus(row))statusFilter=row.status==='excluded'?'excluded':'';
+   if(!matchesLedgerSearch(row,search))search='';
+   const savedMonth=row.date.slice(0,7);
+   entryEditLanding={scope:'shared',uid,month:savedMonth,date:row.date,id:row.id,anchor:null};
+   changeMonth(savedMonth);
+  };
+  message.after(check,result,view);
  }
  message.tabIndex=-1;
  // The form remains inert until the submit handler's finally block releases it.

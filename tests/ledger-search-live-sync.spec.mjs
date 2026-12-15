@@ -903,8 +903,10 @@ for(const [code,width,height] of [['deadline-exceeded',320,568],['unavailable',3
  expect(box.y+box.height).toBeLessThanOrEqual(nav.y);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  // Even if a late snapshot arrives, never treat a second submit as a new transaction.
- const check=form.getByRole('button',{name:'入力を残して登録結果を確認'});
+ const check=form.getByRole('button',{name:'入力を残して登録結果を確認'}),view=form.getByRole('button',{name:'登録済みの明細を見る'});
+ expect((await check.boundingBox()).height).toBeGreaterThanOrEqual(44);
  await check.click();
+ await expect(view).toHaveCount(0);
  await expect(form.getByText(/未登録とは限らない/)).toBeVisible();
  await expect(store).toHaveValue('架空の共用新規店舗');
  await expect(amount).toHaveValue('1234');
@@ -912,6 +914,8 @@ for(const [code,width,height] of [['deadline-exceeded',320,568],['unavailable',3
   await page.evaluate(()=>window.applyFakeSave());
   await check.click();
   await expect(form.getByText(/今回の明細は共用家計に反映されています/)).toBeVisible();
+  await expect(view).toBeVisible();
+  expect((await view.boundingBox()).height).toBeGreaterThanOrEqual(44);
  }
  await save.click();
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
@@ -925,6 +929,25 @@ for(const [code,width,height] of [['deadline-exceeded',320,568],['unavailable',3
  await expect(page.locator('#draftLeaveNotice')).toBeVisible();
  await expect(page.locator('[data-mode=shared]')).toHaveAttribute('aria-pressed','true');
  await expect(store).toHaveValue('架空の共用新規店舗');
+ if(code==='unavailable'){
+  // Changes made after the failed response are not silently discarded.
+  await store.fill('架空の変更済み店舗');
+  let warning='';
+  page.once('dialog',async d=>{warning=d.message();await d.dismiss()});
+  await view.click();
+  expect(warning).toContain('入力変更は保存されません');
+  await expect(store).toHaveValue('架空の変更済み店舗');
+  await store.fill('架空の共用新規店舗');
+  let unexpectedDialog=false;
+  page.once('dialog',async d=>{unexpectedDialog=true;await d.dismiss()});
+  await view.click();
+  expect(unexpectedDialog).toBe(false);
+  await expect(form).toHaveCount(0);
+  const row=page.locator('#results [data-edit]').filter({hasText:'架空の共用新規店舗'});
+  await expect(row).toHaveCount(1);
+  await expect(row).toBeFocused();
+  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+ }
 });
 
 test('共用の新規登録前の照合失敗では保存をロックせず、通信回復後に一度登録できる',async({page})=>{
