@@ -932,10 +932,11 @@ for(const [code,width,height] of [['deadline-exceeded',320,568],['unavailable',3
  if(code==='unavailable'){
   // Changes made after the failed response are not silently discarded.
   await store.fill('架空の変更済み店舗');
-  let warning='';
-  page.once('dialog',async d=>{warning=d.message();await d.dismiss()});
   await view.click();
-  expect(warning).toContain('入力変更は保存されません');
+  const warning=form.getByRole('region',{name:'登録済み明細を開く前の確認'});
+  await expect(warning).toContainText('入力変更は保存されません');
+  await warning.getByRole('button',{name:'入力に戻る'}).click();
+  await expect(warning).toBeHidden();
   await expect(store).toHaveValue('架空の変更済み店舗');
   await store.fill('架空の共用新規店舗');
   let unexpectedDialog=false;
@@ -993,19 +994,80 @@ test('共用保存済み確認後の離脱はOCR中止と未保存変更を区�
  await form.locator('#receiptImage').setInputFiles({name:'receipt.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgo=','base64')});
  await form.locator('#readImage').click();
  await page.waitForFunction(()=>typeof window.finishReceipt==='function');
- let warning='';
- page.once('dialog',async d=>{warning=d.message();await d.dismiss()});
+ const warning=form.getByRole('region',{name:'登録済み明細を開く前の確認'});
  await view.click();
- expect(warning).toContain('入力変更は保存されません');
- expect(warning).toContain('処理中の読み取りは中止されます');
+ await expect(warning).toContainText('入力変更は保存されません');
+ await expect(warning).toContainText('処理中の読み取りは中止されます');
+ const keep=warning.getByRole('button',{name:'入力に戻る'});
+ await expect(keep).toBeFocused();
+ await keep.press('Escape');
+ await expect(warning).toBeHidden();
+ await expect(view).toBeFocused();
  await expect(form.locator('#imageStatus')).toContainText('読み取り中');
  expect(await page.evaluate(()=>window.ocrTerminated)).toBe(0);
  await expect(form.locator('[name=amount]')).toHaveValue('1234');
- page.once('dialog',d=>d.accept());
  await view.click();
+ // A change after displaying the warning requires a fresh confirmation.
+ await form.locator('[name=amount]').fill('1235');
+ const discard=warning.getByRole('button',{name:'破棄して明細を開く'});
+ await discard.click();
+ await expect(keep).toBeFocused();
+ await expect(form.locator('[name=amount]')).toHaveValue('1235');
+ expect(await page.evaluate(()=>window.ocrTerminated)).toBe(0);
+ await discard.click();
  await expect(form).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>window.ocrTerminated)).toBe(1);
  const row=page.locator('#results [data-edit]').filter({hasText:'架空のOCR中止店舗'});
  await expect(row).toHaveCount(1);await expect(row).toBeFocused();
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+});
+
+for(const variant of ['changed','ocr','both'])test('ブラウザーの確認なしでも理由を画面内に表示する '+variant,async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await mockFirebase(page,{allowDelayedSave:true});
+ await page.route('**/ocr/tesseract.min.js',route=>route.fulfill({contentType:'text/javascript',body:`
+  window.ocrTerminated=0;
+  window.Tesseract={createWorker:async()=>({recognize:()=>new Promise(resolve=>{window.finishReceipt=()=>resolve({data:{text:"架空レシート\\n合計 900円"}})}),terminate:async()=>{window.ocrTerminated++}})};
+ `}));
+ await page.goto('/');
+ await page.locator('#nav [data-tab=add]').click();
+ const form=page.locator('#entry');
+ await form.locator('#entryStore').fill('架空のOCR中止店舗');
+ await form.locator('[name=amount]').fill('1234');
+ await form.locator('#single').selectOption('daily');
+ await page.evaluate(()=>{window.holdEntrySave=true});
+ await form.locator('#save').click();
+ await page.waitForFunction(()=>Boolean(window.rejectEntrySave));
+ await page.evaluate(()=>{window.holdEntrySave=false;window.rejectEntrySave('unavailable')});
+ await expect(form.locator('#formError')).toContainText('共用家計の保存結果を確認できません');
+ await page.evaluate(()=>window.applyFakeSave());
+ await form.getByRole('button',{name:'入力を残して登録結果を確認'}).click();
+ const view=form.getByRole('button',{name:'登録済みの明細を見る'});
+ await expect(view).toBeVisible();
+
+ if(variant==='changed')await form.locator('#entryStore').fill('架空の変更中店舗');
+ if(variant!=='changed'){
+ await form.locator('#receipt-tools summary').click();
+ await form.locator('#receiptImage').setInputFiles({name:'receipt.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgo=','base64')});
+ await form.locator('#readImage').click();
+ await page.waitForFunction(()=>typeof window.finishReceipt==='function');
+
+   if(variant==='ocr')await form.locator('#receiptImage').setInputFiles([]);
+ }
+ await page.evaluate(()=>{window.confirmWithoutDialog=[];window.confirm=message=>{window.confirmWithoutDialog.push(message);return false}});
+ await view.click();
+ expect(await page.evaluate(()=>window.confirmWithoutDialog)).toEqual([]);
+ const warning=form.getByRole('region',{name:'登録済み明細を開く前の確認'});
+ const status=warning.getByRole('status');
+ await expect(warning).toBeVisible();
+ const message=await status.textContent();
+ expect(message.includes('入力変更は保存されません')).toBe(variant!=='ocr');
+ expect(message.includes('処理中の読み取りは中止されます')).toBe(variant!=='changed');
+ const keep=warning.getByRole('button',{name:'入力に戻る'});
+ await expect(keep).toBeFocused();await keep.click();
+ await expect(warning).toBeHidden();
+ await expect(view).toBeFocused();
+ await expect(form.locator('[name=amount]')).toHaveValue('1234');
+ expect(await page.evaluate(()=>window.ocrTerminated??0)).toBe(0);
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
 });
