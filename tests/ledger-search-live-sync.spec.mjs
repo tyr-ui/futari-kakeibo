@@ -966,3 +966,46 @@ test('共用の新規登録前の照合失敗では保存をロックせず、�
  await expect(page.locator('#newEntryReceipt')).toBeVisible();
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
 });
+
+test('共用保存済み確認後の離脱はOCR中止と未保存変更を区別し、取消で読み取りを継続する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await mockFirebase(page,{allowDelayedSave:true});
+ await page.route('**/ocr/tesseract.min.js',route=>route.fulfill({contentType:'text/javascript',body:`
+  window.ocrTerminated=0;
+  window.Tesseract={createWorker:async()=>({recognize:()=>new Promise(resolve=>{window.finishReceipt=()=>resolve({data:{text:"架空レシート\\n合計 900円"}})}),terminate:async()=>{window.ocrTerminated++}})};
+ `}));
+ await page.goto('/');
+ await page.locator('#nav [data-tab=add]').click();
+ const form=page.locator('#entry');
+ await form.locator('#entryStore').fill('架空のOCR中止店舗');
+ await form.locator('[name=amount]').fill('1234');
+ await form.locator('#single').selectOption('daily');
+ await page.evaluate(()=>{window.holdEntrySave=true});
+ await form.locator('#save').click();
+ await page.waitForFunction(()=>Boolean(window.rejectEntrySave));
+ await page.evaluate(()=>{window.holdEntrySave=false;window.rejectEntrySave('unavailable')});
+ await expect(form.locator('#formError')).toContainText('共用家計の保存結果を確認できません');
+ await page.evaluate(()=>window.applyFakeSave());
+ await form.getByRole('button',{name:'入力を残して登録結果を確認'}).click();
+ const view=form.getByRole('button',{name:'登録済みの明細を見る'});
+ await expect(view).toBeVisible();
+ await form.locator('#receipt-tools summary').click();
+ await form.locator('#receiptImage').setInputFiles({name:'receipt.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgo=','base64')});
+ await form.locator('#readImage').click();
+ await page.waitForFunction(()=>typeof window.finishReceipt==='function');
+ let warning='';
+ page.once('dialog',async d=>{warning=d.message();await d.dismiss()});
+ await view.click();
+ expect(warning).toContain('入力変更は保存されません');
+ expect(warning).toContain('処理中の読み取りは中止されます');
+ await expect(form.locator('#imageStatus')).toContainText('読み取り中');
+ expect(await page.evaluate(()=>window.ocrTerminated)).toBe(0);
+ await expect(form.locator('[name=amount]')).toHaveValue('1234');
+ page.once('dialog',d=>d.accept());
+ await view.click();
+ await expect(form).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(()=>window.ocrTerminated)).toBe(1);
+ const row=page.locator('#results [data-edit]').filter({hasText:'架空のOCR中止店舗'});
+ await expect(row).toHaveCount(1);await expect(row).toBeFocused();
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
+});
