@@ -230,6 +230,7 @@ test('書き出し開始日時は本人・端末・家計別、失敗や取消�
  const key=scope=>'futari-backup-started-v1:a:'+scope;
  const stored=scope=>page.evaluate(k=>localStorage.getItem(k),key(scope));
  await review.click();
+ await expect(label).toContainText('この端末・本人の共用家計の最終書き出し開始：');
  await expect(label).toContainText('未記録');
  await expect(label).toContainText('保存完了は保証しません');
  page.once('dialog',d=>d.dismiss());await button.click();
@@ -238,6 +239,7 @@ test('書き出し開始日時は本人・端末・家計別、失敗や取消�
  await expect(page.locator('#backupLedgerStatus')).toContainText('保存できませんでした');
  expect(await stored('shared')).toBeNull();
  await page.locator('[data-mode="personal"]').click();
+ await expect(label).toContainText('この端末・本人の個人家計の最終書き出し開始：');
  await expect(label).toContainText('未記録');
  const download=async()=>{page.once('dialog',d=>d.accept());const event=page.waitForEvent('download');await button.click();await event;await expect(page.locator('#backupLedgerStatus')).toContainText('JSONの保存を開始しました。')};
  await download();
@@ -254,6 +256,7 @@ test('書き出し開始日時は本人・端末・家計別、失敗や取消�
  await expect(label).toContainText('日本時間');
  expect(await stored('personal')).toBe(personalStamp);
  await page.locator('[data-mode="shared"]').click();
+ await expect(label).toContainText('この端末・本人の共用家計の最終書き出し開始：');
  await page.evaluate(()=>{window.recurringTest.failAnnual=false;const set=Storage.prototype.setItem;window.restoreBackupStorage=()=>{Storage.prototype.setItem=set};Storage.prototype.setItem=function(k,v){if(k.startsWith('futari-backup-started-v1:'))throw new DOMException('full','QuotaExceededError');return set.call(this,k,v)}});
  try{
   await download();

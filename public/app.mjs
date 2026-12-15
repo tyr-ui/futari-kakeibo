@@ -1045,6 +1045,7 @@ function wireLedgerExport(){
 // A download request is not evidence that the file was saved successfully.
 const backupStartedKey=(scope,uid)=>'futari-backup-started-v1:'+uid+':'+scope;
 function backupStartedLabel(scope,uid){
+ if(demo)return 'デモでは書き出し開始日時を記録しません。';
  let value=null;
  if(!demo&&uid&&['shared','personal'].includes(scope)){
   try{value=localStorage.getItem(backupStartedKey(scope,uid))}catch{}
@@ -1052,7 +1053,7 @@ function backupStartedLabel(scope,uid){
  const date=value?new Date(value):null;
  const valid=date&&Number.isFinite(date.getTime())&&date.toISOString()===value;
  const stamp=valid?new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date)+'（日本時間）':'未記録';
- return 'この端末・本人の最終書き出し開始：'+stamp+'。保存完了は保証しません。';
+ return 'この端末・本人の'+(scope==='personal'?'個人家計':'共用家計')+'の最終書き出し開始：'+stamp+'。保存完了は保証しません。';
 }
 function wireLedgerBackup(){
  const button=$('#backupLedger'),file=$('#checkLedgerBackup'),status=$('#backupLedgerStatus');
