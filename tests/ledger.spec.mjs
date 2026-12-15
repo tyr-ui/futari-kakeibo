@@ -934,6 +934,9 @@ test('範囲外の月入力で編集中の予算の破棄確認が出ない',asy
  expect(dialogs).toEqual(['alert']);
  await expect(month).toHaveValue('2026-12');
  await expect(budget).toHaveValue('123456');
+ await month.dispatchEvent('change');
+ expect(dialogs).toEqual(['alert']);
+ await expect(budget).toHaveValue('123456');
  await month.fill('2026-11');
  expect(dialogs).toEqual(['alert','confirm']);
  await expect(month).toHaveValue('2026-12');

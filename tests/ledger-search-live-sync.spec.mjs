@@ -1095,3 +1095,36 @@ for(const stay of [true,false])test('共用家計の年またぎ同期で月ボ�
  else await expect(outside).toBeFocused();
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
 });
+
+for(const outcome of ['timeout','error'])for(const stay of [true,false])test('年またぎ同期の'+outcome+'でフォーカスを守る '+(stay?'継続':'途中移動'),async({page})=>{
+ await mockFirebase(page);
+ await page.setViewportSize({width:320,height:568});
+ await page.clock.install({time:new Date('2027-01-15T08:00:00Z')});
+ await page.goto('/');
+ const previous=page.getByRole('button',{name:'前月',exact:true});
+ const month=page.getByLabel('表示月',{exact:true});
+ await expect(month).toHaveValue('2027-01');
+ await page.evaluate(()=>{window.deferSharedYearSnapshot=true});
+ await previous.focus();await page.keyboard.press('Enter');
+ const syncing=page.getByText('表示年の共用明細を同期中…',{exact:true});
+ await expect(syncing).toBeFocused();
+ const outside=page.locator('#logout');
+ if(!stay){await outside.focus();await expect(outside).toBeFocused()}
+ if(outcome==='timeout'){
+  await page.clock.fastForward(12001);
+  const message=page.getByText('同期に時間がかかっています。通信を確認して再読み込みしてください。',{exact:true});
+  await expect(message).toBeVisible();
+  await expect(page.getByRole('button',{name:'再読み込み',exact:true})).toBeVisible();
+  if(stay)await expect(message).toBeFocused();else await expect(outside).toBeFocused();
+  await page.evaluate(()=>window.ledgerTestSnapshots.get('transactions')([]));
+  await expect(month).toHaveValue('2026-12');
+  if(stay)await expect(previous).toBeFocused();else await expect(outside).toBeFocused();
+ }else{
+  await page.evaluate(()=>window.ledgerTestSnapshotErrors.get('transactions')({code:'unavailable'}));
+  const message=page.getByText(/共有データを取得できません。再読み込みしてアクセスを確認してください。/);
+  await expect(message).toBeVisible();
+  if(stay){await expect(message).toBeFocused();await expect(message).toHaveAttribute('role','alert')}
+  else await expect(message).not.toBeFocused();
+ }
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
+});
