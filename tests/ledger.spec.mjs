@@ -902,3 +902,40 @@ test('month paging preserves keyboard focus in list but does not force focus on 
  await today.focus();await page.keyboard.press('Enter');
  await expect(today).toHaveCount(0);await expect(month).toBeFocused();
 });
+
+test('月入力を消して確定しても画面に表示中の月を維持する',async({page})=>{
+ await page.route(/.*/,r=>r.request().url().startsWith('http://127.0.0.1:4178/')?r.continue():r.abort());
+ await page.setViewportSize({width:320,height:568});
+ await page.clock.setFixedTime(new Date('2026-12-15T08:00:00Z'));
+ await page.goto('/?demo=1');
+ await page.locator('#nav [data-tab=list]').click();
+ const month=page.getByLabel('表示月',{exact:true});
+ await month.fill('2026-11');
+ await expect(page.locator('.month strong')).toHaveText('2026年11月');
+ await page.getByRole('textbox',{name:'明細検索（表示月）'}).fill('架空');
+ await month.fill('');
+ await expect(month).toHaveValue('2026-11',{timeout:1200});
+ await expect(page.locator('.month strong')).toHaveText('2026年11月');
+ await expect(page.getByRole('textbox',{name:'明細検索（表示月）'})).toHaveValue('架空');
+});
+
+test('範囲外の月入力で編集中の予算の破棄確認が出ない',async({page})=>{
+ await page.route(/.*/,r=>r.request().url().startsWith('http://127.0.0.1:4178/')?r.continue():r.abort());
+ await page.setViewportSize({width:390,height:844});
+ await page.clock.setFixedTime(new Date('2026-12-15T08:00:00Z'));
+ await page.goto('/?demo=1');
+ await page.locator('#nav [data-tab=review]').click();
+ const budget=page.locator('#budgetAmount');
+ const month=page.getByLabel('表示月',{exact:true});
+ await budget.fill('123456');
+ const dialogs=[];
+ page.on('dialog',async dialog=>{dialogs.push(dialog.type());await dialog.dismiss()});
+ await month.fill('2100-01');
+ expect(dialogs).toEqual(['alert']);
+ await expect(month).toHaveValue('2026-12');
+ await expect(budget).toHaveValue('123456');
+ await month.fill('2026-11');
+ expect(dialogs).toEqual(['alert','confirm']);
+ await expect(month).toHaveValue('2026-12');
+ await expect(budget).toHaveValue('123456');
+});
