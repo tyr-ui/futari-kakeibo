@@ -118,7 +118,9 @@ function showUnknownSharedSave(form,attemptId){
    const row=matchingRow();
    if(!row){report(null);check.focus();return}
    // Only bypass the generic dirty warning for the unchanged submitted draft.
-   if((draftSignature()!==attemptDraft||ocrController)&&!confirm('保存結果が不明になった後の入力変更は保存されません。登録済み明細を開きますか？'))return;
+   const changed=draftSignature()!==attemptDraft,reading=Boolean(ocrController);
+   const warnings=[changed?'保存結果が不明になった後の入力変更は保存されません。':'',reading?'処理中の読み取りは中止されます。':''].filter(Boolean);
+   if(warnings.length&&!confirm(warnings.join('\n')+'\n登録済み明細を開きますか？'))return;
    abortOcr();draftBaseline=null;tab='list';entryReturn='list';edit=null;fixedEdit=null;liveFixed=null;entryExclusionNotice=null;newEntryReceipt=null;
    if(!matchesListFilter(row))filter='';
    if(!matchesListStatus(row))statusFilter=row.status==='excluded'?'excluded':'';
