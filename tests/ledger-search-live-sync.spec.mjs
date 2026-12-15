@@ -903,7 +903,16 @@ for(const [code,width,height] of [['deadline-exceeded',320,568],['unavailable',3
  expect(box.y+box.height).toBeLessThanOrEqual(nav.y);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  // Even if a late snapshot arrives, never treat a second submit as a new transaction.
- if(code==='unavailable')await page.evaluate(()=>window.applyFakeSave());
+ const check=form.getByRole('button',{name:'入力を残して登録結果を確認'});
+ await check.click();
+ await expect(form.getByText(/未登録とは限らない/)).toBeVisible();
+ await expect(store).toHaveValue('架空の共用新規店舗');
+ await expect(amount).toHaveValue('1234');
+ if(code==='unavailable'){
+  await page.evaluate(()=>window.applyFakeSave());
+  await check.click();
+  await expect(form.getByText(/今回の明細は共用家計に反映されています/)).toBeVisible();
+ }
  await save.click();
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(1);
  await expect(message).toContainText('二重登録を防ぐため');
