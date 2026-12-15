@@ -65,6 +65,20 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  const restored={...backup,fixedCosts:[...backup.fixedCosts,{id:'missing-fee',name:'架空復元会費',amount:3000,day:1,category:'other',active:true,cycle:'annual',paymentMonth:9}]};
  await page.locator('#checkLedgerBackup').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(restored))});
  const restore=page.getByRole('button',{name:'不足している固定費 1件を復元'});
+ const preview=page.locator('#fixedRestoreReview');
+ await expect(page.getByRole('heading',{name:'バックアップ（個人家計）',exact:true})).toBeVisible();
+ await expect(preview.getByRole('heading',{name:'固定費の復元プレビュー'})).toBeVisible();
+ await expect(preview).toContainText('復元先：本人の個人家計。');
+ await expect(preview).toContainText('追加 1件、競合 0件');
+ await expect(preview).toContainText('明細・予算の復元は未対応です。全体をバックアップ時点に戻す機能ではありません。');
+ await expect(preview).toContainText('以前削除した項目が含まれる可能性があります。');
+ await expect(preview).toContainText('架空復元会費');
+ await expect(restore).toBeVisible();
+ expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual(['annualFixedCosts/fee']);
+ let prompt='';
+ page.once('dialog',d=>{prompt=d.message();return d.dismiss()});await restore.click();
+ expect(prompt).toContain('以前削除した項目が復活する可能性があります。');
+ expect(prompt).toContain('明細・予算・既存固定費は変更しません。');
  await expect(restore).toBeVisible();
  expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual(['annualFixedCosts/fee']);
  page.once('dialog',d=>d.accept());await restore.click();
@@ -91,6 +105,7 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  await expect(page.getByRole('button',{name:/不足している固定費.*復元/})).toHaveCount(0);
  expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual(['annualFixedCosts/fee','personalSettings/a/annualFixedCosts/missing-fee']);
  await page.locator('[data-mode="shared"]').click();
+ await expect(page.getByRole('heading',{name:'バックアップ（共用家計）',exact:true})).toBeVisible();
  const shared=await exportAgain();
  expect(shared.scope).toBe('shared');
  expect(shared.transactions).toHaveLength(1);

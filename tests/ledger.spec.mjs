@@ -692,6 +692,7 @@ test('家計のJSONの対象を明示し、形式確認で明細や固定費を�
  await form.locator('#fixedSave').click();
  await expect(form).toHaveCount(0);
  await tab(page,'review').click();
+ await expect(page.getByRole('heading',{name:'バックアップ（共用家計）',exact:true})).toBeVisible();
  await expect(page.locator('#ledgerBackupPanel')).toContainText('年払いの固定費は対象外です。');
  await expect(page.locator('#backupLastStarted')).toHaveText('デモでは書き出し開始日時を記録しません。');
  let message='';
