@@ -432,7 +432,8 @@ test('表示順を変更し再読込後も保持、予算下書きを消さず�
 test('共用の同期情報を個人家計に表示せず、個人用の読取専用確認手順を案内する',async({page})=>{
  await expect(page.getByRole('button',{name:'取込状況を確認',exact:true})).toHaveCount(0);
  await tab(page,'review').click();
- await expect(page.getByText('未接続・実行状況未確認',{exact:true})).toBeVisible();
+ await expect(page.getByText('架空デモ表示中（実データ未接続）',{exact:true})).toBeVisible();
+ await expect(page.locator('#mailSyncReload')).toHaveCount(0);
  const guide=page.getByRole('region',{name:'個人カード通知の取込確認'});
  await expect(guide).toHaveCount(0);
  await scope(page,'personal').click();
