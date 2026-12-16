@@ -33,7 +33,8 @@ test('メールと手入力の重複候補だけを絞り込んで確認でき�
  await page.locator('#nav [data-tab="review"]').click();
  await page.locator('#reviewFilter').selectOption('pending');
  await page.locator('#nav [data-tab="home"]').click();
- await expect(page.getByText('重複候補があります。明細を確認してください。',{exact:true})).toBeVisible();
+ await expect(page.getByText('重複候補 2件（明細件数）。うち2件は表示月の支出に計上中です。確認して同じ取引だけ片方を除外してください。',{exact:true})).toBeVisible();
+ await expect(page.locator('[data-home-section="budget"]').getByText(/うち2件は表示月の支出に計上中/)).toBeVisible();
  await page.getByRole('button',{name:'重複候補を確認する'}).click();
  await expect(page.locator('#reviewFilter')).toHaveValue('duplicate');
  const filter=page.locator('#reviewFilter');
