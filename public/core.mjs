@@ -110,7 +110,7 @@ export function receiptTextReview(text){
  const amounts=new Set();
  // Only an explicit payment label may carry a tax annotation. A generic
  // tax-inclusive total can still be a pre-discount subtotal.
- const amountLabel=/^(?:(お支払[い]?\s*(?:金額|合計(?:\s*金額)?))|お買上[げ]?合計|合計金額|合計|総合計)/;
+ const amountLabel=/^(?:(お支払[い]?\s*(?:金額|合計(?:\s*金額)?)|お?支払[い]?\s*総額)|お買上[げ]?合計|合計金額|合計|総合計)/;
  const paymentTaxPrefix=/^(?:\(\s*(?:税込(?:価格)?|内税)\s*\)|税込(?:価格)?(?=\s|[:¥￥\d]|$))\s*/;
  const paymentTaxSuffix=/\s*\(\s*(?:税込(?:価格)?|内税)\s*\)$/;
  const money=/^[¥￥]?\s*(\d+|\d{1,3}(?:,\d{3})+)\s*円?$/;

@@ -109,3 +109,12 @@ test('長い数字の途中を利用日と誤認せず、日付と時刻の区�
  }
  assert.deepEqual(receiptText('2026/12/14、2026/12/15\n合計 900円'),{date:'',amount:900});
 });
+
+test('明示された支払総額を読み、小計や矛盾する合計は採用しない',()=>{
+ for(const label of ['支払総額 ¥900','お支払い総額（税込）：￥９００','お支払 総額\n900円','支払い総額 900円 税込']){
+  assert.equal(receiptText('商品小計 1,000円\n'+label).amount,900,label);
+ }
+ for(const label of ['支払総額\n900','支払総額（税抜）900円','支払総額 900円\n合計 980円','支払総額\n（内税）¥82','支払総額の内訳 ¥900']){
+  assert.equal(receiptText(label).amount,null,label);
+ }
+});

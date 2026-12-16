@@ -19,6 +19,8 @@ export function receiptItems(text){
   if(!m)continue;
   const name=m[1].trim(),amount=Number((m[2]??m[3]).replaceAll(',',''));
   if(!/[ぁ-んァ-ヶ一-龯]/.test(name)||/[¥￥]|(?:^|\s)\d+\s*$/.test(name)||!Number.isSafeInteger(amount)||amount<=0||amount>100000000)continue;
+  // The explicitly labeled payment total belongs to the receipt, not one item.
+  if(/^お?支払[い]?\s*総額\s*:?$/u.test(name))continue;
   // Without a visible boundary, do not interpret multipacks, per-unit or
   // store labels as a product/price pair.
   if(!/\s/.test(line.slice(name.length,name.length+1))&&/[¥￥]/.test(line)&&(/店名|店舗|(?:単価|あたり|当たり)$/.test(name)||/\d+\s*(?:個|点|本|袋|枚|パック|組)(?:入り?)?$/.test(name)))continue;

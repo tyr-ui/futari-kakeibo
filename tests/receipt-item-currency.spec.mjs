@@ -45,3 +45,27 @@ test('読み取り結果を変更した後は商品候補の横で反映でき�
  await expect(panel).toBeHidden();
  await expect(page.locator('#p_food')).toHaveValue('220');
 });
+
+test('レシートの支払総額は金額候補だけに表示し、商品内訳へ混ぜない',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="add"]').click();
+ const amount=page.locator('#entryAmount'),parse=page.locator('#parse');
+ await amount.fill('850');
+ await page.locator('#receipt-tools summary').click();
+ const ocr=page.locator('#ocr');
+ await ocr.fill('牛乳¥215\n洗剤¥398\nお支払い 総額：￥９００');
+ await page.locator('#reviewItems').click();
+ const panel=page.locator('#receiptReview');
+ await expect(panel.getByRole('checkbox')).toHaveCount(2);
+ await expect(panel.getByRole('checkbox',{name:'牛乳'})).not.toBeChecked();
+ await expect(panel.getByRole('checkbox',{name:'洗剤'})).not.toBeChecked();
+ await expect(amount).toHaveValue('850');
+ const pending=page.waitForEvent('dialog',{timeout:2500});
+ await Promise.all([parse.click(),pending.then(async dialog=>{expect(dialog.message()).toContain('850円 → 900円');await dialog.dismiss()})]);
+ await expect(amount).toHaveValue('850');
+ page.once('dialog',dialog=>dialog.accept());
+ await parse.click();
+ await expect(amount).toHaveValue('900');
+});
