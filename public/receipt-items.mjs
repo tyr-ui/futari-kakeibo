@@ -1,5 +1,5 @@
 // Candidate extraction only: never infer quantities, tax allocation or discounts.
-import {categories,emptyParts} from './core.mjs';
+import {categories,emptyParts,receiptPaymentLabel} from './core.mjs';
 export function receiptCategory(name){
  const food=/牛乳|豆乳|ヨーグルト|卵|たまご|豆腐|納豆|食パン|白米|精米|鶏むね|鶏もも|豚肉|牛肉|鮭|さけ|キャベツ|白菜|大根|人参|にんじん|玉ねぎ|トマト|きゅうり|バナナ|りんご|味噌|みそ|醤油|しょうゆ|うどん|そば|パスタ|冷凍食品|食用油/.test(name);
  const daily=/洗剤|柔軟剤|ティッシュ|トイレットペーパー|キッチンペーパー|シャンプー|歯ブラシ|歯磨き|歯みがき|スポンジ|ゴミ袋|ごみ袋|ラップ|アルミホイル|石鹸|石けん|ハンドソープ/.test(name);
@@ -20,7 +20,8 @@ export function receiptItems(text){
   const name=m[1].trim(),amount=Number((m[2]??m[3]).replaceAll(',',''));
   if(!/[ぁ-んァ-ヶ一-龯]/.test(name)||/[¥￥]|(?:^|\s)\d+\s*$/.test(name)||!Number.isSafeInteger(amount)||amount<=0||amount>100000000)continue;
   // The explicitly labeled payment total belongs to the receipt, not one item.
-  if(/^お?支払[い]?\s*総額\s*:?$/u.test(name))continue;
+  const payment=receiptPaymentLabel.exec(name);
+  if(payment&&/^\s*:?$/.test(name.slice(payment[0].length)))continue;
   // Without a visible boundary, do not interpret multipacks, per-unit or
   // store labels as a product/price pair.
   if(!/\s/.test(line.slice(name.length,name.length+1))&&/[¥￥]/.test(line)&&(/店名|店舗|(?:単価|あたり|当たり)$/.test(name)||/\d+\s*(?:個|点|本|袋|枚|パック|組)(?:入り?)?$/.test(name)))continue;

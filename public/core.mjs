@@ -108,6 +108,8 @@ export function hasMailManualCandidate(row,matches){
  return matches.some(candidate=>candidate.id!==row.id&&candidate.status!=='excluded'&&
    ((row.source==='mail'&&candidate.source==='manual')||(row.source==='manual'&&candidate.source==='mail')));
 }
+// Explicit total labels are shared with the item parser so a payment row is never a product.
+export const receiptPaymentLabel=/^お?支払[い]?\s*(?:金額|合計(?:\s*金額)?|総額)/u;
 export function receiptTextReview(text){
  const normalized=text.normalize('NFKC');
  const lines=normalized.split(/\n/).map(s=>s.trim()).filter(Boolean);
@@ -115,14 +117,15 @@ export function receiptTextReview(text){
  const amounts=new Set();
  // Only an explicit payment label may carry a tax annotation. A generic
  // tax-inclusive total can still be a pre-discount subtotal.
- const amountLabel=/^(?:(お支払[い]?\s*(?:金額|合計(?:\s*金額)?)|お?支払[い]?\s*総額)|お買上[げ]?合計|合計金額|合計|総合計)/;
+ const otherTotalLabel=/^(?:お買上[げ]?合計|合計金額|合計|総合計)/;
  const paymentTaxPrefix=/^(?:\(\s*(?:税込(?:価格)?|内税)\s*\)|税込(?:価格)?(?=\s|[:¥￥\d]|$))\s*/;
  const paymentTaxSuffix=/\s*\(\s*(?:税込(?:価格)?|内税)\s*\)$/;
  const money=/^[¥￥]?\s*(\d+|\d{1,3}(?:,\d{3})+)\s*円?$/;
  for(let i=0;i<lines.length;i++){
-  const label=amountLabel.exec(lines[i]);
+  const payment=receiptPaymentLabel.exec(lines[i]);
+  const label=payment??otherTotalLabel.exec(lines[i]);
   if(!label)continue;
-  const explicitPayment=Boolean(label[1]);
+  const explicitPayment=Boolean(payment);
   let rest=lines[i].slice(label[0].length).trim();
   rest=rest.replace(/^:\s*/,'');
   if(explicitPayment)rest=rest.replace(paymentTaxPrefix,'').replace(/^:\s*/,'');
