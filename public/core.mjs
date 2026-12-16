@@ -5,17 +5,22 @@ export const normalize=s=>s.normalize('NFKC').trim().toLowerCase().replace(/\s+/
 // Parse the search once, then reuse it for every row in the displayed month.
 export function ledgerSearchPredicate(query){
  // Join only explicit currency tokens; bare numbers in store names remain text.
- const q=normalize(query).replace(/(^| )(-?(?:\d+|\d{1,3}(?:,\d{3})+)) 円(?= |$)/g,'$1$2円')
-  .replace(/(^| )(-?¥) (\d+|\d{1,3}(?:,\d{3})+)(?= |$)/g,'$1$2$3');
+ const q=normalize(query)
+  .replace(/(^| )([-−]?¥) (\d+|\d{1,3}(?:,\d{3})+)(円?)(?= |$)/g,'$1$2$3$4')
+  .replace(/(^| )([-−]?¥?(?:\d+|\d{1,3}(?:,\d{3})+)) 円(?= |$)/g,'$1$2円');
  if(!q)return ()=>true;
- if(/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\s*円)?$/.test(q)){
-  const amount=Number(q.replace(/[,\s円]/g,''));
+ const amountToken=/^([-−]?)(¥)?(\d+|\d{1,3}(?:,\d{3})+)(円)?$/;
+ const tokenAmount=match=>(match[1]?-1:1)*Number(match[3].replaceAll(',',''));
+ const wholeAmount=amountToken.exec(q);
+ if(wholeAmount){
+  const amount=tokenAmount(wholeAmount);
   return row=>row.amount===amount;
  }
  const amounts=[],dates=[],words=[];
  for(const term of q.split(' ')){
-  if(/^-?(?:\d+|\d{1,3}(?:,\d{3})+)円$/.test(term)||/^-?¥(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(term)){
-   amounts.push(Number(term.replace(/[,¥円]/g,'')));
+  const amount=amountToken.exec(term);
+  if(amount&&(amount[2]||amount[4])){
+   amounts.push(tokenAmount(amount));
    continue;
   }
   const date=term.match(/^(?:(\d{4})\/)?(\d{1,2})\/(\d{1,2})$/)
