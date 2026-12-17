@@ -1,3 +1,4 @@
+import {expenseTimingBreakdown} from '../public/core.mjs';
 import {personalMerchantSuggestion} from '../public/core.mjs';
 import {duplicateConfirmation,needsDuplicateCheck,previousMonthExpense,hasMailManualCandidate} from '../public/core.mjs';
 import {checkReceiptImage,receiptImageType,recognizeReceiptImage,receiptImageAccept,maxOcrBytes} from '../public/receipt-ocr.mjs';
@@ -1049,4 +1050,16 @@ test('重複候補の表示月支出への影響を取引区分と除外状態�
  assert.equal(duplicateExpenseImpact({...row,kind:'income'},'2026-12'),'表示月の支出対象外（収入）');
  assert.equal(duplicateExpenseImpact({...row,status:'excluded'},'2026-12'),'除外済み・支出に計上しない');
  assert.equal(duplicateExpenseImpact({...row,amount:-4280,kind:'refund'},'2026-12'),'表示月の支出に計上中（-4,280円）');
+});
+
+// Timing labels partition existing net expenditure without changing its definition.
+test('支出の日付・確認状態の内訳は重複せず、返金・除外・振替を正しく扱う',()=>{
+ const row=(date,amount,status='confirmed',kind='expense')=>({...base,date,amount,status,kind,parts:kind==='expense'||kind==='refund'?singleParts('food',amount):emptyParts()});
+ const rows=[row('2026-12-16',1000),row('2026-12-17',-100,'confirmed','refund'),row('2026-12-17',300,'pending'),row('2026-12-18',400),row('2026-12-19',500,'pending'),row('2026-12-17',900,'excluded'),row('2026-12-17',800,'confirmed','income'),row('2026-12-18',700,'pending','transfer')];
+ const before=JSON.stringify(rows);
+ const actual=expenseTimingBreakdown(rows,'2026-12-17');
+ assert.deepEqual(actual,{throughToday:{amount:900,count:2},pendingThroughToday:{amount:300,count:1},future:{amount:900,count:2}});
+ assert.equal(Object.values(actual).reduce((sum,bucket)=>sum+bucket.amount,0),totals(rows).sum);
+ assert.equal(JSON.stringify(rows),before);
+ assert.deepEqual(expenseTimingBreakdown(rows,'2026-12-31'),{throughToday:{amount:1300,count:3},pendingThroughToday:{amount:800,count:2},future:{amount:0,count:0}});
 });
