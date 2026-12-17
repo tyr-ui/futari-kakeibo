@@ -92,3 +92,8 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .entry-leave-dialog::backdrop{background:#0008;}
 .entry-leave-dialog h2,.entry-leave-dialog p{overflow-wrap:anywhere;}
 .entry-leave-dialog button{display:block;width:100%;min-height:44px;margin-top:8px;white-space:normal;}
+
+#entry[data-entry-reading] fieldset{border:0;margin:0;padding:0;min-width:0;}
+#entry[data-entry-reading] :is(input,select,textarea):disabled{opacity:1;color:var(--ink);background:var(--soft);border-color:transparent;-webkit-text-fill-color:var(--ink);}
+#entry[data-entry-reading] :is(#receipt-tools,.quick-categories,#save,#refundSign,#remainingUnknown,#entryToday),#entry[data-entry-reading] label:has(input[name=remember]){display:none;}
+.entry-read-bar p{margin:0 0 8px}.entry-read-bar button{min-height:44px;width:100%}

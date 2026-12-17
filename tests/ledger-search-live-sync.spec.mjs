@@ -152,7 +152,7 @@ for(const source of ['transactions','personalTransactions'])test(source+'の同�
  if(source==='personalTransactions')await page.getByRole('button',{name:'個人家計',exact:true}).click();
  await page.locator('#nav [data-tab="list"]').click();
  const entries=page.locator('#results [data-edit]');
- await entries.filter({hasText:'架空スーパー本店'}).click();
+ await entries.filter({hasText:'架空スーパー本店'}).click();await page.locator('#beginEntryEdit').click();
  const store=page.locator('#entryStore'),note=page.locator('#entryNote');
  await expect(store).toHaveValue('架空スーパー本店');
  await note.fill('未保存の架空メモ');
@@ -174,7 +174,7 @@ for(const source of ['transactions','personalTransactions'])test(source+'の同�
  await page.locator('#nav [data-tab="list"]').click();
  await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();
  await expect(entries.filter({hasText:'架空スーパー支店'})).toHaveCount(1);
- await entries.filter({hasText:'架空スーパー支店'}).click();
+ await entries.filter({hasText:'架空スーパー支店'}).click();await page.locator('#beginEntryEdit').click();
  await expect(store).toHaveValue('架空スーパー支店');
  await expect(note).toHaveValue('');
 });
@@ -356,18 +356,18 @@ test('個人メール明細の費目候補は編集画面だけに入力し、�
  ]));
  await page.locator('#nav [data-tab="list"]').click();
  await expect(page.locator('#results [data-edit]')).toHaveCount(3);
- await page.locator('#results [data-edit="0"]').click();
+ await page.locator('#results [data-edit="0"]').click();await page.locator('#beginEntryEdit').click();
  await expect(page.locator('#merchantSuggestion')).toContainText('外食');
  await expect(page.locator('#merchantSuggestion')).toContainText('本人の確認済み明細');
  await expect(page.locator('#single')).toHaveValue('dining');
  await expect(page.locator('#entryStatus')).toHaveValue('pending');
  await page.locator('#nav [data-tab="list"]').click();
  await expect(page.locator('#results [data-edit="0"]')).toContainText('未分類');
- await page.locator('#results [data-edit="2"]').click();
+ await page.locator('#results [data-edit="2"]').click();await page.locator('#beginEntryEdit').click();
  await expect(page.locator('#merchantSuggestion')).toHaveCount(0);
  await expect(page.locator('#single')).toHaveValue('unknown');
  await page.locator('#nav [data-tab="list"]').click();
- await page.locator('#results [data-edit="0"]').click();
+ await page.locator('#results [data-edit="0"]').click();await page.locator('#beginEntryEdit').click();
  await page.locator('#entryStore').fill('架空百貨店');
  await expect(page.locator('#single')).toHaveValue('unknown');
  await expect(page.locator('#p_unknown')).toHaveValue('900');
@@ -375,7 +375,7 @@ test('個人メール明細の費目候補は編集画面だけに入力し、�
  await expect(page.locator('#merchantSuggestion')).toContainText('解除しました');
  await page.locator('#nav [data-tab="list"]').click();
  await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();
- await page.locator('#results [data-edit="0"]').click();
+ await page.locator('#results [data-edit="0"]').click();await page.locator('#beginEntryEdit').click();
  await page.locator('#single').selectOption('daily');
  await expect(page.locator('#merchantSuggestion')).toBeHidden();
  await page.locator('#entryStore').fill('架空百貨店');
@@ -383,7 +383,7 @@ test('個人メール明細の費目候補は編集画面だけに入力し、�
  await expect(page.locator('#p_dining')).toHaveValue('0');
  await page.locator('#nav [data-tab="list"]').click();
  await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();
- await page.locator('#results [data-edit="0"]').click();
+ await page.locator('#results [data-edit="0"]').click();await page.locator('#beginEntryEdit').click();
  await page.locator('#entryDate').fill('2026-01-01');
  await expect(page.locator('#single')).toHaveValue('unknown');
  await expect(page.locator('#p_unknown')).toHaveValue('900');
@@ -625,7 +625,7 @@ test('個人明細の一時的な同期エラーと再試行で編集中の入�
  await page.goto('/');
  await page.getByRole('button',{name:'個人家計',exact:true}).click();
  await page.locator('#nav [data-tab="list"]').click();
- await page.locator('#results [data-edit]').filter({hasText:'架空スーパー本店'}).click();
+ await page.locator('#results [data-edit]').filter({hasText:'架空スーパー本店'}).click();await page.locator('#beginEntryEdit').click();
  const entry=page.locator('#entry'),note=entry.locator('[name="note"]');
  await note.fill('架空の編集中メモ');
  const mounted=await entry.elementHandle();
@@ -681,7 +681,7 @@ test('個人明細の初回同期タイムアウトを案内し、編集中の�
  await page.evaluate(()=>window.deferPersonalSnapshot=false);
  await page.getByRole('button',{name:'再試行',exact:true}).click();
  await page.locator('#nav [data-tab="list"]').click();
- await page.locator('#results [data-edit]').filter({hasText:'架空スーパー本店'}).click();
+ await page.locator('#results [data-edit]').filter({hasText:'架空スーパー本店'}).click();await page.locator('#beginEntryEdit').click();
  const form=page.locator('#entry'),note=form.locator('[name="note"]'),mounted=await form.elementHandle();
  await note.fill('架空の未保存メモ');
  await page.evaluate(()=>{window.deferPersonalSnapshot=true;window.ledgerTestSnapshotErrors.get('personalTransactions')({code:'unavailable'})});
@@ -766,7 +766,7 @@ test('個人明細の保存中にアクセス権を失った場合は保存結�
  await mockFirebase(page,{allowDelayedSave:true});await page.goto('/');
  await page.getByRole('button',{name:'個人家計',exact:true}).click();
  await page.locator('#nav [data-tab="list"]').click();
- await page.locator('#results [data-edit="0"]').click();
+ await page.locator('#results [data-edit="0"]').click();await page.locator('#beginEntryEdit').click();
  await page.locator('#entryNote').fill('架空の保存中メモ');
  await page.evaluate(()=>{window.holdEntrySave=true});
  await page.locator('#save').click();
@@ -786,7 +786,7 @@ test('個人明細の保存中にアクセス権を失った場合は保存結�
 
 test('個人明細の保存中に一時同期障害が起きても、成功応答があれば再入力不要と案内する',async({page})=>{
  await page.setViewportSize({width:390,height:664});await mockFirebase(page,{allowDelayedSave:true});await page.goto('/');
- await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();await page.locator('#beginEntryEdit').click();
  const form=page.locator('#entry');await form.locator('#entryNote').fill('架空の保存中メモ');
  await page.evaluate(()=>{window.holdEntrySave=true});await form.locator('#save').click();await page.waitForFunction(()=>Boolean(window.finishEntrySave));
  await page.evaluate(()=>window.ledgerTestSnapshotErrors.get('personalTransactions')({code:'unavailable'}));
@@ -800,7 +800,7 @@ test('個人明細の保存中に一時同期障害が起きても、成功応�
 
 test('個人明細の保存応答エラーと同期障害が重なった場合、同期復旧後も再保存を止める',async({page})=>{
  await page.setViewportSize({width:320,height:568});await mockFirebase(page,{allowDelayedSave:true});await page.goto('/');
- await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();await page.locator('#beginEntryEdit').click();
  const form=page.locator('#entry'),note=form.locator('#entryNote'),save=form.locator('#save');await note.fill('架空の保存結果不明メモ');
  await page.evaluate(()=>{window.holdEntrySave=true});await save.click();await page.waitForFunction(()=>Boolean(window.rejectEntrySave));
  await page.evaluate(()=>{window.ledgerTestSnapshotErrors.get('personalTransactions')({code:'unavailable'});window.rejectEntrySave()});
@@ -813,7 +813,7 @@ test('個人明細の保存応答エラーと同期障害が重なった場合�
 
 test('個人明細の保存応答だけが時間切れでも、そのまま再保存しない',async({page})=>{
  await page.setViewportSize({width:320,height:568});await mockFirebase(page,{allowDelayedSave:true});await page.goto('/');
- await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();await page.locator('#beginEntryEdit').click();
  const form=page.locator('#entry'),note=form.locator('#entryNote'),save=form.locator('#save');await note.fill('架空の時間切れメモ');
  await page.evaluate(()=>{window.holdEntrySave=true});await save.click();await page.waitForFunction(()=>Boolean(window.rejectEntrySave));
  await page.evaluate(()=>window.rejectEntrySave('deadline-exceeded'));
@@ -843,7 +843,7 @@ test('費目未設定の保存エラーは費目欄に案内し、修正で解�
 
 test('個人明細の保存応答がunavailableでも同期状態によらず再保存を止める',async({page})=>{
  await page.setViewportSize({width:320,height:568});await mockFirebase(page,{allowDelayedSave:true});await page.goto('/');
- await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();await page.locator('#nav [data-tab="list"]').click();await page.locator('#results [data-edit="0"]').click();await page.locator('#beginEntryEdit').click();
  const form=page.locator('#entry'),note=form.locator('#entryNote'),save=form.locator('#save');await note.fill('架空の通信障害メモ');
  await page.evaluate(()=>{window.holdEntrySave=true});await save.click();await page.waitForFunction(()=>Boolean(window.rejectEntrySave));
  await page.evaluate(()=>window.rejectEntrySave('unavailable'));
@@ -1143,7 +1143,7 @@ for(const source of ['transactions','personalTransactions'])test(source+'の離�
  if(source==='personalTransactions')await page.getByRole('button',{name:'個人家計',exact:true}).click();
  await page.locator('#nav [data-tab="list"]').click();
  await page.evaluate(key=>window.ledgerTestSnapshots.get(key)([{store:'架空更新前店舗',updatedAt:{revision:1}},'架空の文房具店']),source);
- await page.locator('#results [data-edit]').filter({hasText:'架空更新前店舗'}).click();
+ await page.locator('#results [data-edit]').filter({hasText:'架空更新前店舗'}).click();await page.locator('#beginEntryEdit').click();
  const note=page.locator('#entryNote'),store=page.locator('#entryStore');
  await note.fill('架空の未保存メモ');
  await page.locator('#nav [data-tab="list"]').click();

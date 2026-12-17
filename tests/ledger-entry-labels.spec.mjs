@@ -31,12 +31,12 @@ test('明細の店名・メモの前後空白だけでは未保存警告を出�
   await store.fill('架空の空白確認店');await note.fill('架空のメモ');await form.locator('[name="amount"]').fill('913');await form.locator('#single').selectOption('unknown');
   await form.locator('#save').click();
   const row=page.locator('#results [data-edit]').filter({hasText:'架空の空白確認店'});
-  await expect(row).toHaveCount(1);await row.click();
+  await expect(row).toHaveCount(1);await row.click();await page.locator('#beginEntryEdit').click();
   await store.fill(' 　架空の空白確認店　 ');await note.fill('　 架空のメモ 　');
   const unexpected=[];const dismiss=async d=>{unexpected.push(d.message());await d.dismiss()};
   page.on('dialog',dismiss);await home.click();page.off('dialog',dismiss);
   expect(unexpected).toEqual([]);await expect(form).toHaveCount(0);
-  await list.click();await row.click();await expect(store).toHaveValue('架空の空白確認店');await expect(note).toHaveValue('架空のメモ');
+  await list.click();await row.click();await page.locator('#beginEntryEdit').click();await expect(store).toHaveValue('架空の空白確認店');await expect(note).toHaveValue('架空のメモ');
   await note.fill('架空の 変更メモ');
   await home.click();await page.locator('#entryLeaveDialog').getByRole('button',{name:'編集を続ける',exact:true}).click();
   await expect(note).toHaveValue('架空の 変更メモ');
