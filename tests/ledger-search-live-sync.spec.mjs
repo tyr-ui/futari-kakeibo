@@ -1162,3 +1162,39 @@ for(const source of ['transactions','personalTransactions'])test(source+'の離�
  await dialog.getByRole('button',{name:'破棄して移動',exact:true}).click();
  await expect(page.locator('#results [data-edit]').filter({hasText:'架空更新後店舗'})).toBeVisible();
 });
+
+
+for(const source of ['transactions','personalTransactions'])for(const outcome of ['deleted','other-month'])test(source+' 閲覧中の対象消失 '+outcome+' は新規登録に遷移しない',async({page})=>{
+ await mockFirebase(page);await page.goto('/');
+ if(source==='personalTransactions')await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="list"]').click();
+ await page.locator('#search').fill('スーパー');
+ await page.locator('#results [data-edit="0"]').click();
+ await expect(page.locator('#beginEntryEdit')).toBeVisible();
+ await page.evaluate(({source,outcome})=>window.ledgerTestSnapshots.get(source)(outcome==='deleted'?[]:[{store:'架空スーパー本店',date:'2000-01-15'}]),{source,outcome});
+ await expect(page.getByRole('heading',{name:'明細を確認できません'})).toBeFocused();
+ await expect(page.getByRole('alert')).toContainText('明細が削除されたか、表示月の対象外');
+ await expect(page.locator('#entry')).toHaveCount(0);
+ await expect(page.locator('#save')).toHaveCount(0);
+ await expect(page.locator('#beginEntryEdit')).toHaveCount(0);
+ await page.getByRole('button',{name:'明細一覧へ戻る',exact:true}).click();
+ await expect(page.locator('#search')).toHaveValue('スーパー');
+ await expect(page.locator('#results [data-edit="0"]')).toHaveCount(0);
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
+});
+
+test('個人の費目推定は閲覧では保存値を維持し編集開始後のみ未保存候補として明示',async({page})=>{
+ await mockFirebase(page);await page.goto('/');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="list"]').click();
+ await page.evaluate(()=>window.ledgerTestSnapshots.get('personalTransactions')([{store:'マクドナルド 架空店',status:'pending',source:'mail',parts:{unknown:900}}]));
+ await page.locator('#results [data-edit="0"]').click();
+ await expect(page.locator('[name="p_unknown"]')).toHaveValue('900');
+ await expect(page.locator('[name="p_dining"]')).toHaveValue('0');
+ await expect(page.locator('#merchantSuggestion')).toHaveCount(0);
+ await page.locator('#beginEntryEdit').click();
+ await expect(page.locator('[name="p_dining"]')).toHaveValue('900');
+ await expect(page.locator('#merchantSuggestion')).toContainText('店舗名から推定');
+ await expect(page.locator('#merchantSuggestion')).toContainText('未保存');
+ expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
+});
