@@ -85,7 +85,7 @@ test('除外直後の案内から一操作で同じ明細を確認できる',asy
  if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await page.locator('#filter').selectOption('furniture');
  const id=await rows.first().getAttribute('data-edit');
- await rows.first().click();
+ await rows.first().click();await page.locator('#beginEntryEdit').click();
  await page.locator('#entryStatus').selectOption('excluded');
  await page.locator('#save').click();
  await expect(rows).toHaveCount(0);
