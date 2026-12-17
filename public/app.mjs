@@ -381,12 +381,34 @@ function showDraftLeaveNotice(){
  const measure=()=>{if(!notice.isConnected)return;notice.style.bottom=(nav.hidden?0:nav.getBoundingClientRect().height)+'px';app.style.setProperty('--draft-notice-space',Math.ceil(notice.getBoundingClientRect().height)+16+'px')};
  measure();draftNoticeObserver=new ResizeObserver(measure);draftNoticeObserver.observe(notice);draftNoticeObserver.observe(nav);
 }
-function mayLeaveDraft(){if(!hasDraft()||confirm('未保存の入力内容があります。破棄して移動しますか？')){clearDraftLeaveNotice();return true}showDraftLeaveNotice();return false}
+// Existing transaction detail: explicit in-app choice, bound to the original form and destination.
+function showEntryLeaveConfirmation(onDiscard){
+ if($('#entryLeaveDialog'))return;
+ const form=$('#entry'),scope=mode,uid=user?.uid,id=edit,origin=tab;
+ if(!form||!uid||!id||origin!=='add')return;
+ let signature=draftSignature(),controller=ocrController;
+ const dialog=document.createElement('dialog');dialog.id='entryLeaveDialog';dialog.className='entry-leave-dialog';dialog.setAttribute('aria-labelledby','entryLeaveTitle');
+ const title=document.createElement('h2');title.id='entryLeaveTitle';title.textContent='未保存の入力内容があります';
+ const message=document.createElement('p');message.setAttribute('role','status');message.textContent='入力を破棄して移動するか、編集を続けるかを選んでください。';
+ const keep=document.createElement('button'),discard=document.createElement('button');keep.type=discard.type='button';keep.textContent='編集を続ける';discard.textContent='破棄して移動';keep.className='primary';
+ const current=()=>dialog.isConnected&&form.isConnected&&user?.uid===uid&&mode===scope&&tab===origin&&edit===id&&!saving;
+ const close=()=>{if(dialog.open)dialog.close();dialog.remove()};
+ keep.onclick=()=>{close();resumeDraft()};
+ dialog.oncancel=event=>{event.preventDefault();keep.click()};
+ discard.onclick=()=>{
+  if(!current()){close();return}
+  if(signature!==draftSignature()||controller!==ocrController){signature=draftSignature();controller=ocrController;message.textContent='確認中に入力または読み取りの状態が変わりました。破棄して移動する場合は、もう一度選んでください。';keep.focus();return}
+  close();clearDraftLeaveNotice();onDiscard();
+ };
+ dialog.append(title,message,keep,discard);app.append(dialog);dialog.showModal();keep.focus();
+}
+function mayLeaveDraft(onDiscard){if(!hasDraft()){clearDraftLeaveNotice();return true}if(onDiscard&&tab==='add'&&edit&&$('#entry')){showEntryLeaveConfirmation(onDiscard);return false}if(confirm('未保存の入力内容があります。破棄して移動しますか？')){clearDraftLeaveNotice();return true}showDraftLeaveNotice();return false}
 window.addEventListener('beforeunload',event=>{if(hasDraft()){event.preventDefault();event.returnValue=''}});
 function modeBar(){return (demo?'<p class="small" data-review-build>ビルド元：'+esc(buildRevision||'開発・識別子なし')+'</p>':'')+'<section class="ledger-switch" aria-label="家計の切替">'+[['shared','共用家計'],['personal','個人家計'],['visible','相手の共有明細']].map(([k,n])=>'<button type="button" data-mode="'+k+'" aria-pressed="'+(mode===k)+'">'+n+'</button>').join('')+'</section>'}
-function wireMode(){app.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{if(saving||mode===b.dataset.mode)return;if(!mayLeaveDraft())return;const next=b.dataset.mode,keep=mode!=='visible'&&next!=='visible'&&['list','review','fixed'].includes(tab);closeVisible();closePersonal();liveFixed=null;entryExclusionNotice=null;entryEditLanding=null;newEntryReceipt=null;mode=next;if(!keep)tab='home';edit=null;fixedEdit=null;filter='';statusFilter='';search='';reviewFilter='';selectData();if(mode==='visible')openVisible();if(mode==='personal')openPersonal();if(!demo&&mode==='shared'&&loadedSharedYear!==month.slice(0,4))loadSharedYear?.();else render();window.scrollTo(0,0)})}
+function wireMode(){app.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>changeMode(b.dataset.mode))}
+function changeMode(next,confirmed=false){if(saving||mode===next)return;if(!confirmed&&!mayLeaveDraft(()=>changeMode(next,true)))return;const keep=mode!=='visible'&&next!=='visible'&&['list','review','fixed'].includes(tab);closeVisible();closePersonal();liveFixed=null;entryExclusionNotice=null;entryEditLanding=null;newEntryReceipt=null;mode=next;if(!keep)tab='home';edit=null;fixedEdit=null;filter='';statusFilter='';search='';reviewFilter='';selectData();if(mode==='visible')openVisible();if(mode==='personal')openPersonal();if(!demo&&mode==='shared'&&loadedSharedYear!==month.slice(0,4))loadSharedYear?.();else render();window.scrollTo(0,0)}
 function changeTab(t,id=null,confirmed=false){
- if(saving||(t===tab&&id===edit)||(!confirmed&&!mayLeaveDraft()))return;
+ if(saving||(t===tab&&id===edit)||(!confirmed&&!mayLeaveDraft(()=>changeTab(t,id,true))))return;
  const returning=t==='list'&&tab==='add'&&entryReturn==='list'&&edit?current().find(row=>row.id===edit):null;
  const landing=returning?{scope:mode,uid:user.uid,month,date:returning.date,id:returning.id,anchor:null}:null;
  if(t==='add'){const source=tab==='add'?entryReturn:tab;entryReturn=id&&['review','fixed'].includes(source)?source:'list'}

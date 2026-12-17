@@ -38,10 +38,9 @@ test('明細の店名・メモの前後空白だけでは未保存警告を出�
   expect(unexpected).toEqual([]);await expect(form).toHaveCount(0);
   await list.click();await row.click();await expect(store).toHaveValue('架空の空白確認店');await expect(note).toHaveValue('架空のメモ');
   await note.fill('架空の 変更メモ');
-  const pending=page.waitForEvent('dialog',{timeout:3000});
-  await Promise.all([home.click(),pending.then(async d=>{expect(d.message()).toContain('未保存の入力内容');await d.dismiss()})]);
+  await home.click();await page.locator('#entryLeaveDialog').getByRole('button',{name:'編集を続ける',exact:true}).click();
   await expect(note).toHaveValue('架空の 変更メモ');
-  page.once('dialog',d=>d.accept());await home.click();await add.click();
+  await home.click();await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();await add.click();
   await store.fill(' 　');await form.locator('[name="amount"]').fill('913');await form.locator('#single').selectOption('unknown');
   await form.locator('#save').click();
   await expect(form.locator('#formError')).toContainText('日付・店名・金額を確認');

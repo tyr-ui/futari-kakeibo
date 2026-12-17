@@ -151,11 +151,11 @@ test('明細の編集を戻る操作で閉じると元の明細と検索を保�
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  }
  await note.fill('架空の未保存メモ');
- page.once('dialog',dialog=>dialog.dismiss());
  await back.click();
+ await page.locator('#entryLeaveDialog').getByRole('button',{name:'編集を続ける',exact:true}).click();
  await expect(note).toHaveValue('架空の未保存メモ');
- page.once('dialog',dialog=>dialog.accept());
  await back.click();
+ await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();
  await expect(search).toHaveValue('ニトリ');
  await expect(row).toBeFocused();
  await expect(row).toBeInViewport();
@@ -209,18 +209,20 @@ test('明細一覧は確認情報を維持したまま従来の余白より短�
 });
 
 
-test('未保存の戻る・下部ナビ・家計切替を中止した理由を画面に表示し入力を保持する',async({page})=>{
+test('既存明細の未保存確認は画面内で継続・破棄を選べる',async({page})=>{
  for(const width of [320,390]){
   await page.setViewportSize({width,height:568});await page.goto('/?demo');await page.locator('#nav [data-tab="list"]').click();await page.locator('#search').fill('ニトリ');await page.locator('#results [data-edit]').click();
   const note=page.locator('#entryNote'),back=page.getByRole('button',{name:'明細一覧に戻る',exact:true});await note.fill('架空の編集中メモ');
-  const notice=page.locator('#draftLeaveNotice');
-  // Playwright dismisses an unhandled native dialog. The inline status must still explain the result.
-  await back.click();await expect(notice.getByRole('status')).toContainText('未保存の入力があるため移動しませんでした');await expect(note).toHaveValue('架空の編集中メモ');await expect(notice).toBeInViewport();
-  await notice.getByRole('button',{name:'閉じる',exact:true}).click();await expect(notice).toHaveCount(0);await expect(note).toHaveValue('架空の編集中メモ');
-  page.once('dialog',d=>d.dismiss());await page.locator('#nav [data-tab="home"]').click();await expect(notice).toBeVisible();await expect(note).toHaveValue('架空の編集中メモ');
-  await notice.getByRole('button',{name:'閉じる',exact:true}).click();page.once('dialog',d=>d.dismiss());await page.locator('[data-mode="personal"]').click();await expect(notice).toBeVisible();await expect(page.locator('[data-mode="shared"]')).toHaveAttribute('aria-pressed','true');await expect(note).toHaveValue('架空の編集中メモ');
-  await page.evaluate(()=>document.documentElement.style.fontSize='125%');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await page.evaluate(()=>document.documentElement.style.fontSize='');
-  await notice.getByRole('button',{name:'閉じる',exact:true}).click();page.once('dialog',d=>d.accept());await back.click();await expect(notice).toHaveCount(0);await expect(page.locator('#search')).toHaveValue('ニトリ');await expect(page.locator('#results [data-edit]')).toBeFocused();
+  const dialog=page.getByRole('dialog',{name:'未保存の入力内容があります'});
+  const unexpected=[];page.on('dialog',async d=>{unexpected.push(d.type());await d.dismiss()});
+  await back.click();await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'編集を続ける'})).toBeFocused();
+  await dialog.getByRole('button',{name:'編集を続ける'}).click();await expect(dialog).toHaveCount(0);await expect(note).toHaveValue('架空の編集中メモ');await expect(note).toBeFocused();
+  await page.locator('#nav [data-tab="home"]').click();await expect(dialog).toBeVisible();await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(note).toHaveValue('架空の編集中メモ');
+  await page.locator('[data-mode="personal"]').click();await expect(dialog).toBeVisible();await expect(page.locator('[data-mode="shared"]')).toHaveAttribute('aria-pressed','true');
+  await page.evaluate(()=>document.documentElement.style.fontSize='150%');expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await dialog.getByRole('button',{name:'編集を続ける'}).click();await expect(note).toHaveValue('架空の編集中メモ');await page.evaluate(()=>document.documentElement.style.fontSize='');
+  await back.click();await dialog.getByRole('button',{name:'破棄して移動'}).click();await expect(dialog).toHaveCount(0);await expect(page.locator('#search')).toHaveValue('ニトリ');await expect(page.locator('#results [data-edit]')).toBeFocused();
+  expect(unexpected).toEqual([]);
  }
 });
 

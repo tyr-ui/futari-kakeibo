@@ -22,11 +22,11 @@ test('iPhone幅で新規明細・内訳・検索・家計切替を検証',async(
   await page.locator('#results [data-edit]').click();
   await expect(field(page,'amount')).toHaveValue('1234');
   await field(page,'note').fill('未保存の変更');
-  page.once('dialog',dialog=>dialog.dismiss());
   await scope(page,'personal').click();
+  await page.locator('#entryLeaveDialog').getByRole('button',{name:'編集を続ける',exact:true}).click();
   await expect(field(page,'note')).toHaveValue('未保存の変更');
-  page.once('dialog',dialog=>dialog.accept());
   await scope(page,'personal').click();
+  await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();
   await expect(page.getByText('操作対象：個人家計（本人）',{exact:true})).toBeVisible();
   await tab(page,'add').click();
   await expect(field(page,'visibility')).toHaveValue('private');
@@ -356,11 +356,11 @@ test('要確認一覧から開いた明細を保存すると一覧に戻り続�
  await tab(page,'review').click();
  await page.getByRole('button',{name:/架空確認A/}).click();
  await field(page,'note').fill('未保存');
- page.once('dialog',d=>d.dismiss());
  await page.getByRole('button',{name:'要確認一覧に戻る'}).click();
+ await page.locator('#entryLeaveDialog').getByRole('button',{name:'編集を続ける',exact:true}).click();
  await expect(field(page,'note')).toHaveValue('未保存');
- page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'要確認一覧に戻る'}).click();
+ await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();
  await page.getByRole('button',{name:/架空確認A/}).click();
  await expect(field(page,'note')).toHaveValue('');
  await field(page,'status').selectOption('confirmed');
@@ -504,8 +504,8 @@ test('固定費から開いた明細は保存後も連続して照合できる',
  const back=page.getByRole('button',{name:'固定費一覧に戻る',exact:true});
  await expect(back).toBeVisible();
  await field(page,'note').fill('架空の照合メモ');
- page.once('dialog',dialog=>dialog.dismiss());
  await back.click();
+ await page.locator('#entryLeaveDialog').getByRole('button',{name:'編集を続ける',exact:true}).click();
  await expect(field(page,'note')).toHaveValue('架空の照合メモ');
  await page.locator('#save').click();
  await expect(page.getByRole('heading',{name:'固定費管理',exact:true})).toBeVisible();
