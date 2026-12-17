@@ -497,7 +497,7 @@ for(const interact of [false,true])test('日付保存後の遅い同期でも操
  await page.goto('/');
  await page.locator('#nav [data-tab=list]').click();
  const target=page.locator('#results [data-edit="0"]');
- await target.click();
+ await target.click();await page.locator('#beginEntryEdit').click();
  const input=page.locator('#entry [name=date]');
  const old=await input.inputValue();
  await input.fill(old.slice(0,7)+'-02');
@@ -712,7 +712,7 @@ test('除外保存後の一覧同期が遅れても、確認操作で検索・�
  await page.locator('#advancedFilters summary').click();
  await filter.selectOption('food');
  const target=page.locator('#results [data-edit="0"]');
- await target.click();
+ await target.click();await page.locator('#beginEntryEdit').click();
  await page.locator('#entryStatus').selectOption('excluded');
  await page.locator('#save').click();
  await page.waitForFunction(()=>Boolean(window.applyFakeSave));
@@ -748,7 +748,7 @@ test('除外確認で対象が別状態なら、明示操作で通常一覧へ�
  await page.locator('#advancedFilters summary').click();
  await filter.selectOption('food');await status.selectOption('confirmed');
  const target=page.locator('#results [data-edit="0"]');
- await target.click();await page.locator('#entryStatus').selectOption('excluded');await page.locator('#save').click();
+ await target.click();await page.locator('#beginEntryEdit').click();await page.locator('#entryStatus').selectOption('excluded');await page.locator('#save').click();
  await page.waitForFunction(()=>Boolean(window.applyFakeSave));
  const reveal=page.getByRole('button',{name:'除外した明細を確認'}),normal=page.getByRole('button',{name:'通常の明細一覧で確認',exact:true});
  await expect(reveal).toBeVisible();await expect(normal).toBeHidden();
