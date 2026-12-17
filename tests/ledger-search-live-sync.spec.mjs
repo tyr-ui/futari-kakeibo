@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test';
 
-async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}={}){
+async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false,entryConflict=false}={}){
  const scripts={
   'firebase-app.js':'export const initializeApp=()=>({});',
   'firebase-auth.js':"const auth={currentUser:{uid:'sample-a'}};export const getAuth=()=>auth;export const setPersistence=async()=>{};export const browserSessionPersistence={};export const getRedirectResult=async()=>null;export const onAuthStateChanged=(a,cb)=>queueMicrotask(()=>cb(a.currentUser));",
@@ -20,6 +20,7 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
    window.ledgerTestSnapshotErrors=new Map();
    window.ledgerTestTransactionCalls=0;
    window.ledgerTestBudgetWrites=0;
+   window.ledgerTestEntryWrites=0;
    const allowDelayedSave=${allowDelayedSave};
    export const getDocsFromServer=ref=>new Promise((resolve,reject)=>{
     if(allowDelayedSave&&ref.path==='transactions'&&window.failSharedCheck){reject(Object.assign(Error('架空の事前照合エラー'),{code:'unavailable'}));return;}
@@ -48,8 +49,8 @@ async function mockFirebase(page,{allowDelayedSave=false,budgetSnapshots=false}=
     });
     if(!allowDelayedSave)throw Error('This fixture does not allow writes');
     const result=await action({
-     get:async()=>snap({updatedAt:serverTimestamp()}),
-     set:(ref,data)=>{window.applyFakeSave=()=>window.ledgerTestSnapshots.get(ref.path.split('/')[0])([data,'架空の文房具店'],ref.path.split('/')[1]);}
+     get:async()=>snap({updatedAt:${entryConflict}?{isEqual:old=>old?.revision===2}:serverTimestamp()}),
+     set:(ref,data)=>{window.ledgerTestEntryWrites++;window.applyFakeSave=()=>window.ledgerTestSnapshots.get(ref.path.split('/')[0])([data,'架空の文房具店'],ref.path.split('/')[1]);}
     });
     if(window.holdEntrySave)await new Promise((resolve,reject)=>{window.finishEntrySave=resolve;window.rejectEntrySave=code=>reject(Object.assign(Error('架空の保存応答エラー'),{code}))});
     return result;
@@ -1134,4 +1135,30 @@ for(const outcome of ['timeout','error'])for(const stay of [true,false])test('�
   else await expect(message).not.toBeFocused();
  }
  expect(await page.evaluate(()=>window.ledgerTestTransactionCalls)).toBe(0);
+});
+
+for(const source of ['transactions','personalTransactions'])test(source+'の離脱確認中に他端末更新があっても継続した古い明細の保存を拒否する',async({page})=>{
+ await mockFirebase(page,{allowDelayedSave:true,entryConflict:true});
+ await page.goto('/');
+ if(source==='personalTransactions')await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.locator('#nav [data-tab="list"]').click();
+ await page.evaluate(key=>window.ledgerTestSnapshots.get(key)([{store:'架空更新前店舗',updatedAt:{revision:1}},'架空の文房具店']),source);
+ await page.locator('#results [data-edit]').filter({hasText:'架空更新前店舗'}).click();
+ const note=page.locator('#entryNote'),store=page.locator('#entryStore');
+ await note.fill('架空の未保存メモ');
+ await page.locator('#nav [data-tab="list"]').click();
+ const dialog=page.getByRole('dialog',{name:'未保存の入力内容があります'});
+ await expect(dialog).toBeVisible();
+ await page.evaluate(key=>window.ledgerTestSnapshots.get(key)([{store:'架空更新後店舗',updatedAt:{revision:2}},'架空の文房具店']),source);
+ await expect(dialog).toBeVisible();
+ await dialog.getByRole('button',{name:'編集を続ける',exact:true}).click();
+ await expect(note).toHaveValue('架空の未保存メモ');
+ await expect(store).toHaveValue('架空更新前店舗');
+ await page.locator('#save').click();
+ await expect(page.locator('#formError')).toContainText('他の端末で変更されました');
+ await expect(note).toHaveValue('架空の未保存メモ');
+ expect(await page.evaluate(()=>({transactions:window.ledgerTestTransactionCalls,writes:window.ledgerTestEntryWrites}))).toEqual({transactions:1,writes:0});
+ await page.locator('#nav [data-tab="list"]').click();
+ await dialog.getByRole('button',{name:'破棄して移動',exact:true}).click();
+ await expect(page.locator('#results [data-edit]').filter({hasText:'架空更新後店舗'})).toBeVisible();
 });
