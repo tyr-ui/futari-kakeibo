@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 for(const width of [320,390]){
  test('月間支出の内訳は日付境界で変わっても合計を保つ '+width,async({page})=>{
+  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
   await page.setViewportSize({width,height:844});
   await page.clock.setFixedTime(new Date('2026-12-17T03:00:00Z'));
   await page.goto('/?demo');
