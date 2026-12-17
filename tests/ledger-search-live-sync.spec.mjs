@@ -156,7 +156,14 @@ for(const source of ['transactions','personalTransactions'])test(source+'の同�
  await expect(store).toHaveValue('架空スーパー本店');
  await note.fill('未保存の架空メモ');
  const form=await page.locator('#entry').elementHandle();
+ await page.locator('#nav [data-tab="list"]').click();
+ const leave=page.getByRole('dialog',{name:'未保存の入力内容があります'});
+ await expect(leave).toBeVisible();
  await page.evaluate(key=>window.ledgerTestSnapshots.get(key)(['架空スーパー支店','架空の文房具店']),source);
+ await expect(leave).toBeVisible();
+ await expect(note).toHaveValue('未保存の架空メモ');
+ await leave.getByRole('button',{name:'編集を続ける',exact:true}).click();
+ await expect(leave).toHaveCount(0);
  await expect(store).toHaveValue('架空スーパー本店');
  await expect(note).toHaveValue('未保存の架空メモ');
  expect(await form.evaluate(el=>el.isConnected)).toBe(true);

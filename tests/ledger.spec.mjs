@@ -107,8 +107,8 @@ test('重複候補から既存明細へ移動するとレシート文字だけ�
   await expect(field(page,'note')).toHaveValue('既存メモを維持');
   await expect(field(page,'p_food')).toHaveValue('2468');
   await expect(page.locator('#formError')).toContainText('既存明細は変更していません');
-  page.once('dialog',dialog=>dialog.accept());
   await tab(page,'list').click();
+  await page.getByRole('dialog',{name:'未保存の入力内容があります'}).getByRole('button',{name:'破棄して移動',exact:true}).click();
   await page.locator('#search').fill('架空重複店舗');
   await expect(page.locator('#results [data-edit]')).toHaveCount(1);
 });

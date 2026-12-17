@@ -372,10 +372,10 @@ function resumeDraft(){
 function clearDraftLeaveNotice(){draftNoticeObserver?.disconnect();draftNoticeObserver=null;$('#draftLeaveNotice')?.remove();app.style.removeProperty('--draft-notice-space');}
 function refreshDraftLeaveNotice(){if($('#draftLeaveNotice')&&!hasDraft())clearDraftLeaveNotice()}
 for(const event of ['input','change','click'])app.addEventListener(event,()=>{if($('#draftLeaveNotice'))queueMicrotask(refreshDraftLeaveNotice)});
-function showDraftLeaveNotice(){
+function showDraftLeaveNotice(reason){
  clearDraftLeaveNotice();
  const notice=document.createElement('div');notice.id='draftLeaveNotice';notice.className='draft-leave-notice';
- const status=document.createElement('p');status.setAttribute('role','status');status.textContent='未保存の入力があるため移動しませんでした。保存するか、もう一度移動先を押して、確認で破棄を選んでください。';
+ const status=document.createElement('p');status.setAttribute('role','status');status.textContent=reason||'未保存の入力があるため移動しませんでした。保存するか、もう一度移動先を押して、確認で破棄を選んでください。';
  const close=document.createElement('button');close.type='button';close.textContent='閉じる';close.addEventListener('click',resumeDraft);
  notice.append(status,close);document.body.append(notice);
  const measure=()=>{if(!notice.isConnected)return;notice.style.bottom=(nav.hidden?0:nav.getBoundingClientRect().height)+'px';app.style.setProperty('--draft-notice-space',Math.ceil(notice.getBoundingClientRect().height)+16+'px')};
@@ -385,7 +385,7 @@ function showDraftLeaveNotice(){
 function showEntryLeaveConfirmation(onDiscard){
  if($('#entryLeaveDialog'))return;
  const form=$('#entry'),scope=mode,uid=user?.uid,id=edit,origin=tab;
- if(!form||!uid||!id||origin!=='add')return;
+ if(!form||!uid||!id||origin!=='add'){showDraftLeaveNotice('編集状態を確認できないため移動を中止しました。現在の明細を確認してください。');return;}
  let signature=draftSignature(),controller=ocrController;
  const dialog=document.createElement('dialog');dialog.id='entryLeaveDialog';dialog.className='entry-leave-dialog';dialog.setAttribute('aria-labelledby','entryLeaveTitle');
  const title=document.createElement('h2');title.id='entryLeaveTitle';title.textContent='未保存の入力内容があります';
@@ -396,7 +396,7 @@ function showEntryLeaveConfirmation(onDiscard){
  keep.onclick=()=>{close();resumeDraft()};
  dialog.oncancel=event=>{event.preventDefault();keep.click()};
  discard.onclick=()=>{
-  if(!current()){close();return}
+  if(!current()){close();showDraftLeaveNotice('確認中に操作対象が変わったため移動を中止しました。現在の画面を確認してください。');return}
   if(signature!==draftSignature()||controller!==ocrController){signature=draftSignature();controller=ocrController;message.textContent='確認中に入力または読み取りの状態が変わりました。破棄して移動する場合は、もう一度選んでください。';keep.focus();return}
   close();clearDraftLeaveNotice();onDiscard();
  };

@@ -100,8 +100,8 @@ test('新生活ノート連携の複数候補から開いた明細の値と相�
  await expect(field(page,'amount')).toHaveValue('4280');
  await expect(field(page,'p_daily')).toHaveValue('4280');
  await expect(page.locator('#formError')).toContainText('未保存');
- page.once('dialog',dialog=>dialog.accept());
  await page.locator('[data-mode="personal"]').click();
+ await page.getByRole('dialog',{name:'未保存の入力内容があります'}).getByRole('button',{name:'破棄して移動',exact:true}).click();
  await add(page).click();
  await expect(page.locator('#mealLifeImport')).toHaveCount(0);
 });
