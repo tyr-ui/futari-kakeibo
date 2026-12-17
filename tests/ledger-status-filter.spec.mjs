@@ -21,7 +21,7 @@ test('確認状態と費目を同時に指定し、状態を編集しても費�
  await expect(entries).toHaveCount(2);
  await search.fill('西友');
  await expect(entries).toHaveCount(1);
- await entries.click();
+ await entries.click();await page.locator('#beginEntryEdit').click();
  await page.locator('#entry [name="status"]').selectOption('confirmed');
  await page.locator('#save').click();
  await expect(status).toHaveValue('');

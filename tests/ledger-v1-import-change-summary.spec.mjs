@@ -35,7 +35,7 @@ test('新規入力の連携で置き換える合計・店舗・費目を示し�
 
 test('既存明細の連携で未分類の減額も確認でき、確定しても未保存',async({page})=>{
  await page.locator('#nav [data-tab="list"]').click();
- await page.locator('#results [data-edit]').filter({hasText:'西友'}).click();
+ await page.locator('#results [data-edit]').filter({hasText:'西友'}).click();await page.locator('#beginEntryEdit').click();
  const date=await field(page,'date').inputValue(), text=transfer(date,'西友',4280,1000);
  const message=await check(page,text,true);
  expect(message).toContain('転記元（MealLife）：'+date+' ／ 西友 ／ 合計 4,280円');
@@ -50,7 +50,7 @@ test('既存明細の連携で未分類の減額も確認でき、確定して�
 
 test('日付が1日違うMealLife連携を取り消しても既存明細の入力を保持する',async({page})=>{
  await page.locator('#nav [data-tab="list"]').click();
- await page.locator('#results [data-edit]').filter({hasText:'西友'}).click();
+ await page.locator('#results [data-edit]').filter({hasText:'西友'}).click();await page.locator('#beginEntryEdit').click();
  const date=await field(page,'date').inputValue(),sourceDate=date.slice(0,7)+'-25';
  const paymentMethod=await field(page,'paymentMethod').inputValue();
  await field(page,'note').fill('編集中のメモ');
@@ -100,8 +100,8 @@ test('新生活ノート連携の複数候補から開いた明細の値と相�
  await expect(field(page,'amount')).toHaveValue('4280');
  await expect(field(page,'p_daily')).toHaveValue('4280');
  await expect(page.locator('#formError')).toContainText('未保存');
- page.once('dialog',dialog=>dialog.accept());
  await page.locator('[data-mode="personal"]').click();
+ await page.getByRole('dialog',{name:'未保存の入力内容があります'}).getByRole('button',{name:'破棄して移動',exact:true}).click();
  await add(page).click();
  await expect(page.locator('#mealLifeImport')).toHaveCount(0);
 });
