@@ -109,7 +109,7 @@ export function hasMailManualCandidate(row,matches){
    ((row.source==='mail'&&candidate.source==='manual')||(row.source==='manual'&&candidate.source==='mail')));
 }
 // Explicit total labels are shared with the item parser so a payment row is never a product.
-export const receiptPaymentLabel=/^お?支払[い]?\s*(?:金額|合計(?:\s*金額)?|総額)/u;
+export const receiptPaymentLabel=/^お?支払[い]?\s*(?:金?額|合計(?:\s*金?額)?|総額)/u;
 export function receiptTextReview(text){
  const normalized=text.normalize('NFKC');
  const lines=normalized.split(/\n/).map(s=>s.trim()).filter(Boolean);
