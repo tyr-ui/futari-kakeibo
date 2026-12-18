@@ -54,3 +54,64 @@ test('当日途中の基準残高を拒否し、前日終了時点のみ許容�
  assert.throws(()=>update({date:params.observedToday,balance:100000},{operation:'reconcile'}),/baseline-day-not-completed/);
  assert.equal(planBaselineChange({...params,next:{date:'2026-12-07',balance:100000}}).next.date,'2026-12-07');
 });
+test('不正なscope・actorUid・引数省略を拒否する',()=>{
+ assert.throws(()=>planBaselineChange(),/invalid-scope/);
+ for(const scope of [undefined,null,'','household',123]){
+  assert.throws(()=>planBaselineChange({...params,scope}),/invalid-scope/);
+ }
+ for(const actorUid of [undefined,null,'','   ','\t\n',123]){
+  assert.throws(()=>planBaselineChange({...params,actorUid}),/invalid-scope/);
+ }
+});
+test('不正なexpectedRevision・初回revision不一致・revision上限を検査する',()=>{
+ for(const expectedRevision of [undefined,null,-1,1.5,'0',NaN,Infinity,Number.MAX_SAFE_INTEGER+1]){
+  assert.throws(()=>planBaselineChange({...params,expectedRevision}),/invalid-revision/);
+ }
+ assert.throws(()=>planBaselineChange({...params,expectedRevision:1}),/revision-conflict/);
+ const maxRevCurrent={...initial.next,revision:Number.MAX_SAFE_INTEGER};
+ assert.throws(()=>update({date:'2026-12-01',balance:99999},{current:maxRevCurrent,expectedRevision:Number.MAX_SAFE_INTEGER}),/revision-overflow/);
+ const noOpAtMax=update({date:initial.next.date,balance:initial.next.balance},{current:maxRevCurrent,expectedRevision:Number.MAX_SAFE_INTEGER});
+ assert.equal(noOpAtMax.changed,false);
+ assert.equal(noOpAtMax.history,null);
+ assert.equal(noOpAtMax.expectedRevision,Number.MAX_SAFE_INTEGER);
+});
+test('operationとcurrent有無の組み合わせ不正と同値更新の挙動を検証する',()=>{
+ for(const operation of ['reconcile','correct','delete',undefined,null]){
+  assert.throws(()=>planBaselineChange({...params,operation}),/invalid-operation/);
+ }
+ for(const operation of ['initialize','delete',undefined,null]){
+  assert.throws(()=>update(params.next,{operation}),/invalid-operation/);
+ }
+ assert.throws(()=>update({date:initial.next.date,balance:initial.next.balance},{operation:'reconcile'}),/reconcile-date-must-advance/);
+ const noOp=update({date:initial.next.date,balance:initial.next.balance});
+ assert.equal(noOp.changed,false);
+ assert.equal(noOp.expectedRevision,1);
+ assert.equal(noOp.history,null);
+ assert.notEqual(noOp.next,initial.next);
+ assert.deepEqual(noOp.next,initial.next);
+});
+test('nextとcurrentの構造不正・余分なキー・共用レコードのownerUid混入を拒否する',()=>{
+ for(const next of [null,undefined,'2026-12-01',['2026-12-01',100000],{date:'2026-12-01'},{balance:100000},{date:'2026-12-01',balance:100000,extra:1},{date:20261201,balance:100000},{date:'2026-02-30',balance:100000},{date:'1999-12-31',balance:100000},{date:'2026-12-01',balance:Number.MIN_SAFE_INTEGER-1},{date:'2026-12-01',balance:Infinity}]){
+  assert.throws(()=>planBaselineChange({...params,next}),/invalid-baseline/);
+ }
+ assert.equal(planBaselineChange({...params,next:{date:'2026-12-01',balance:Number.MAX_SAFE_INTEGER}}).next.balance,Number.MAX_SAFE_INTEGER);
+ assert.equal(planBaselineChange({...params,next:{date:'2026-12-01',balance:Number.MIN_SAFE_INTEGER}}).next.balance,Number.MIN_SAFE_INTEGER);
+ const {updatedBy:_dropped,...missingUpdatedBy}=initial.next;
+ const {ownerUid:_droppedOwner,...missingOwnerUid}=initial.next;
+ for(const current of ['invalid',123,[],{...initial.next,extra:1},missingUpdatedBy,missingOwnerUid,{...initial.next,revision:0},{...initial.next,revision:-1},{...initial.next,revision:'1'},{...initial.next,revision:1.5},{...initial.next,updatedBy:''},{...initial.next,updatedBy:'   '},{...initial.next,updatedBy:null},{...initial.next,updatedBy:'demo-partner'},{...initial.next,date:'2026-02-30'},{...initial.next,balance:'100000'}]){
+  assert.throws(()=>update(params.next,{current}),/invalid-current/);
+ }
+ const shared=planBaselineChange({...params,scope:'shared'});
+ assert.throws(()=>update({date:'2026-12-07',balance:50000},{scope:'shared',current:{...shared.next,ownerUid:uid}}),/invalid-current/);
+ assert.throws(()=>update({date:'2026-12-07',balance:50000},{scope:'shared',current:{scope:'shared',ownerUid:uid,revision:1,date:'2026-12-01',balance:100000}}),/invalid-current/);
+});
+test('lastCompletedBalanceDayとobservedTodayの不正な型・境界入力を検証する',()=>{
+ for(const input of [undefined,null,123,{},[],new Date('2026-12-08T00:00:00Z'),'','2026/12/08','2026-12-8','2026-12-08T00:00:00Z','1999-12-31','2100-01-01']){
+  assert.equal(lastCompletedBalanceDay(input),null);
+ }
+ assert.equal(lastCompletedBalanceDay('2000-01-02'),'2000-01-01');
+ assert.equal(lastCompletedBalanceDay('2099-12-31'),'2099-12-30');
+ for(const observedToday of [undefined,null,123,'2000-01-01','2026/12/08','2100-01-01']){
+  assert.throws(()=>planBaselineChange({...params,observedToday}),/invalid-baseline/);
+ }
+});

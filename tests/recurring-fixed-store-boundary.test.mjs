@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { recurringFixedStore } from '../public/recurring-fixed-store.mjs';
+
+const ts = (n) => ({
+  _n: n,
+  isEqual(other) {
+    return Boolean(other && other._n === this._n);
+  },
+});
+
+const baseMonthly = (id = 'm1', over = {}) => ({
+  id,
+  name: '架空回線',
+  amount: 4500,
+  day: 10,
+  category: 'other',
+  active: true,
+  createdBy: 'u1',
+  updatedBy: 'u1',
+  createdAt: ts(1),
+  updatedAt: ts(1),
+  ...over,
+});
+
+const baseAnnual = (id = 'a1', over = {}) => ({
+  id,
+  name: '架空年会費',
+  amount: 12000,
+  day: 15,
+  category: 'other',
+  active: true,
+  cycle: 'annual',
+  paymentMonth: 6,
+  createdBy: 'u1',
+  updatedBy: 'u1',
+  createdAt: ts(1),
+  updatedAt: ts(1),
+  ...over,
+});
+
+function createFakeApi({
+  monthlyDocs = [],
+  annualDocs = [],
+  onGetDocs,
+  txDocs = {},
+} = {}) {
+  const calls = { set: [], delete: [], get: [] };
+  let readCount = 0;
+
+  const makeSnap = (docs, meta = {}) => ({
+    metadata: { fromCache: false, hasPendingWrites: false, ...meta },
+    docs: docs.map((d) => ({ id: d.id, data: () => ({ ...d }) })),
+  });
+
+  const api = {
+    doc(_db, ...segments) {
+      return { path: segments.join('/') };
+    },
+    collection(_db, ...segments) {
+      return { path: segments.join('/'), col: segments.at(-1) };
+    },
+    async getDocsFromServer(colRef) {
+      if (onGetDocs) return onGetDocs(colRef, ++readCount);
+      return colRef.col === 'fixedCosts' ? makeSnap(monthlyDocs) : makeSnap(annualDocs);
+    },
+    serverTimestamp() {
+      return ts(99);
+    },
+    async runTransaction(_db, fn) {
+      const tx = {
+        async get(ref) {
+          calls.get.push(ref.path);
+          const data = txDocs[ref.path];
+          return {
+            exists: () => data !== undefined,
+            data: () => (data === undefined ? undefined : { ...data }),
+          };
+        },
+        set(ref, data) {
+          calls.set.push({ path: ref.path, data });
+        },
+        delete(ref) {
+          calls.delete.push(ref.path);
+        },
+      };
+      return fn(tx);
+    },
+  };
+
+  return { api, calls, makeSnap };
+}
+
+test('不正なscope・uid・isCurrentで生成時例外、isCurrent=falseで各操作例外', async () => {
+  const { api } = createFakeApi();
+  for (const badScope of ['invalid', '', null]) {
+    assert.throws(() => recurringFixedStore(api, {}, { scope: badScope, uid: 'u1', isCurrent: () => true }));
+  }
+  for (const badUid of ['', 'a/b', '.', '..', '__x__', 'a'.repeat(1501)]) {
+    assert.throws(() => recurringFixedStore(api, {}, { scope: 'personal', uid: badUid, isCurrent: () => true }));
+  }
+  for (const badFn of [true, null, 'fn']) {
+    assert.throws(() => recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: badFn }));
+  }
+
+  const store = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => false });
+  await assert.rejects(() => store.load(), /切り替わりました/);
+  await assert.rejects(() => store.save('m1', baseMonthly()), /切り替わりました/);
+  await assert.rejects(() => store.remove(baseMonthly()), /切り替わりました/);
+  await assert.rejects(() => store.restore({ scope: 'shared', fixedCosts: [] }, {}), /切り替わりました/);
+});
+
+test('loadは正常系を返し、キャッシュ・未同期・形式不正・同ID重複・2回読み変化を拒否する', async () => {
+  const m1 = baseMonthly('m1');
+  const a1 = baseAnnual('a1');
+  const ok = createFakeApi({ monthlyDocs: [m1], annualDocs: [a1] });
+  const okStore = recurringFixedStore(ok.api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+  const loaded = await okStore.load();
+  assert.equal(loaded.monthly.length, 1);
+  assert.equal(loaded.annual.length, 1);
+  assert.equal(loaded.monthly[0].id, 'm1');
+  assert.equal(loaded.annual[0].id, 'a1');
+
+  for (const meta of [{ fromCache: true }, { hasPendingWrites: true }]) {
+    const { api, makeSnap } = createFakeApi({
+      onGetDocs: (colRef) => makeSnap(colRef.col === 'fixedCosts' ? [m1] : [], meta),
+    });
+    const s = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+    await assert.rejects(() => s.load(), /同期が完了していません/);
+  }
+
+  // 月次に cycle / paymentMonth 混入
+  for (const extra of [{ cycle: 'monthly' }, { paymentMonth: 3 }]) {
+    const { api } = createFakeApi({ monthlyDocs: [baseMonthly('m1', extra)] });
+    const s = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+    await assert.rejects(() => s.load(), /保存先・形式/);
+  }
+
+  // 年次に cycle なし
+  {
+    const badAnnual = { ...baseAnnual('a1') };
+    delete badAnnual.cycle;
+    const { api } = createFakeApi({ annualDocs: [badAnnual] });
+    const s = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+    await assert.rejects(() => s.load(), /保存先・形式/);
+  }
+
+  // 両周期同ID
+  {
+    const { api } = createFakeApi({ monthlyDocs: [baseMonthly('dup')], annualDocs: [baseAnnual('dup')] });
+    const s = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+    await assert.rejects(() => s.load(), /同じIDの固定費/);
+  }
+
+  // 2回読みで内容変化
+  {
+    const { api, makeSnap } = createFakeApi({
+      onGetDocs: (colRef, count) => {
+        if (colRef.col !== 'fixedCosts') return makeSnap([]);
+        return makeSnap([baseMonthly('m1', { amount: count <= 2 ? 4500 : 4600 })]);
+      },
+    });
+    const s = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+    await assert.rejects(() => s.load(), /取得中に変更されました/);
+  }
+});
+
+test('saveは正常系・月次⇔年次移動でset+deleteを行い、不正ID・old.id不一致・反対周期既存を拒否する', async () => {
+  // 新規保存（正常系）
+  {
+    const { api, calls } = createFakeApi();
+    const s = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+    await s.save('m1', baseMonthly('m1'));
+    assert.equal(calls.set.length, 1);
+    assert.equal(calls.set[0].path, 'fixedCosts/m1');
+    assert.equal(calls.delete.length, 0);
+  }
+
+  // 月次 -> 年次移動
+  {
+    const oldM = baseMonthly('m1');
+    const { api, calls } = createFakeApi({ txDocs: { 'fixedCosts/m1': oldM } });
+    const s = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+    await s.save('m1', baseAnnual('m1'), oldM);
+    assert.equal(calls.set.length, 1);
+    assert.equal(calls.set[0].path, 'annualFixedCosts/m1');
+    assert.equal(calls.set[0].data.cycle, 'annual');
+    assert.equal(calls.set[0].data.paymentMonth, 6);
+    assert.deepEqual(calls.delete, ['fixedCosts/m1']);
+  }
+
+  // 年次 -> 月次移動（cycle / paymentMonth 除去）
+  {
+    const oldA = baseAnnual('a1');
+    const { api, calls } = createFakeApi({ txDocs: { 'annualFixedCosts/a1': oldA } });
+    const s = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+    await s.save('a1', baseMonthly('a1'), oldA);
+    assert.equal(calls.set.length, 1);
+    assert.equal(calls.set[0].path, 'fixedCosts/a1');
+    assert.equal(Object.hasOwn(calls.set[0].data, 'cycle'), false);
+    assert.equal(Object.hasOwn(calls.set[0].data, 'paymentMonth'), false);
+    assert.deepEqual(calls.delete, ['annualFixedCosts/a1']);
+  }
+
+  // 不正ID / old.id不一致 / 反対周期既存
+  {
+    const { api } = createFakeApi({ txDocs: { 'annualFixedCosts/m1': baseAnnual('m1') } });
+    const s = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+    await assert.rejects(() => s.save('a/b', baseMonthly('a/b')), /IDを確認/);
+    await assert.rejects(() => s.save('m1', baseMonthly('m1'), baseMonthly('m2')), /IDを確認/);
+    await assert.rejects(() => s.save('m1', baseMonthly('m1')), /別の周期にもあります/);
+  }
+});
+
+test('removeは正常系を処理し、oldなし・反対周期既存を拒否する', async () => {
+  const oldM = baseMonthly('m1');
+  const ok = createFakeApi({ txDocs: { 'personalSettings/u1/fixedCosts/m1': oldM } });
+  const okStore = recurringFixedStore(ok.api, {}, { scope: 'personal', uid: 'u1', isCurrent: () => true });
+  await okStore.remove(oldM);
+  assert.deepEqual(ok.calls.delete, ['personalSettings/u1/fixedCosts/m1']);
+
+  await assert.rejects(() => okStore.remove(null), /削除対象/);
+
+  const dup = createFakeApi({
+    txDocs: {
+      'personalSettings/u1/fixedCosts/m1': oldM,
+      'personalSettings/u1/annualFixedCosts/m1': baseAnnual('m1'),
+    },
+  });
+  const dupStore = recurringFixedStore(dup.api, {}, { scope: 'personal', uid: 'u1', isCurrent: () => true });
+  await assert.rejects(() => dupStore.remove(oldM), /別の周期にもあります/);
+});
+
+test('restoreはscope不一致・51件超・plan.id不正を拒否する', async () => {
+  const { api } = createFakeApi();
+  const s = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+
+  await assert.rejects(() => s.restore({ scope: 'personal', fixedCosts: [] }, {}), /50件以内/);
+
+  const fiftyOne = Array.from({ length: 51 }, (_, i) => baseMonthly(`id-${i}`));
+  await assert.rejects(() => s.restore({ scope: 'shared', fixedCosts: fiftyOne }, {}), /50件以内/);
+
+  await assert.rejects(() => s.restore({ scope: 'shared', fixedCosts: [{ id: '__bad__', name: '架空', amount: 1000, day: 1, category: 'other', active: true }] }, {}), /IDを確認/);
+});
