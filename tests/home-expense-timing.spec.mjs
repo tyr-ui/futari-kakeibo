@@ -26,3 +26,25 @@ for(const width of [320,390]){
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  });
 }
+
+test('表示を放置して日本時間の日付が変わっても内訳だけ更新し、月選択を保持する',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.setViewportSize({width:390,height:844});
+ await page.clock.install({time:new Date('2026-12-20T14:59:50Z')});
+ await page.goto('/?demo');
+ const budget=page.locator('[data-home-section="budget"]'),timing=budget.locator('#homeExpenseTiming'),amount=budget.locator('.amount');
+ await expect(amount).toHaveText('173,280円');
+ await expect(timing).toContainText('未来日 7,280円（2件・未確定を含む）');
+ await amount.evaluate(el=>el.dataset.rolloverFixture='same');
+ await page.clock.fastForward(60000);
+ await expect(timing).toContainText('今日までの未確定 3,000円（1件）');
+ await expect(timing).toContainText('未来日 4,280円（1件・未確定を含む）');
+ await expect(amount).toHaveText('173,280円');
+ await expect(amount).toHaveAttribute('data-rollover-fixture','same');
+ await page.clock.setFixedTime(new Date('2026-12-31T15:00:00Z'));
+ await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ await expect(budget.locator('#homeExpensePeriod')).toHaveText('月間の支出（未確定を含む）');
+ await expect(timing).toContainText('未来日 0円（0件・未確定を含む）');
+ await expect(page.locator('#month')).toHaveValue('2026-12');
+ await expect(amount).toHaveAttribute('data-rollover-fixture','same');
+});
