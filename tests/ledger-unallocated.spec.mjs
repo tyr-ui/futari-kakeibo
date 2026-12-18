@@ -24,6 +24,6 @@ test('手入力で分けた費目は残し、未分類だけに残額を加え�
  await expect(form).toBeVisible();
  await form.locator('#save').click();
  await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
- await page.locator('#results [data-edit]').filter({hasText:'架空振分テスト'}).click();
+ await page.locator('#results [data-edit]').filter({hasText:'架空振分テスト'}).click();await page.locator('#beginEntryEdit').click();
  await expect(field('p_unknown')).toHaveValue('190');
 });
