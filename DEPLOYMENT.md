@@ -1,4 +1,9 @@
-# 公開準備 v0.1.1（未デプロイ）
+# 公開・運用手順
+
+## 現行運用の参照
+現行の機能・公開状況・固定費の正本は [README.md](README.md) の現行運用節を参照。本書は公開手順を扱う。現在の手動workflowで deploy=true を指定するとRulesも置換するため、UIのみの公開には既存Hosting限定自動経路を利用し、承認条件を維持する。
+
+## 以下は初回公開準備と開発履歴
 対象は `tyr-ui/futari-kakeibo` / Firebase `futarikakeibo-f281b` のみ。他アプリの変更は不要。
 
 1. Privateリポジトリを作成し、ソースのみ登録する。実明細・CSV・Gmail本文・鍵は登録しない。CIの成功を確認し、依存関係のlockfileを生成してレビューする。
