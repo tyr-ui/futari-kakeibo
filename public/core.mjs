@@ -76,6 +76,15 @@ export function personalMerchantSuggestion(row,history,uid){
  return null;
 }
 export function totals(rows){const p=emptyParts();let sum=0,pending=0,income=0,transfer=0,contribution=0,settlement=0;for(const r of rows){if(r.status==='excluded')continue;if(r.status==='pending')pending++;const kind=transactionType(r);if(kind==='income')income+=r.amount;else if(kind==='transfer')transfer+=r.amount;else if(kind==='contribution')contribution+=r.amount;else if(kind==='settlement')settlement+=r.amount;else if(isExpense(r)){sum+=r.amount;for(const [k] of categories)p[k]+=r.parts[k]||0;}}return {sum,p,pending,ordinary:sum-p.moving-p.furniture,income,transfer,contribution,settlement}}
+export function expenseTimingBreakdown(rows,asOf=today()){
+ const result={throughToday:{amount:0,count:0},pendingThroughToday:{amount:0,count:0},future:{amount:0,count:0}};
+ for(const row of rows){
+  if(row.status==='excluded'||!isExpense(row))continue;
+  const bucket=row.date>asOf?result.future:row.status==='pending'?result.pendingThroughToday:result.throughToday;
+  bucket.amount+=row.amount;bucket.count++;
+ }
+ return result;
+}
 // Explain only the saved row's contribution to the selected month's expenditure.
 export function duplicateExpenseImpact(row,month){
  if(row.status==='excluded')return '除外済み・支出に計上しない';
