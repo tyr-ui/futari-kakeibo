@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {receiptText,receiptTextReview} from '../public/core.mjs';
+import {receiptItems} from '../public/receipt-items.mjs';
 
 test('レシートの「お支払合計」は通貨付き別行も読み、税・預り・お釣りと区別する',()=>{
  for(const text of [
@@ -117,4 +118,52 @@ test('明示された支払総額を読み、小計や矛盾する合計は採�
  for(const label of ['支払総額\n900','支払総額（税抜）900円','支払総額 900円\n合計 980円','支払総額\n（内税）¥82','支払総額の内訳 ¥900']){
   assert.equal(receiptText(label).amount,null,label);
  }
+});
+
+test('支払金額・支払合計は「お」がなくても明示的な支払額として扱う',()=>{
+ for(const raw of [
+  '支払金額 ¥1,280',
+  '支払い 金額（税込）：￥１，２８０',
+  '支払合計金額：\n1,280円',
+  '支払 合計（税込価格）1,280円',
+ ])assert.equal(receiptText('商品小計 1,480円\n'+raw).amount,1280,raw);
+ for(const raw of [
+  '支払合計金額\n1280',
+  '支払金額の内訳 ¥1,280',
+  '支払金額（税抜）1,280円',
+  '支払金額\n（内税）¥116',
+  '支払金額 1,280円\nお支払合計 1,480円',
+  '現金支払金額 1,280円',
+ ])assert.equal(receiptText(raw).amount,null,raw);
+});
+test('明示的な支払額行を商品候補に入れない',()=>{
+ const raw='牛乳 ¥215\n支払金額 ¥215';
+ assert.deepEqual(receiptItems(raw).map(x=>x.name),['牛乳']);
+});
+
+test('短い支払額表記を認識し、別行の番号や矛盾する総額は採用しない',()=>{
+ for(const raw of [
+  '支払額 ¥1,280',
+  'お支払い額（税込）：￥１，２８０',
+  '支払合計額：\n1,280円',
+  '支払 合計 額 1,280円',
+ ])assert.equal(receiptText(raw).amount,1280,raw);
+ for(const raw of [
+  '支払額\n1280',
+  '支払額の内訳 ¥1,280',
+  '支払額（税抜）1,280円',
+  '支払額\n（内税）¥116',
+  '支払額 1,280円\n支払合計額 1,480円',
+  '現金支払額 1,280円',
+ ])assert.equal(receiptText(raw).amount,null,raw);
+});
+test('支払額の内訳・明細行を商品候補に混ぜない',()=>{
+ for(const line of [
+  '支払額 ¥215',
+  '支払金額の内訳 ¥215',
+  '支払い総額 内訳：￥２１５',
+  '支払額の明細 215円',
+  '支払合計額 ¥215',
+ ])assert.deepEqual(receiptItems('牛乳 ¥215\n'+line).map(x=>x.name),['牛乳'],line);
+ assert.deepEqual(receiptItems('支払金額表示機 ¥215').map(x=>x.name),['支払金額表示機']);
 });
