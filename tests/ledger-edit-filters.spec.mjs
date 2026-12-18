@@ -11,7 +11,7 @@ test('検索に合わなくなった編集結果も保存先の月に表示し�
  await search.fill('ニトリ');
  if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await filter.selectOption('furniture');
- await page.locator('#results [data-edit]').click();
+ await page.locator('#results [data-edit]').click();await page.locator('#beginEntryEdit').click();
  const date=page.locator('#entry [name="date"]');
  const when=new Date((await date.inputValue())+'T00:00:00Z');
  when.setUTCMonth(when.getUTCMonth()-1);
@@ -31,7 +31,7 @@ test('費目を修正した明細を表示し、まだ合う店舗名検索は�
  await search.fill('ニトリ');
  if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await filter.selectOption('furniture');
- await page.locator('#results [data-edit]').click();
+ await page.locator('#results [data-edit]').click();await page.locator('#beginEntryEdit').click();
  await page.locator('#single').selectOption('daily');
  await page.locator('#save').click();
  await expect(search).toHaveValue('ニトリ');
@@ -44,7 +44,7 @@ test('除外済みにした明細が一覧から消えても、保存結果と�
  await page.setViewportSize({width:320,height:568});
  const search=page.locator('#search');
  await search.fill('ニトリ');
- await page.locator('#results [data-edit]').click();
+ await page.locator('#results [data-edit]').click();await page.locator('#beginEntryEdit').click();
  await page.locator('#entryStatus').selectOption('excluded');
  await page.locator('#save').click();
 
@@ -66,7 +66,7 @@ test('除外済みにした明細が一覧から消えても、保存結果と�
 
 test('要確認から除外した案内は、別の家計に切り替えると残らない',async({page})=>{
  await page.locator('#nav [data-tab="review"]').click();
- await page.getByRole('button',{name:/ドン・キホーテ/}).first().click();
+ await page.getByRole('button',{name:/ドン・キホーテ/}).first().click();await page.locator('#beginEntryEdit').click();
  await page.locator('#entry [name="store"]').fill('架空 <除外確認>');
  await page.locator('#entryStatus').selectOption('excluded');
  await page.locator('#save').click();
@@ -85,7 +85,7 @@ test('除外直後の案内から一操作で同じ明細を確認できる',asy
  if(!(await page.locator('#advancedFilters').evaluate(el=>el.open)))await page.locator('#advancedFilters summary').click();
  await page.locator('#filter').selectOption('furniture');
  const id=await rows.first().getAttribute('data-edit');
- await rows.first().click();
+ await rows.first().click();await page.locator('#beginEntryEdit').click();
  await page.locator('#entryStatus').selectOption('excluded');
  await page.locator('#save').click();
  await expect(rows).toHaveCount(0);
@@ -106,7 +106,7 @@ test('除外直後の案内から一操作で同じ明細を確認できる',asy
 
 test('要確認から除外済みの明細に戻っても編集画面は開かない',async({page})=>{
  await page.locator('#nav [data-tab="review"]').click();
- await page.getByRole('button',{name:/ドン・キホーテ/}).first().click();
+ await page.getByRole('button',{name:/ドン・キホーテ/}).first().click();await page.locator('#beginEntryEdit').click();
  await page.locator('#entryStatus').selectOption('excluded');
  await page.locator('#save').click();
  await page.getByRole('button',{name:'除外した明細を確認'}).click();
@@ -120,7 +120,7 @@ test('日付を変更して保存したら、同じ明細を表示して操作�
  const search=page.locator('#search');
  const row=page.getByRole('button',{name:/ニトリ/}).first();
  const id=await row.getAttribute('data-edit');
- await row.click();
+ await row.click();await page.locator('#beginEntryEdit').click();
  const date=page.locator('#entry [name=date]');
  const when=await date.inputValue();
  await date.fill(when.slice(0,7)+'-01');
@@ -140,7 +140,7 @@ test('明細の編集を戻る操作で閉じると元の明細と検索を保�
  await search.fill('ニトリ');
  const row=page.locator('#results [data-edit]');
  await expect(row).toHaveCount(1);
- await row.click();
+ await row.click();await page.locator('#beginEntryEdit').click();
  const back=page.getByRole('button',{name:/明細一覧に戻る/}),note=page.locator('#entryNote');
  await expect(back).toBeVisible({timeout:2000});
  await expect(back).toHaveAttribute('aria-label','明細一覧に戻る');
@@ -151,15 +151,15 @@ test('明細の編集を戻る操作で閉じると元の明細と検索を保�
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  }
  await note.fill('架空の未保存メモ');
- page.once('dialog',dialog=>dialog.dismiss());
  await back.click();
+ await page.locator('#entryLeaveDialog').getByRole('button',{name:'編集を続ける',exact:true}).click();
  await expect(note).toHaveValue('架空の未保存メモ');
- page.once('dialog',dialog=>dialog.accept());
  await back.click();
+ await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();
  await expect(search).toHaveValue('ニトリ');
  await expect(row).toBeFocused();
  await expect(row).toBeInViewport();
- await row.click();
+ await row.click();await page.locator('#beginEntryEdit').click();
  await expect(note).toHaveValue('');
  // With no changes, the same control returns directly without confirmation.
  await back.click();
@@ -171,7 +171,7 @@ test('除外結果の日付・金額を確認でき、除外済みの再編集�
  const search=page.locator('#search');
  await search.fill('ニトリ');
  const row=page.locator('#results [data-edit]').filter({hasText:'ニトリ'});
- await row.click();
+ await row.click();await page.locator('#beginEntryEdit').click();
  const date=await page.locator('#entryDate').inputValue();
  await page.locator('#entryStatus').selectOption('excluded');
  await page.locator('#save').click();
@@ -179,7 +179,7 @@ test('除外結果の日付・金額を確認でき、除外済みの再編集�
  await expect(notice).toContainText(date);
  await expect(notice).toContainText('9,500円');
  await page.getByRole('button',{name:'除外した明細を確認'}).click();
- await row.click();
+ await row.click();await page.locator('#beginEntryEdit').click();
  const note=page.locator('#entryNote');
  await note.fill('架空の除外理由');
  await page.locator('#save').click();
@@ -204,23 +204,25 @@ test('明細一覧は確認情報を維持したまま従来の余白より短�
    const baseline=await page.addStyleTag({content:'.ledger-list .date-group .item{padding-block:13px;gap:'+ (width<=360?'7':'12')+'px}.ledger-list .date-group .item small{margin-top:3px;line-height:normal}.ledger-list .date-group .item .icon{width:'+(width<=360?'28':'34')+'px;height:'+(width<=360?'28':'34')+'px}'});
    const previous=await row.boundingBox();await baseline.evaluate(el=>el.remove());expect(compact.height).toBeLessThan(previous.height);console.log('LEDGER_ROW_DENSITY',JSON.stringify({width,scale,previous:previous.height,compact:compact.height}));
   }
-  await page.evaluate(()=>document.documentElement.style.fontSize='');await row.click();await expect(page.locator('#entryStore')).toHaveValue('ニトリ');await page.getByRole('button',{name:'明細一覧に戻る',exact:true}).click();await expect(row).toBeFocused();
+  await page.evaluate(()=>document.documentElement.style.fontSize='');await row.click();await page.locator('#beginEntryEdit').click();await expect(page.locator('#entryStore')).toHaveValue('ニトリ');await page.getByRole('button',{name:'明細一覧に戻る',exact:true}).click();await expect(row).toBeFocused();
  }
 });
 
 
-test('未保存の戻る・下部ナビ・家計切替を中止した理由を画面に表示し入力を保持する',async({page})=>{
+test('既存明細の未保存確認は画面内で継続・破棄を選べる',async({page})=>{
  for(const width of [320,390]){
-  await page.setViewportSize({width,height:568});await page.goto('/?demo');await page.locator('#nav [data-tab="list"]').click();await page.locator('#search').fill('ニトリ');await page.locator('#results [data-edit]').click();
+  await page.setViewportSize({width,height:568});await page.goto('/?demo');await page.locator('#nav [data-tab="list"]').click();await page.locator('#search').fill('ニトリ');await page.locator('#results [data-edit]').click();await page.locator('#beginEntryEdit').click();
   const note=page.locator('#entryNote'),back=page.getByRole('button',{name:'明細一覧に戻る',exact:true});await note.fill('架空の編集中メモ');
-  const notice=page.locator('#draftLeaveNotice');
-  // Playwright dismisses an unhandled native dialog. The inline status must still explain the result.
-  await back.click();await expect(notice.getByRole('status')).toContainText('未保存の入力があるため移動しませんでした');await expect(note).toHaveValue('架空の編集中メモ');await expect(notice).toBeInViewport();
-  await notice.getByRole('button',{name:'閉じる',exact:true}).click();await expect(notice).toHaveCount(0);await expect(note).toHaveValue('架空の編集中メモ');
-  page.once('dialog',d=>d.dismiss());await page.locator('#nav [data-tab="home"]').click();await expect(notice).toBeVisible();await expect(note).toHaveValue('架空の編集中メモ');
-  await notice.getByRole('button',{name:'閉じる',exact:true}).click();page.once('dialog',d=>d.dismiss());await page.locator('[data-mode="personal"]').click();await expect(notice).toBeVisible();await expect(page.locator('[data-mode="shared"]')).toHaveAttribute('aria-pressed','true');await expect(note).toHaveValue('架空の編集中メモ');
-  await page.evaluate(()=>document.documentElement.style.fontSize='125%');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await page.evaluate(()=>document.documentElement.style.fontSize='');
-  await notice.getByRole('button',{name:'閉じる',exact:true}).click();page.once('dialog',d=>d.accept());await back.click();await expect(notice).toHaveCount(0);await expect(page.locator('#search')).toHaveValue('ニトリ');await expect(page.locator('#results [data-edit]')).toBeFocused();
+  const dialog=page.getByRole('dialog',{name:'未保存の入力内容があります'});
+  const unexpected=[];page.on('dialog',async d=>{unexpected.push(d.type());await d.dismiss()});
+  await back.click();await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'編集を続ける'})).toBeFocused();
+  await dialog.getByRole('button',{name:'編集を続ける'}).click();await expect(dialog).toHaveCount(0);await expect(note).toHaveValue('架空の編集中メモ');await expect(note).toBeFocused();
+  await page.locator('#nav [data-tab="home"]').click();await expect(dialog).toBeVisible();await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(note).toHaveValue('架空の編集中メモ');
+  await page.locator('[data-mode="personal"]').click();await expect(dialog).toBeVisible();await expect(page.locator('[data-mode="shared"]')).toHaveAttribute('aria-pressed','true');
+  await page.evaluate(()=>document.documentElement.style.fontSize='150%');expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await dialog.getByRole('button',{name:'編集を続ける'}).click();await expect(note).toHaveValue('架空の編集中メモ');await page.evaluate(()=>document.documentElement.style.fontSize='');
+  await back.click();await dialog.getByRole('button',{name:'破棄して移動'}).click();await expect(dialog).toHaveCount(0);await expect(page.locator('#search')).toHaveValue('ニトリ');await expect(page.locator('#results [data-edit]')).toBeFocused();
+  expect(unexpected).toEqual([]);
  }
 });
 
@@ -262,16 +264,16 @@ test('通常のフォーム末尾から登録すると保存通知全体と対�
 
 test('編集時に削除の代わりとなる除外と復旧方法を案内し、案内だけでは変更しない',async({page})=>{
  for(const width of [320,390]){
-  await page.setViewportSize({width,height:568});await page.goto('/?demo');await page.locator('#nav [data-tab="list"]').click();await page.locator('#search').fill('ニトリ');const row=page.locator('#results [data-edit]');await row.click();
+  await page.setViewportSize({width,height:568});await page.goto('/?demo');await page.locator('#nav [data-tab="list"]').click();await page.locator('#search').fill('ニトリ');const row=page.locator('#results [data-edit]');await row.click();await page.locator('#beginEntryEdit').click();
   const status=page.locator('#entryStatus'),help=page.locator('#entryExclusionHelp');await expect(help).toContainText('削除の代わりに「除外」');await expect(help).toContainText('「除外済」を選び');await expect(help).toContainText('復旧できます');await expect(status).toHaveAttribute('aria-describedby','entryExclusionHelp');await expect(status).toHaveValue('confirmed');
-  await status.selectOption('excluded');await page.locator('#save').click();await page.getByRole('button',{name:'除外した明細を確認'}).click();await row.click();await expect(status).toHaveValue('excluded');await status.selectOption('confirmed');await page.locator('#save').click();await expect(row).toHaveCount(1);await expect(row).toContainText('確認済');await expect(row).toBeFocused();const restored=page.locator('#newEntryReceipt');await expect(restored).toContainText('確認済に戻しました');await expect(restored).toContainText('除外を解除しました');await expect(restored).toContainText('取引種別に応じて集計に反映');await expect(restored).toBeInViewport({ratio:1});await expect(restored).not.toContainText('登録しました');
+  await status.selectOption('excluded');await page.locator('#save').click();await page.getByRole('button',{name:'除外した明細を確認'}).click();await row.click();await page.locator('#beginEntryEdit').click();await expect(status).toHaveValue('excluded');await status.selectOption('confirmed');await page.locator('#save').click();await expect(row).toHaveCount(1);await expect(row).toContainText('確認済');await expect(row).toBeFocused();const restored=page.locator('#newEntryReceipt');await expect(restored).toContainText('確認済に戻しました');await expect(restored).toContainText('除外を解除しました');await expect(restored).toContainText('取引種別に応じて集計に反映');await expect(restored).toBeInViewport({ratio:1});await expect(restored).not.toContainText('登録しました');
   await page.locator('#nav [data-tab="add"]').click();await expect(restored).toHaveCount(0);await expect(page.locator('#entryExclusionHelp')).toHaveCount(0);await expect(page.locator('#entryStatus option[value="excluded"]')).toHaveCount(0);
  }
 });
 
 
 test('除外を未確定へ復旧した場合は要確認の案内を表示する',async({page})=>{
- await page.goto('/?demo');await page.locator('#nav [data-tab="list"]').click();await page.locator('#search').fill('ニトリ');const row=page.locator('#results [data-edit]');await row.click();await page.locator('#entryStatus').selectOption('excluded');await page.locator('#save').click();await page.getByRole('button',{name:'除外した明細を確認'}).click();await row.click();await page.locator('#entryStatus').selectOption('pending');await page.locator('#save').click();const notice=page.locator('#newEntryReceipt');await expect(notice).toContainText('未確定に戻しました');await expect(notice).toContainText('要確認に入りました');await expect(row).toBeFocused();
+ await page.goto('/?demo');await page.locator('#nav [data-tab="list"]').click();await page.locator('#search').fill('ニトリ');const row=page.locator('#results [data-edit]');await row.click();await page.locator('#beginEntryEdit').click();await page.locator('#entryStatus').selectOption('excluded');await page.locator('#save').click();await page.getByRole('button',{name:'除外した明細を確認'}).click();await row.click();await page.locator('#beginEntryEdit').click();await page.locator('#entryStatus').selectOption('pending');await page.locator('#save').click();const notice=page.locator('#newEntryReceipt');await expect(notice).toContainText('未確定に戻しました');await expect(notice).toContainText('要確認に入りました');await expect(row).toBeFocused();
 });
 
 
@@ -366,4 +368,17 @@ for(const [scope,width,height] of [['shared',320,568],['personal',390,844]])test
   await expect(ocr).toBeVisible();
   await expect(ocr).toHaveValue('架空スーパー 1234円');
   await expect(page.locator('[data-mode="'+scope+'"]')).toHaveAttribute('aria-pressed','true');
+});
+
+for(const [width,scope] of [[320,'shared'],[390,'personal']])test(scope+'の既存明細は閲覧から明示編集するまで変更できない',async({page})=>{
+ await page.setViewportSize({width,height:700});await page.goto('/?demo');
+ if(scope==='personal')await page.locator('[data-mode="personal"]').click();
+ await page.locator('#nav [data-tab="add"]').click();await page.locator('#entryStore').fill('架空の閲覧確認店');await page.locator('#entryAmount').fill('913');await page.locator('#single').selectOption('unknown');await page.locator('#save').click();
+ const row=page.locator('#results [data-edit]').filter({hasText:'架空の閲覧確認店'});await row.click();
+ const form=page.locator('#entry');await expect(form).toHaveAttribute('data-entry-reading','true');await expect(page.locator('#entryAmount')).toHaveValue('913');await expect(page.locator('#entryAmount')).toBeDisabled();await expect(page.locator('#entryStore')).toBeDisabled();await expect(page.locator('#save')).toBeHidden();await expect(page.locator('#receipt-tools')).toBeHidden();
+ await page.locator('#entryStore').evaluate(el=>el.click());await expect(page.locator('#entryStore')).toHaveValue('架空の閲覧確認店');
+ await page.evaluate(()=>document.documentElement.style.fontSize='150%');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await page.getByRole('button',{name:'明細一覧に戻る',exact:true}).click();await expect(row).toBeFocused();await row.click();
+ await page.locator('#beginEntryEdit').click();await expect(form).not.toHaveAttribute('data-entry-reading','true');await expect(page.locator('#entryAmount')).toBeEnabled();await expect(page.locator('#entryAmount')).toBeFocused();await page.locator('#entryNote').fill('架空の明示編集');await page.locator('#save').click();await expect(row).toBeFocused();
+ await row.click();await expect(page.locator('#entryNote')).toHaveValue('架空の明示編集');await expect(page.locator('#entryNote')).toBeDisabled();
 });

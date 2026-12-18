@@ -27,7 +27,7 @@ test('返金の合計と内訳を明示操作だけでマイナスにして登�
  await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
  const row=page.locator('#results [data-edit]').filter({hasText:'架空返品センター'});
  await expect(row).toContainText('-900円');
- await row.click();
+ await row.click();await page.locator('#beginEntryEdit').click();
  await expect(field('kind')).toHaveValue('refund');
  await expect(field('p_daily')).toHaveValue('-600');
 });

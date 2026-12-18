@@ -19,14 +19,14 @@ test('iPhone幅で新規明細・内訳・検索・家計切替を検証',async(
   await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
   await page.locator('#search').fill('架空テスト店舗');
   await expect(page.locator('#results [data-edit]')).toHaveCount(1);
-  await page.locator('#results [data-edit]').click();
+  await page.locator('#results [data-edit]').click();await page.locator('#beginEntryEdit').click();
   await expect(field(page,'amount')).toHaveValue('1234');
   await field(page,'note').fill('未保存の変更');
-  page.once('dialog',dialog=>dialog.dismiss());
   await scope(page,'personal').click();
+  await page.locator('#entryLeaveDialog').getByRole('button',{name:'編集を続ける',exact:true}).click();
   await expect(field(page,'note')).toHaveValue('未保存の変更');
-  page.once('dialog',dialog=>dialog.accept());
   await scope(page,'personal').click();
+  await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();
   await expect(page.getByText('操作対象：個人家計（本人）',{exact:true})).toBeVisible();
   await tab(page,'add').click();
   await expect(field(page,'visibility')).toHaveValue('private');
@@ -107,8 +107,8 @@ test('重複候補から既存明細へ移動するとレシート文字だけ�
   await expect(field(page,'note')).toHaveValue('既存メモを維持');
   await expect(field(page,'p_food')).toHaveValue('2468');
   await expect(page.locator('#formError')).toContainText('既存明細は変更していません');
-  page.once('dialog',dialog=>dialog.accept());
   await tab(page,'list').click();
+  await page.getByRole('dialog',{name:'未保存の入力内容があります'}).getByRole('button',{name:'破棄して移動',exact:true}).click();
   await page.locator('#search').fill('架空重複店舗');
   await expect(page.locator('#results [data-edit]')).toHaveCount(1);
 });
@@ -354,20 +354,20 @@ test('要確認一覧から開いた明細を保存すると一覧に戻り続�
   await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
  }
  await tab(page,'review').click();
- await page.getByRole('button',{name:/架空確認A/}).click();
+ await page.getByRole('button',{name:/架空確認A/}).click();await page.locator('#beginEntryEdit').click();
  await field(page,'note').fill('未保存');
- page.once('dialog',d=>d.dismiss());
  await page.getByRole('button',{name:'要確認一覧に戻る'}).click();
+ await page.locator('#entryLeaveDialog').getByRole('button',{name:'編集を続ける',exact:true}).click();
  await expect(field(page,'note')).toHaveValue('未保存');
- page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'要確認一覧に戻る'}).click();
- await page.getByRole('button',{name:/架空確認A/}).click();
+ await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();
+ await page.getByRole('button',{name:/架空確認A/}).click();await page.locator('#beginEntryEdit').click();
  await expect(field(page,'note')).toHaveValue('');
  await field(page,'status').selectOption('confirmed');
  await page.locator('#save').click();
  await expect(page.getByRole('heading',{name:'確認・設定'})).toBeVisible();
  await expect(page.getByRole('button',{name:/架空確認A/})).toHaveCount(0);
- await page.getByRole('button',{name:/架空確認B/}).click();
+ await page.getByRole('button',{name:/架空確認B/}).click();await page.locator('#beginEntryEdit').click();
  await field(page,'status').selectOption('confirmed');
  await page.locator('#save').click();
  await expect(page.getByRole('heading',{name:'要確認 2件'})).toBeVisible();
@@ -500,19 +500,19 @@ test('固定費から開いた明細は保存後も連続して照合できる',
   await expect(form).toHaveCount(0);
  }
  const candidate=name=>page.locator('article.item').filter({hasText:name}).getByRole('button',{name:/確認済を確認/});
- await candidate('家賃').click();
+ await candidate('家賃').click();await page.locator('#beginEntryEdit').click();
  const back=page.getByRole('button',{name:'固定費一覧に戻る',exact:true});
  await expect(back).toBeVisible();
  await field(page,'note').fill('架空の照合メモ');
- page.once('dialog',dialog=>dialog.dismiss());
  await back.click();
+ await page.locator('#entryLeaveDialog').getByRole('button',{name:'編集を続ける',exact:true}).click();
  await expect(field(page,'note')).toHaveValue('架空の照合メモ');
  await page.locator('#save').click();
  await expect(page.getByRole('heading',{name:'固定費管理',exact:true})).toBeVisible();
- await candidate('東京ガス').click();
+ await candidate('東京ガス').click();await page.locator('#beginEntryEdit').click();
  await expect(field(page,'store')).toHaveValue('東京ガス');
  await back.click();
- await candidate('家賃').click();
+ await candidate('家賃').click();await page.locator('#beginEntryEdit').click();
  await expect(field(page,'note')).toHaveValue('架空の照合メモ');
 });
 
@@ -622,7 +622,7 @@ test('固定費で予定より高い月の明細を参考表示し、元の一�
  await form.locator('#fixedSave').click();
  await expect(form).toHaveCount(0);
  await expect(item).toContainText('同名・同額の明細候補なし');
- await item.getByRole('button',{name:/参考明細を確認/}).click();
+ await item.getByRole('button',{name:/参考明細を確認/}).click();await page.locator('#beginEntryEdit').click();
  await expect(field(page,'store')).toHaveValue('東京ガス');
  await expect(field(page,'amount')).toHaveValue('14500');
  await page.getByRole('button',{name:'固定費一覧に戻る',exact:true}).click();
@@ -668,7 +668,7 @@ test('既存明細の金額修正で重複候補が生じた場合は確認し�
  await page.locator('#save').click();
  await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
  await page.locator('#search').fill('架空修正明細');
- await page.locator('#results [data-edit]').click();
+ await page.locator('#results [data-edit]').click();await page.locator('#beginEntryEdit').click();
  await field(page,'amount').fill('4280');
  await page.locator('#single').selectOption('food');
  let message='';
