@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { recurringFixedStore } from '../public/recurring-fixed-store.mjs';
+import { previewFixedCostRestore } from '../public/fixed-cost-restore-preview.mjs';
 
 const ts = (n) => ({
   _n: n,
@@ -49,9 +50,11 @@ function createFakeApi({
   const calls = { set: [], delete: [], get: [] };
   let readCount = 0;
 
+  // Firestore's data() excludes the document ID.
+  const raw = ({ id, ...data }) => data;
   const makeSnap = (docs, meta = {}) => ({
     metadata: { fromCache: false, hasPendingWrites: false, ...meta },
-    docs: docs.map((d) => ({ id: d.id, data: () => ({ ...d }) })),
+    docs: docs.map((d) => ({ id: d.id, data: () => raw(d) })),
   });
 
   const api = {
@@ -76,7 +79,7 @@ function createFakeApi({
           const data = txDocs[ref.path];
           return {
             exists: () => data !== undefined,
-            data: () => (data === undefined ? undefined : { ...data }),
+            data: () => (data === undefined ? undefined : raw(data)),
           };
         },
         set(ref, data) {
@@ -319,4 +322,73 @@ test('両周期の読取中に家計・利用者が変更された場合は移�
       assert.equal(calls.delete.length, 0);
     }
   }
+});
+
+test('保存済み固定費に未知フィールド・個人用情報・不正な監査情報がある場合は取得せず、削除・移動もしない', async () => {
+  for (const [cycle, makeRow, col, target] of [
+    ['monthly', baseMonthly, 'fixedCosts', baseAnnual],
+    ['annual', baseAnnual, 'annualFixedCosts', baseMonthly],
+  ]) {
+    const old = makeRow('x');
+    for (const extra of [
+      { unknownField: 'legacy' }, { ownerUid: 'u2', visibility: 'private' },
+      { createdBy: '' }, { updatedBy: null }, { createdAt: '2026-12-19' },
+      { updatedAt: undefined },
+      ...(cycle === 'monthly' ? [{ paymentMonth: 6 }] : [{ cycle: 'monthly' }]),
+    ]) {
+      const malformed = makeRow('x', extra);
+      const { api, calls } = createFakeApi({
+        monthlyDocs: cycle === 'monthly' ? [malformed] : [],
+        annualDocs: cycle === 'annual' ? [malformed] : [],
+        txDocs: { [col + '/x']: malformed },
+      });
+      const store = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+      await assert.rejects(() => store.load(), /保存先・形式/);
+      await assert.rejects(() => store.save('x', target('x'), old), /保存先・形式/);
+      await assert.rejects(() => store.remove(old), /保存先・形式/);
+      assert.deepEqual(calls.set, []);
+      assert.deepEqual(calls.delete, []);
+    }
+  }
+});
+
+test('保存データのID混入とサーバー同期状態が明示されない取得結果は拒否する', async () => {
+  for (const invalid of [
+    { metadata: {}, docs: [] },
+    { metadata: { fromCache: false }, docs: [] },
+    { metadata: null, docs: [] },
+    { metadata: { fromCache: false, hasPendingWrites: false }, docs: null },
+    { metadata: { fromCache: false, hasPendingWrites: false }, docs: [{ id: 'm1', data: () => baseMonthly('forged') }] },
+  ]) {
+    const { api } = createFakeApi({ onGetDocs: () => invalid });
+    const store = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+    await assert.rejects(() => store.load(), /同期が完了していません|保存先・形式/);
+  }
+});
+
+test('更新日時が同じでも既に取得した固定費の実内容・監査情報が違えば変更しない', async () => {
+  const old = baseMonthly('m1');
+  for (const extra of [{ amount: 4600 }, { createdAt: ts(2) }, { updatedBy: 'u2' }]) {
+    const { api, calls } = createFakeApi({ txDocs: { 'fixedCosts/m1': baseMonthly('m1', extra) } });
+    const store = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+    await assert.rejects(() => store.save('m1', baseAnnual('m1'), old), /変更されました/);
+    await assert.rejects(() => store.remove(old), /変更されました/);
+    assert.deepEqual(calls.set, []);
+    assert.deepEqual(calls.delete, []);
+  }
+});
+
+test('復元の再確認中に同じIDの形式不正なデータが見つかれば、別の候補も書き込まない', async () => {
+  const { id, name, amount, day, category, active } = baseMonthly('m1');
+  const backup = {
+    format: 'futari-ledger-recurring-backup-v2', scope: 'shared',
+    fixedCosts: [{ id, name, amount, day, category, active }, { id: 'm2', name, amount, day, category, active }],
+  };
+  const confirmed = previewFixedCostRestore(backup, { scope: 'shared', monthly: [baseMonthly('m1')], annual: [] });
+  assert.equal(confirmed.additions.length, 1);
+  const { api, calls } = createFakeApi({ txDocs: { 'fixedCosts/m1': baseMonthly('m1', { ownerUid: 'u2' }) } });
+  const store = recurringFixedStore(api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+  await assert.rejects(() => store.restore(backup, confirmed), /保存先・形式/);
+  assert.deepEqual(calls.set, []);
+  assert.deepEqual(calls.delete, []);
 });
