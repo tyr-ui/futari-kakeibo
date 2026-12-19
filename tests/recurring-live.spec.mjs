@@ -347,3 +347,56 @@ test('共有メール取込状況の再取得は情報源の時刻と取得時�
   expect((await read.boundingBox()).height).toBeGreaterThanOrEqual(44);
  }
 });
+
+
+test('保存形式不整合は通信・権限エラーと分け、確認後再取得まで部分表示や操作を許さない',async({page})=>{
+ const sdk=await readFile('tests/recurring-live-sdk-fixture.mjs','utf8');
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!=='http://127.0.0.1:4178')return route.abort();
+  if(url.pathname==='/firebase-sdk.mjs')return route.fulfill({contentType:'text/javascript',body:sdk});
+  if(url.pathname==='/__/firebase/init.json')return route.fulfill({contentType:'application/json',body:'{"projectId":"demo-recurring-ui"}'});
+  return route.continue();
+ });
+ await page.goto('/');
+ const card=page.locator('[data-home-section="fixed"]');
+ await expect(card).toContainText('ホームは月払いのみ。');
+ await page.evaluate(()=>{window.recurringTest.failAnnual=false;window.recurringTest.setMalformedAnnual(true)});
+ await card.getByRole('button',{name:'年払い込みの予定を取得',exact:true}).click();
+ const alert=card.getByRole('alert');
+ await expect(alert).toContainText('保存先・形式が一致しません');
+ await expect(alert).toContainText('同じ保存データのまま再試行しても解消できません');
+ await expect(alert).toContainText('削除や上書きをせず、管理者に保存形式の確認を依頼');
+ await expect(card).not.toContainText('1,000円');
+ await expect(card).not.toContainText('fixture-sensitive-value');
+ await expect(card).not.toContainText('架空不整合レコード');
+ await expect(card.getByRole('button',{name:'年払い込みの予定を再試行'})).toHaveCount(0);
+ await card.getByRole('button',{name:'保存形式の確認後に再取得'}).click();
+ await expect(alert).toContainText('保存先・形式が一致しません');
+ await page.locator('#nav [data-tab="review"]').click();
+ await page.getByRole('button',{name:'固定費を管理'}).click();
+ await expect(page.getByRole('alert')).toContainText('保存先・形式が一致しません');
+ await expect(page.locator('#recurringTotals')).toHaveCount(0);
+ await expect(page.locator('#fixedNew')).toHaveCount(0);
+ await expect(page.getByText('架空共用年会費',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('架空不整合レコード',{exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'再試行',exact:true})).toHaveCount(0);
+ // Switching scope must discard the old failure, not show it in the new household.
+ await page.locator('[data-mode="personal"]').click();
+ await expect(page.locator('#recurringTotals')).toContainText('6,000円');
+ await expect(page.getByText('架空個人年会費',{exact:true})).toBeVisible();
+ await expect(page.getByText(/保存先・形式が一致しません/)).toHaveCount(0);
+ await page.evaluate(()=>{window.recurringTest.setMalformedAnnual(false);window.recurringTest.annualFailureCode='unavailable';window.recurringTest.failAnnual=true});
+ await page.locator('[data-mode="shared"]').click();
+ await expect(page.getByRole('alert')).toContainText('通信状況を確認し、時間をおいて再試行');
+ await expect(page.getByText(/保存先・形式が一致しません/)).toHaveCount(0);
+ await page.evaluate(()=>{window.recurringTest.annualFailureCode='permission-denied'});
+ await page.getByRole('button',{name:'再試行',exact:true}).click();
+ await expect(page.getByRole('alert')).toContainText('アクセス権限を確認してから再試行');
+ await expect(page.locator('#recurringTotals')).toHaveCount(0);
+ await page.evaluate(()=>{window.recurringTest.failAnnual=false});
+ await page.getByRole('button',{name:'再試行',exact:true}).click();
+ await expect(page.locator('#recurringTotals')).toContainText('24,000円');
+ await expect(page.getByText('架空共用年会費',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual([]);
+});

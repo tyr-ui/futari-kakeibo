@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { recurringFixedStore } from '../public/recurring-fixed-store.mjs';
+import { recurringFixedStore, recurringFixedReadFailure, fixedSchemaGuidance } from '../public/recurring-fixed-store.mjs';
 import { previewFixedCostRestore } from '../public/fixed-cost-restore-preview.mjs';
 
 const ts = (n) => ({
@@ -391,4 +391,41 @@ test('復元の再確認中に同じIDの形式不正なデータが見つかれ
   await assert.rejects(() => store.restore(backup, confirmed), /保存先・形式/);
   assert.deepEqual(calls.set, []);
   assert.deepEqual(calls.delete, []);
+});
+
+test('混在した保存データの形式不正だけを識別し、通信・権限・同期未完了と区別する', async () => {
+  const row = baseMonthly('m1'), annual = baseAnnual('a1');
+  const options = { scope: 'shared', uid: 'u1', isCurrent: () => true };
+  for (const malformed of [
+    { ...annual, ownerUid: 'fixture-sensitive-value' },
+    { ...annual, amount: -100 },
+    { ...annual, paymentMonth: 13 },
+  ]) {
+    const { api, calls } = createFakeApi({ monthlyDocs: [row], annualDocs: [annual, { ...malformed, id: 'bad-fixture-id' }] });
+    const store = recurringFixedStore(api, {}, options);
+    await assert.rejects(() => store.load(), err => {
+      assert.equal(recurringFixedReadFailure(err), 'schema');
+      assert.equal(err.message, fixedSchemaGuidance);
+      assert.doesNotMatch(err.message, /fixture-sensitive-value|bad-fixture-id|ownerUid/);
+      return true;
+    });
+    assert.deepEqual(calls.set, []);
+    assert.deepEqual(calls.delete, []);
+  }
+  for (const [code, expected] of [['permission-denied','access'],['unauthenticated','access'],['unavailable','retry']]) {
+    let unavailable = true;
+    const good = createFakeApi({ monthlyDocs: [row], annualDocs: [annual] });
+    const { api } = createFakeApi({
+      onGetDocs: (colRef) => {
+        if (colRef.col === 'annualFixedCosts' && unavailable) throw Object.assign(Error(fixedSchemaGuidance), { code });
+        return good.makeSnap(colRef.col === 'fixedCosts' ? [row] : [annual]);
+      },
+    });
+    const store = recurringFixedStore(api, {}, options);
+    await assert.rejects(() => store.load(), err => recurringFixedReadFailure(err) === expected);
+    unavailable = false;
+    assert.deepEqual(await store.load(), { monthly: [row], annual: [annual] });
+  }
+  const { api } = createFakeApi({ onGetDocs: () => ({ metadata: { fromCache: true, hasPendingWrites: false }, docs: [] }) });
+  await assert.rejects(() => recurringFixedStore(api, {}, options).load(), err => recurringFixedReadFailure(err) === 'retry');
 });
