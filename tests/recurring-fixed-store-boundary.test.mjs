@@ -44,6 +44,7 @@ function createFakeApi({
   annualDocs = [],
   onGetDocs,
   txDocs = {},
+  onTxGet,
 } = {}) {
   const calls = { set: [], delete: [], get: [] };
   let readCount = 0;
@@ -71,6 +72,7 @@ function createFakeApi({
       const tx = {
         async get(ref) {
           calls.get.push(ref.path);
+          if (onTxGet) await onTxGet(ref.path);
           const data = txDocs[ref.path];
           return {
             exists: () => data !== undefined,
@@ -241,4 +243,80 @@ test('restoreはscope不一致・51件超・plan.id不正を拒否する', async
   await assert.rejects(() => s.restore({ scope: 'shared', fixedCosts: fiftyOne }, {}), /50件以内/);
 
   await assert.rejects(() => s.restore({ scope: 'shared', fixedCosts: [{ id: '__bad__', name: '架空', amount: 1000, day: 1, category: 'other', active: true }] }, {}), /IDを確認/);
+});
+
+test('同じIDが共用・本人・相手にあるときも、月払い・年払いの移動と削除は選択家計だけに限定する', async () => {
+  const id = 'same-id';
+  const shared = baseMonthly(id, { amount: 2000 });
+  const own = baseAnnual(id, { amount: 12000 });
+  const other = baseMonthly(id, { amount: 9999, createdBy: 'u2', updatedBy: 'u2' });
+  const docs = {
+    ['fixedCosts/' + id]: shared,
+    ['personalSettings/u1/annualFixedCosts/' + id]: own,
+    ['personalSettings/u2/fixedCosts/' + id]: other,
+  };
+  const { api, calls } = createFakeApi({ txDocs: docs });
+  const ownStore = recurringFixedStore(api, {}, { scope: 'personal', uid: 'u1', isCurrent: () => true });
+  await ownStore.save(id, baseMonthly(id, { amount: 3000 }), own);
+  assert.deepEqual(calls.get.sort(), [
+    'personalSettings/u1/annualFixedCosts/' + id,
+    'personalSettings/u1/fixedCosts/' + id,
+  ]);
+  assert.deepEqual(calls.set.map(x => x.path), ['personalSettings/u1/fixedCosts/' + id]);
+  assert.equal(calls.set[0].data.amount, 3000);
+  assert.equal(Object.hasOwn(calls.set[0].data, 'cycle'), false);
+  assert.equal(Object.hasOwn(calls.set[0].data, 'paymentMonth'), false);
+  assert.deepEqual(calls.delete, ['personalSettings/u1/annualFixedCosts/' + id]);
+
+  // Independent shared transaction starting from the same fixture.
+  const sharedOps = createFakeApi({ txDocs: docs });
+  const sharedStore = recurringFixedStore(sharedOps.api, {}, { scope: 'shared', uid: 'u1', isCurrent: () => true });
+  await sharedStore.save(id, baseAnnual(id, { amount: 24000 }), shared);
+  assert.deepEqual(sharedOps.calls.get.sort(), ['annualFixedCosts/' + id, 'fixedCosts/' + id]);
+  assert.deepEqual(sharedOps.calls.set.map(x => x.path), ['annualFixedCosts/' + id]);
+  assert.equal(sharedOps.calls.set[0].data.cycle, 'annual');
+  assert.equal(sharedOps.calls.set[0].data.paymentMonth, 6);
+  assert.equal(sharedOps.calls.set[0].data.amount, 24000);
+  assert.deepEqual(sharedOps.calls.delete, ['fixedCosts/' + id]);
+
+  const removeOps = createFakeApi({ txDocs: docs });
+  const removeStore = recurringFixedStore(removeOps.api, {}, { scope: 'personal', uid: 'u1', isCurrent: () => true });
+  await removeStore.remove(own);
+  assert.deepEqual(removeOps.calls.get.sort(), [
+    'personalSettings/u1/annualFixedCosts/' + id,
+    'personalSettings/u1/fixedCosts/' + id,
+  ]);
+  assert.equal(removeOps.calls.set.length, 0);
+  assert.deepEqual(removeOps.calls.delete, ['personalSettings/u1/annualFixedCosts/' + id]);
+});
+
+test('両周期の読取中に家計・利用者が変更された場合は移動・削除を拒否し、書込を行わない', async () => {
+  for (const scope of ['shared', 'personal']) {
+    const prefix = scope === 'personal' ? 'personalSettings/u1/' : '';
+    for (const operation of ['move', 'remove']) {
+      let currentScope = scope, currentUid = 'u1';
+      let release, started;
+      const pending = new Promise(resolve => { release = resolve; });
+      const reading = new Promise(resolve => { started = resolve; });
+      const old = baseMonthly('m1');
+      const { api, calls } = createFakeApi({
+        txDocs: { [prefix + 'fixedCosts/m1']: old },
+        onTxGet: async path => {
+          if (path === prefix + 'annualFixedCosts/m1') { started(); await pending; }
+        },
+      });
+      const store = recurringFixedStore(api, {}, {
+        scope, uid: 'u1', isCurrent: () => currentScope === scope && currentUid === 'u1',
+      });
+      const attempt = operation === 'move' ? store.save('m1', baseAnnual('m1'), old) : store.remove(old);
+      await reading;
+      if (operation === 'move') currentScope = scope === 'shared' ? 'personal' : 'shared';
+      else currentUid = 'u2';
+      release();
+      await assert.rejects(attempt, /切り替わりました/);
+      assert.deepEqual(calls.get.sort(), [prefix + 'annualFixedCosts/m1', prefix + 'fixedCosts/m1']);
+      assert.equal(calls.set.length, 0);
+      assert.equal(calls.delete.length, 0);
+    }
+  }
 });
