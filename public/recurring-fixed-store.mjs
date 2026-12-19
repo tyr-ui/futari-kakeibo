@@ -7,6 +7,16 @@ const cycleOf=plan=>plan?.cycle==='annual'?'annual':'monthly';
 const collectionName={monthly:'fixedCosts',annual:'annualFixedCosts'};
 const fields=['name','amount','day','category','active'];
 const auditFields=['createdBy','createdAt','updatedBy','updatedAt'];
+export const fixedSchemaGuidance='固定費の保存先・形式が一致しません。同じ保存データのまま再試行しても解消できません。削除や上書きをせず、管理者に保存形式の確認を依頼してください。';
+class RecurringFixedSchemaError extends Error{
+ constructor(){super(fixedSchemaGuidance);this.name='RecurringFixedSchemaError'}
+}
+// Classify only known storage-validation failures, not error text from the SDK.
+export function recurringFixedReadFailure(err){
+ if(err instanceof RecurringFixedSchemaError)return 'schema';
+ if(['permission-denied','unauthenticated'].includes(err?.code))return 'access';
+ return 'retry';
+}
 const completeRecordEqual=(old,row)=>old.id===row.id&&old.updatedAt.isEqual(row.updatedAt)&&old.createdAt.isEqual(row.createdAt)&&
  [...fields,'cycle','paymentMonth','createdBy','updatedBy'].every(k=>old[k]===row[k]);
 export function recurringFixedStore(api,db,{scope,uid,isCurrent}){
@@ -19,13 +29,14 @@ export function recurringFixedStore(api,db,{scope,uid,isCurrent}){
   if(!row||!validId(row.id)||cycleOf(row)!==cycle||
    Object.keys(row).length!==keys.length||!keys.every(key=>Object.hasOwn(row,key))||
    !['createdBy','updatedBy'].every(key=>typeof row[key]==='string'&&row[key].length>0)||
-   !['createdAt','updatedAt'].every(key=>typeof row[key]?.isEqual==='function'))throw Error('固定費の保存先・形式を確認してください。');
-  validateRecurringFixedCost(row);return row;
+   !['createdAt','updatedAt'].every(key=>typeof row[key]?.isEqual==='function'))throw new RecurringFixedSchemaError();
+  try{validateRecurringFixedCost(row)}catch{throw new RecurringFixedSchemaError()}
+  return row;
  };
  // Document IDs belong to the path, never the stored payload.
  // Reject unknown/legacy fields before displaying or replacing a persisted record.
  const fromStored=(id,data,cycle)=>{
-  if(!data||typeof data!=='object'||Array.isArray(data)||Object.hasOwn(data,'id'))throw Error('固定費の保存先・形式を確認してください。');
+  if(!data||typeof data!=='object'||Array.isArray(data)||Object.hasOwn(data,'id'))throw new RecurringFixedSchemaError();
   return checked({...data,id},cycle);
  };
  const assertCurrentRecord=(old,fresh)=>{
