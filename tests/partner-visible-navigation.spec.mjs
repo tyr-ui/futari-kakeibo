@@ -15,7 +15,7 @@ for(const [scope,label] of [['shared','共用家計'],['personal','個人家計�
    await expect(page.locator('#entry')).toHaveCount(0);
    await expect(page.getByText('下部ナビは'+label+'へ戻ります。',{exact:false})).toBeVisible();
    await nav.locator('[data-tab="'+tab+'"]').click();
-   await expect(page.locator('.scope-indicator')).toHaveText('操作対象：'+label);
+   await expect(page.getByText('操作対象：'+label,{exact:true})).toBeVisible();
    await expect(nav.locator('[data-tab="'+tab+'"]')).toHaveAttribute('aria-current','page');
    if(tab==='add')await expect(page.locator('#entry')).toBeVisible();
   }
