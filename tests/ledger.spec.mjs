@@ -41,7 +41,8 @@ test('iPhone幅で新規明細・内訳・検索・家計切替を検証',async(
   await expect(page.locator('#results [data-edit]')).toHaveCount(0);
   await scope(page,'visible').click();
   await expect(page.getByRole('heading',{name:'相手の共有明細'})).toBeVisible();
-  await expect(page.locator('#nav')).toBeHidden();
+  await expect(page.locator('#nav')).toBeVisible();
+  await expect(page.locator('#nav [aria-current]')).toHaveCount(0);
   await expect(page.locator('#entry')).toHaveCount(0);
 });
 test('未保存入力と金額不整合、取引区分、画面幅の回帰確認',async({page})=>{
