@@ -97,3 +97,11 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 #entry[data-entry-reading] :is(input,select,textarea):disabled{opacity:1;color:var(--ink);background:var(--soft);border-color:transparent;-webkit-text-fill-color:var(--ink);}
 #entry[data-entry-reading] :is(#receipt-tools,.quick-categories,#save,#refundSign,#remainingUnknown,#entryToday),#entry[data-entry-reading] label:has(input[name=remember]){display:none;}
 .entry-read-bar p{margin:0 0 8px}.entry-read-bar button{min-height:44px;width:100%}
+
+/* Opt-in synthetic quick-review preview; normal ledger rows remain unchanged. */
+.quick-review-row{min-width:0;border-bottom:1px solid var(--line,#d1d5db)}
+.quick-review-row .item{border-bottom:0}
+.quick-review-controls{display:flex;align-items:center;gap:6px;padding:0 6px 8px;flex-wrap:wrap}
+.quick-review-controls select{flex:1;min-width:0;max-width:100%;min-height:44px}
+.quick-review-controls button,.quick-review-panel button{min-height:44px}
+.quick-review-panel p:empty{display:none}
