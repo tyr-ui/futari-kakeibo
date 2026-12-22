@@ -702,6 +702,8 @@ test('家計のJSONの対象を明示し、形式確認で明細や固定費を�
  await expect(form).toHaveCount(0);
  await tab(page,'review').click();
  await expect(page.getByRole('heading',{name:'バックアップ（共用家計）',exact:true})).toBeVisible();
+ await expect(page.locator('#ledgerBackupPanel')).toContainText('共用家計の明細のみです。個人家計の明細は含みません。');
+ await expect(page.locator('#ledgerBackupPanel')).not.toContainText('本人の個人明細のみです。');
  await expect(page.locator('#ledgerBackupPanel')).toContainText('年払いの固定費は対象外です。');
  await expect(page.locator('#ledgerBackupPanel')).toContainText('デモでは形式確認のみです。本番では固定費の不足分のみ復元可能です（明細・予算は未対応）。');
  await expect(page.locator('#backupRestoreScope')).toBeVisible();
@@ -731,6 +733,10 @@ test('家計のJSONの対象を明示し、形式確認で明細や固定費を�
  expect(JSON.parse(await (await import('node:fs/promises')).readFile(await (await again).path(),'utf8'))).toEqual(saved);
  await expect(page.locator('#backupLastStarted')).toHaveText('デモでは書き出し開始日時を記録しません。');
  expect(await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('futari-backup-started-v1:')))).toEqual([]);
+ await scope(page,'personal').click();await tab(page,'review').click();
+ await expect(page.getByRole('heading',{name:'バックアップ（個人家計）',exact:true})).toBeVisible();
+ await expect(page.locator('#ledgerBackupPanel')).toContainText('本人の個人明細のみです。共用家計や相手の明細は含みません。');
+ await expect(page.locator('#ledgerBackupPanel')).not.toContainText('共用家計の明細のみです。');
 });
 
 test('個人カード通知は本人の新規入力だけに使い、確認後も保存前は未登録',async({page})=>{
