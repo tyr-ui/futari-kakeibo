@@ -18,3 +18,10 @@ export function replaceQuickReview(rows,before,after){
  if(!before||!after||before.id!==after.id||rows.filter(row=>row.id===before.id).length!==1||!rows.includes(before))throw Error('明細が変更されました。最新の内容を確認してください。');
  return rows.map(row=>row===before?after:row);
 }
+
+// Preserve existing transaction fields while keeping personal ownership scoped.
+export function quickReviewWritePayload(after,scope,uid){
+ const obj={date:after.date,store:after.store,amount:after.amount,kind:transactionType(after),paymentMethod:after.paymentMethod??(after.source==='mail'?'card':'unknown'),housingSupport:after.housingSupport===true,parts:after.parts,source:after.source,status:after.status,note:after.note??''};
+   if(scope==='personal'){obj.ownerUid=uid;obj.visibility=after.visibility??'private'}
+ return obj;
+}
