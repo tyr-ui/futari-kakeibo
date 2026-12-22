@@ -105,3 +105,7 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .quick-review-controls select{flex:1;min-width:0;max-width:100%;min-height:44px}
 .quick-review-controls button,.quick-review-panel button{min-height:44px}
 .quick-review-panel p:empty{display:none}
+
+#pendingReviewSummary{font-weight:700;margin-top:0}
+.pending-review-actions{flex-wrap:wrap;justify-content:flex-start}
+.pending-review-actions button{min-height:44px}
