@@ -144,3 +144,34 @@ test('予算の保存後も銀行通知の未保存入力を保持する',async(
  await page.getByRole('button',{name:'共用家計',exact:true}).click();
  await expect(summary).toContainText('未取得');
  });
+
+test('確認画面冒頭で未処理の合計と内訳を示し、取得・処理・家計切替に追随する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="review"]').click();
+ const pending=page.locator('#pendingReviewSummary'),summary=page.locator('#bankReviewSummary');
+ await expect(pending).toContainText('表示月の要確認 2件 ＋ 銀行通知は未取得（合計は不明）');
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await page.getByRole('button',{name:'銀行通知を確認',exact:true}).click();
+ await expect(panel.getByText('未確認 2件')).toBeVisible();
+ await expect(pending).toContainText('未処理 合計 4件（表示月の要確認 2件／銀行通知の未確認候補 2件・取得時点）');
+ await panel.getByRole('button',{name:/引落予定/}).click();
+ page.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'登録不要として処理'}).click();
+ await expect(panel.getByText(/残り 1件/)).toBeVisible();
+ await expect(pending).toContainText('未処理 合計 3件');
+ await page.locator('#nav [data-tab="home"]').click();
+ await page.locator('#nav [data-tab="review"]').click();
+ await expect(summary).toContainText('前回確認時の未確認候補 1件');
+ await expect(pending).toContainText('未処理 合計 3件');
+ await page.getByRole('button',{name:'要確認 2件へ',exact:true}).click();
+ await expect(page.locator('#reviewQueue')).toBeInViewport();
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await expect(pending).toContainText('表示月の要確認 0件 ＋ 銀行通知は未取得（合計は不明）');
+ await page.getByRole('button',{name:'銀行通知を確認',exact:true}).click();
+ await expect(panel.getByText('未確認 1件')).toBeVisible();
+ await expect(pending).toContainText('未処理 合計 1件（表示月の要確認 0件／銀行通知の未確認候補 1件・取得時点）');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await page.getByRole('button',{name:'固定費 ›',exact:true}).click();
+ await expect(page.getByRole('heading',{name:/固定費/}).first()).toBeVisible();
+});
