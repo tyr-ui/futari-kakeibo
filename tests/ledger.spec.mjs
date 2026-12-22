@@ -356,6 +356,8 @@ test('要確認一覧から開いた明細を保存すると一覧に戻り続�
  }
  await tab(page,'review').click();
  await page.getByRole('button',{name:/架空確認A/}).click();await page.locator('#beginEntryEdit').click();
+ await expect(tab(page,'review')).toHaveAttribute('aria-current','page');
+ await expect(tab(page,'add')).not.toHaveAttribute('aria-current','page');
  await field(page,'note').fill('未保存');
  await page.getByRole('button',{name:'要確認一覧に戻る'}).click();
  await page.locator('#entryLeaveDialog').getByRole('button',{name:'編集を続ける',exact:true}).click();
@@ -500,8 +502,11 @@ test('固定費から開いた明細は保存後も連続して照合できる',
   await form.locator('#fixedSave').click();
   await expect(form).toHaveCount(0);
  }
+ await expect(tab(page,'review')).toHaveAttribute('aria-current','page');
  const candidate=name=>page.locator('article.item').filter({hasText:name}).getByRole('button',{name:/確認済を確認/});
  await candidate('家賃').click();await page.locator('#beginEntryEdit').click();
+ await expect(tab(page,'review')).toHaveAttribute('aria-current','page');
+ await expect(tab(page,'add')).not.toHaveAttribute('aria-current','page');
  const back=page.getByRole('button',{name:'固定費一覧に戻る',exact:true});
  await expect(back).toBeVisible();
  await field(page,'note').fill('架空の照合メモ');
