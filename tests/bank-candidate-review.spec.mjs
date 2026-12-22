@@ -122,3 +122,25 @@ test('予算の保存後も銀行通知の未保存入力を保持する',async(
  await expect(panel.getByText(/既存明細との重複がない場合だけ/)).toBeVisible();
  await expect(panel.getByText('未確認 2件')).toBeVisible();
  });
+
+ test('ホームでは前回確認時の銀行候補件数のみ表示し家計切替で初期化する',async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ const summary=page.locator('#homeBankReviewSummary');
+ await expect(summary).toContainText('未取得');
+ await page.getByRole('button',{name:'銀行通知を確認',exact:true}).click();
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await expect(panel.getByText('未確認 2件')).toBeVisible();
+ await page.locator('#nav [data-tab="home"]').click();
+ await expect(summary).toContainText('前回確認時の未確認候補 2件');
+ await expect(summary).toContainText('最新件数は再確認');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await expect(summary).toContainText('未取得');
+ await page.getByRole('button',{name:'銀行通知を確認',exact:true}).click();
+ await expect(panel.getByText('未確認 1件')).toBeVisible();
+ await page.locator('#nav [data-tab="home"]').click();
+ await expect(summary).toContainText('前回確認時の未確認候補 1件');
+ await page.getByRole('button',{name:'共用家計',exact:true}).click();
+ await expect(summary).toContainText('未取得');
+ });
