@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDoc, serverTimestamp, deleteDoc, collection, query, where, getDocs, updateDoc, runTransaction, writeBatch } from 'firebase/firestore';
-import { singleParts, emptyParts } from '../public/core.mjs';
+import { singleParts, emptyParts, normalize } from '../public/core.mjs';
 import {recurringFixedStore} from '../public/recurring-fixed-store.mjs';
 import {getDocsFromServer,getDocFromServer,orderBy,limit} from 'firebase/firestore';
 import {loadBalanceReviewArchive} from '../public/account-balance-archive-read.mjs';
@@ -18,6 +18,8 @@ import {convertMonthlyFixedCost,fixedCostConversionProject} from '../experiments
 import {previewFixedCostRestore} from '../experiments/fixed-cost-restore-preview.mjs';
 import {createLedgerBackup,parseLedgerBackup} from '../public/ledger-backup.mjs';
 import {restoreFixedCostsExperiment} from '../experiments/fixed-cost-restore-transaction.mjs';
+import {writeLedgerTransaction} from '../public/ledger-transaction-save.mjs';
+import {planQuickReview,quickReviewWritePayload} from '../public/quick-review-demo.mjs';
 let env;
 const google = { email_verified: true, firebase: { sign_in_provider: 'google.com' } };
 const member = uid => env.authenticatedContext(uid, google).firestore();
@@ -572,4 +574,43 @@ test('除外直後の再取得では本人の別端末による同一内容の�
   // Current rules disallow adding a per-write identifier; do not smuggle it into another field.
   await assertFails(updateDoc(ref,{operationId:'test-only',updatedBy:'a',updatedAt:serverTimestamp()}));
  }
+});
+
+
+test('クイック費目変更・除外の実保存は競合を拒否し共用学習と個人明細を分離する',async()=>{
+ const a=member('a'),b=member('b'),api={doc,serverTimestamp,runTransaction};
+ const hash=async store=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(normalize(store)))),x=>x.toString(16).padStart(2,'0')).join('');
+ const read=async ref=>{const snap=await getDocFromServer(ref);return {id:snap.id,...snap.data()}};
+ const seed={...tx('a'),kind:'expense',paymentMethod:'card',housingSupport:false,parts:singleParts('unknown',100),status:'pending',note:'架空メモ'};
+ const shared=doc(a,'transactions/quick-review-live-shared');
+ await assertSucceeds(setDoc(shared,{...seed,store:'架空クイック共用店舗'}));
+ const before=await read(shared);
+ const after=planQuickReview(before,'category','daily');
+ const save=(db,scope,uid,old,next,learn)=>writeLedgerTransaction({api,db,scope,uid,id:old.id,obj:quickReviewWritePayload(next,scope,uid),old,learn});
+ await assertSucceeds(save(b,'shared','b',before,after,'daily'));
+ const changed=await read(shared);
+ assert.deepEqual(changed.parts,singleParts('daily',100));
+ for(const key of ['date','store','amount','kind','paymentMethod','housingSupport','source','status','note','createdBy'])assert.equal(changed[key],before[key],key);
+ assert.ok(changed.createdAt.isEqual(before.createdAt));
+ assert.equal(changed.updatedBy,'b');
+ const rule=doc(a,'merchantRules',await hash(before.store));
+ assert.deepEqual((await getDocFromServer(rule)).data(),{key:normalize(before.store),category:'daily'});
+ await assert.rejects(save(a,'shared','a',before,planQuickReview(before,'category','food'),'food'),/他の端末で変更/);
+ assert.deepEqual((await read(shared)).parts,singleParts('daily',100));
+ assert.equal((await getDocFromServer(rule)).data().category,'daily');
+ await assertSucceeds(save(a,'shared','a',changed,planQuickReview(changed,'exclude'),null));
+ const excluded=await read(shared);
+ assert.equal(excluded.status,'excluded');
+ assert.deepEqual(excluded.parts,changed.parts);
+ assert.equal(excluded.note,changed.note);
+ const personal=doc(a,'personalTransactions/quick-review-live-personal');
+ await assertSucceeds(setDoc(personal,{...seed,store:'架空クイック個人店舗',ownerUid:'a',visibility:'private'}));
+ const own=await read(personal),next=planQuickReview(own,'category','food');
+ await assertSucceeds(save(a,'personal','a',own,next,'food'));
+ const ownChanged=await read(personal);
+ assert.equal(ownChanged.ownerUid,'a');assert.equal(ownChanged.visibility,'private');
+ assert.equal(ownChanged.status,'pending');assert.deepEqual(ownChanged.parts,singleParts('food',100));
+ assert.equal((await getDocFromServer(doc(a,'merchantRules',await hash(own.store)))).exists(),false);
+ await assertFails(getDocFromServer(doc(b,'personalTransactions',own.id)));
+ await assertFails(save(b,'personal','b',ownChanged,planQuickReview(ownChanged,'exclude'),null));
 });
