@@ -232,7 +232,7 @@ test('新規登録後は未来日付より下にあっても対象明細と未�
   await page.setViewportSize({width:320,height:568});await page.goto('/?demo');if(scope==='personal')await page.locator('[data-mode="personal"]').click();
   await page.locator('#nav [data-tab="add"]').click();const name='架空の新規登録 '+scope;
   const date=(await page.locator('#entryDate').inputValue()).slice(0,7)+'-02';await page.locator('#entryDate').fill(date);await page.locator('#entry [name="store"]').fill(name);await page.locator('#entry [name="amount"]').fill('1234');await page.locator('#single').selectOption('daily');await page.locator('#save').click();
-  const notice=page.locator('#newEntryReceipt'),row=page.locator('#results [data-edit]').filter({hasText:name});await expect(notice).toContainText('登録しました');await expect(notice).toContainText('要確認に入りました');await expect(notice).toContainText('1,234円');await expect(row).toBeFocused();await expect(row).toBeInViewport();await expect(row).toHaveClass(/entry-just-added/);
+  const notice=page.locator('#newEntryReceipt'),row=page.locator('#results [data-edit]').filter({hasText:name});await expect(notice).toContainText('登録しました');await expect(notice).toContainText('自動仕分け済みのため確認不要です');await expect(notice).toContainText('1,234円');await expect(row).toBeFocused();await expect(row).toBeInViewport();await expect(row).toHaveClass(/entry-just-added/);
   await page.getByRole('button',{name:'登録結果を閉じる',exact:true}).click();await expect(notice).toHaveCount(0);await expect(row).not.toHaveClass(/entry-just-added/);await expect(row).toBeFocused();
  }
 });
@@ -256,7 +256,7 @@ test('通常のフォーム末尾から登録すると保存通知全体と対�
   await page.setViewportSize({width,height});await page.goto('/?demo');await page.locator('#nav [data-tab="add"]').click();
   const name='架空の保存位置確認';await page.locator('#entryDate').fill((await page.locator('#entryDate').inputValue()).slice(0,7)+'-02');await page.locator('#entryStore').fill(name);await page.locator('#entry [name="amount"]').fill('1234');await page.locator('#single').selectOption('daily');
   await page.locator('#save').scrollIntoViewIfNeeded();await page.locator('#save').click();
-  const row=page.locator('#results [data-edit]').filter({hasText:name}),notice=page.locator('#newEntryReceipt');await expect(row).toBeFocused();await expect(notice).toContainText('要確認に入りました');
+  const row=page.locator('#results [data-edit]').filter({hasText:name}),notice=page.locator('#newEntryReceipt');await expect(row).toBeFocused();await expect(notice).toContainText('自動仕分け済みのため確認不要です');
   await expect.poll(()=>page.evaluate(()=>{const n=document.querySelector('#newEntryReceipt').getBoundingClientRect(),r=document.querySelector('.entry-just-added').getBoundingClientRect(),top=document.querySelector('header').getBoundingClientRect().bottom,bottom=document.querySelector('#nav').getBoundingClientRect().top;return n.top>=top-1&&n.bottom<=bottom+1&&r.top>=top-1&&r.bottom<=bottom+1})).toBe(true);
  }
 });
@@ -273,7 +273,7 @@ test('編集時に削除の代わりとなる除外と復旧方法を案内し�
 
 
 test('除外を未確定へ復旧した場合は要確認の案内を表示する',async({page})=>{
- await page.goto('/?demo');await page.locator('#nav [data-tab="list"]').click();await page.locator('#search').fill('ニトリ');const row=page.locator('#results [data-edit]');await row.click();await page.locator('#beginEntryEdit').click();await page.locator('#entryStatus').selectOption('excluded');await page.locator('#save').click();await page.getByRole('button',{name:'除外した明細を確認'}).click();await row.click();await page.locator('#beginEntryEdit').click();await page.locator('#entryStatus').selectOption('pending');await page.locator('#save').click();const notice=page.locator('#newEntryReceipt');await expect(notice).toContainText('未確定に戻しました');await expect(notice).toContainText('要確認に入りました');await expect(row).toBeFocused();
+ await page.goto('/?demo');await page.locator('#nav [data-tab="list"]').click();await page.locator('#search').fill('ニトリ');const row=page.locator('#results [data-edit]');await row.click();await page.locator('#beginEntryEdit').click();await page.locator('#entryStatus').selectOption('excluded');await page.locator('#save').click();await page.getByRole('button',{name:'除外した明細を確認'}).click();await row.click();await page.locator('#beginEntryEdit').click();await page.locator('#entryStatus').selectOption('pending');await page.locator('#save').click();const notice=page.locator('#newEntryReceipt');await expect(notice).toContainText('未確定に戻しました');await expect(notice).toContainText('自動仕分け済みのため確認不要です');await expect(row).toBeFocused();
 });
 
 

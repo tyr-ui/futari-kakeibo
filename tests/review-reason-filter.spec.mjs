@@ -4,13 +4,12 @@ test('要確認明細を確認理由で絞り込める',async({page})=>{
  await page.goto('/?demo');
  await page.locator('#nav [data-tab="review"]').click();
  const filter=page.locator('#reviewFilter');
- await expect(filter.locator('option[value="pending"]')).toContainText('2件');
+ await expect(filter.locator('option[value="pending"]')).toHaveCount(0);
  await expect(filter.locator('option[value="unknown"]')).toContainText('2件');
+ await expect(page.getByText('未分類と重複候補だけを表示します。自動仕分け済みの未確定明細 0件は確認不要です。',{exact:true})).toBeVisible();
  const section=filter.locator('xpath=ancestor::section[1]');
  await filter.selectOption('duplicate');
  await expect(section.locator('[data-edit]')).toHaveCount(0);
- await filter.selectOption('pending');
- await expect(section.locator('[data-edit]')).toHaveCount(2);
  await filter.selectOption('unknown');
  await expect(section.locator('[data-edit]')).toHaveCount(2);
  await filter.selectOption('');
@@ -31,7 +30,6 @@ test('メールと手入力の重複候補だけを絞り込んで確認でき�
  await page.locator('#save').click();
  await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
  await page.locator('#nav [data-tab="review"]').click();
- await page.locator('#reviewFilter').selectOption('pending');
  await page.locator('#nav [data-tab="home"]').click();
  await expect(page.getByText('重複候補 2件（明細件数）。うち2件は表示月の支出に計上中です。確認して同じ取引だけ片方を除外してください。',{exact:true})).toBeVisible();
  await expect(page.locator('[data-home-section="budget"]').getByText(/うち2件は表示月の支出に計上中/)).toBeVisible();

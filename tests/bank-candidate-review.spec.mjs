@@ -74,7 +74,7 @@ test('銀行支出は確定時に費目を指定でき、振替や精算には�
 test('ホームから取引件数とは別に銀行通知へ直接移動して読み込む',async({page})=>{
  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
  await page.goto('/?demo');
- await expect(page.getByText('要確認件数は取引明細のみです。')).toBeVisible();
+ await expect(page.getByText('要確認は未分類・重複候補の取引明細のみです。自動仕分け済みは確認不要です。')).toBeVisible();
  await page.getByRole('button',{name:'銀行通知を確認',exact:true}).click();
  const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
  await expect(panel.getByText('未確認 2件')).toBeVisible();

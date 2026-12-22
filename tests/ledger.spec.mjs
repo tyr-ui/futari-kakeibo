@@ -350,7 +350,7 @@ test('要確認一覧から開いた明細を保存すると一覧に戻り続�
   await tab(page,'add').click();
   await field(page,'store').fill(store);
   await field(page,'amount').fill('1234');
-  await page.locator('#single').selectOption('food');
+  await page.locator('#single').selectOption('unknown');
   await page.locator('#save').click();
   await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
  }
@@ -366,11 +366,13 @@ test('要確認一覧から開いた明細を保存すると一覧に戻り続�
  await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();
  await page.getByRole('button',{name:/架空確認A/}).click();await page.locator('#beginEntryEdit').click();
  await expect(field(page,'note')).toHaveValue('');
+ await page.locator('#single').selectOption('food');
  await field(page,'status').selectOption('confirmed');
  await page.locator('#save').click();
  await expect(page.getByRole('heading',{name:'確認・設定'})).toBeVisible();
  await expect(page.getByRole('button',{name:/架空確認A/})).toHaveCount(0);
  await page.getByRole('button',{name:/架空確認B/}).click();await page.locator('#beginEntryEdit').click();
+ await page.locator('#single').selectOption('food');
  await field(page,'status').selectOption('confirmed');
  await page.locator('#save').click();
  await expect(page.getByRole('heading',{name:'要確認 2件'})).toBeVisible();

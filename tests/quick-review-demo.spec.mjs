@@ -22,12 +22,18 @@ test('架空の一覧操作は費目だけ変え、除外・取消と集計を�
  await expect(summary).toHaveText(original);
  await expect(category).toHaveValue('unknown');
  await page.locator('#nav [data-tab="review"]').click();
+ await expect(page.getByRole('heading',{name:'要確認 2件'})).toBeVisible();
  await page.getByLabel('西友の費目を変更',{exact:true}).selectOption('daily');
- await expect(page.locator('[data-edit]').filter({hasText:'西友'})).toContainText('未確定');
+ // 未分類が解消した明細は要確認から外れる（未確定のまま・確認不要）
+ await expect(page.locator('[data-edit]').filter({hasText:'西友'})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'要確認 1件'})).toBeVisible();
+ await expect(page.getByText(/自動仕分け済みの未確定明細 1件は確認不要です/)).toBeVisible();
  await expect(page.getByRole('button',{name:'元に戻す',exact:true})).toBeVisible();
  await page.locator('[data-mode="personal"]').click();
  await expect(page.getByRole('button',{name:'元に戻す',exact:true})).toHaveCount(0);
  await page.locator('[data-mode="shared"]').click();
+ await expect(page.getByLabel('西友の費目を変更',{exact:true})).toHaveCount(0);
+ await page.locator('#nav [data-tab="list"]').click();
  await expect(page.getByLabel('西友の費目を変更',{exact:true})).toHaveValue('daily');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  await page.reload();
