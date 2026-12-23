@@ -109,3 +109,50 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 #pendingReviewSummary{font-weight:700;margin-top:0}
 .pending-review-actions{flex-wrap:wrap;justify-content:flex-start}
 .pending-review-actions button{min-height:44px}
+/* Category totals drill down to the display month's filtered ledger. */
+.category-drill{width:100%;display:block;text-align:left;color:var(--ink);background:transparent;border:0;border-radius:8px;padding:6px 2px;min-height:44px}
+.category-drill.row{display:flex}
+.category-drill .catbar{display:block}
+.category-drill .catbar>span{display:block;height:100%;background:#719c87}
+
+/* Other-month search matches stay outside the display month's count and totals. */
+.other-month-results{margin-top:14px;border-top:1px solid var(--line,#d1d5db);padding-top:6px}
+.other-month-results h2{font-size:14px;margin:6px 0 2px}
+.other-month-results .item{width:100%;min-height:44px;text-align:left}
+.duplicate-candidate{overflow-wrap:anywhere}
+
+/* In-page entry validation: name the missing fields instead of relying on the browser bubble. */
+#entry #formError.warn{color:var(--danger);font-weight:600}
+#entry [aria-invalid="true"]{border-color:var(--danger)}
+
+/* Review tab jump chips: reach each section without scrolling the whole tab. */
+.review-jump{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.review-jump button{flex:1 1 auto;min-height:44px;padding:8px 10px;white-space:nowrap}
+/* Jump landings must clear the sticky header (same offset as the fixed-cost editor). */
+#reviewQueue,#bankReview,#accountBalancePanel,#mailSyncPanel,#monthEndPanel,#ledgerExportPanel,#ledgerBackupPanel,#budgetSettings{scroll-margin-block-start:calc(76px + env(safe-area-inset-top))}
+/* Budget form in-page validation, same treatment as the entry form. */
+#budget [aria-invalid="true"]{border-color:var(--danger)}
+#budgetStatus:not(:empty){overflow-wrap:anywhere}
+
+/* Every details summary is a tap target: keep 44px height (marker stays visible). */
+details>summary{min-height:44px;padding-block:10px;cursor:pointer}
+/* Fixed-cost form in-page validation, same treatment as entry/budget forms. */
+#fixedForm [aria-invalid="true"]{border-color:var(--danger)}
+#fixedError:not([hidden]){overflow-wrap:anywhere}
+
+/* Low-frequency review sections (CSV/backup/budget) fold into details; heading+status stay in summary. */
+.review-fold>summary{overflow-wrap:anywhere}
+.review-fold>summary h2{display:inline;margin:0}
+.review-fold[open]>summary{margin-bottom:12px}
+
+/* Quick-action completion bar: fixed above the bottom nav so repeated
+   confirm/category work keeps its scroll position. */
+.quick-review-statusbar{position:fixed;left:8px;right:8px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:608px;margin:0 auto;z-index:4;background:var(--card);color:var(--ink);border:1px solid var(--accent);border-radius:12px;padding:8px;display:flex;align-items:center;gap:8px;box-shadow:0 2px 12px #0002}
+.quick-review-statusbar p{flex:1;min-width:0;margin:0;font-size:.9rem;overflow-wrap:anywhere}
+.quick-review-statusbar button{flex:none;min-height:44px}
+/* Remaining sub-44px tap targets: base buttons were 42px (home primary
+   43px, graph toggle 42px, link buttons 32px) and checkbox rows were
+   only as tall as their text (~20px). Annual-chart bars stay narrow by
+   design (12 across); the month list under the chart is the wide route. */
+button,button.link{min-height:44px}
+label:has(>input[type="checkbox"]){min-height:44px;display:flex;align-items:center;gap:8px}
