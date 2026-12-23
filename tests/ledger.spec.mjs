@@ -58,7 +58,7 @@ test('未保存入力と金額不整合、取引区分、画面幅の回帰確�
   await page.locator('#save').click();
   await expect(page.locator('#entry')).toBeVisible();
   await expect(page.locator('#entryCategoryError')).toHaveText('費目内訳の合計を支出額に合わせてください');
-  await expect(page.locator('#single')).toBeFocused();
+  await expect(field(page,'p_food')).toBeFocused();
   await field(page,'kind').selectOption('transfer');
   await expect(page.locator('#entryCategoryError')).toBeHidden();
   await expect(page.locator('#single')).not.toHaveAttribute('aria-invalid','true');
@@ -115,7 +115,7 @@ test('重複候補から既存明細へ移動するとレシート文字だけ�
 });
 
 test('予算の未保存入力を保護し、共通と個人に別々に保存する',async({page})=>{
- await tab(page,'review').click();
+ await tab(page,'review').click();await page.locator('#budgetSettings > summary').click();
  const budget=page.locator('#budget');
  await budget.locator('[name=amount]').fill('222000');
  await budget.locator('[name=housingSupport]').fill('50000');
@@ -413,7 +413,7 @@ test('新規登録直後は保存した明細を隠す古い絞り込みだけ�
 
 test('表示順を変更し再読込後も保持、予算下書きを消さず初期化できる',async({page})=>{
  await tab(page,'review').click();
- await page.getByText('表示の並べ替え（この端末のみ）',{exact:true}).click();
+ await page.getByText('表示の並べ替え（この端末のみ）',{exact:true}).click();await page.locator('#budgetSettings > summary').click();
  await page.locator('#budget [name=amount]').fill('123456');
  await page.getByRole('button',{name:'明細を上へ',exact:true}).click();
  await page.getByRole('button',{name:'月間支出・予算を上へ',exact:true}).click();
@@ -481,7 +481,7 @@ test('過去月から今月に1タップで戻り絞り込みと未保存の予�
  await tab(page,'review').click();
  await prev.click();
  const previous=await picker.inputValue();
- const budget=page.locator('#budget input[name=amount]');
+ await page.locator('#budgetSettings > summary').click();const budget=page.locator('#budget input[name=amount]');
  await budget.fill('123456');
  page.once('dialog',dialog=>dialog.dismiss());
  await goCurrent.click();
@@ -700,7 +700,7 @@ test('家計のJSONの対象を明示し、形式確認で明細や固定費を�
  await form.locator('[name=amount]').fill('900');
  await form.locator('#fixedSave').click();
  await expect(form).toHaveCount(0);
- await tab(page,'review').click();
+ await tab(page,'review').click();await page.locator('#ledgerBackupPanel > summary').click();
  await expect(page.getByRole('heading',{name:'バックアップ（共用家計）',exact:true})).toBeVisible();
  await expect(page.locator('#ledgerBackupPanel')).toContainText('共用家計の明細のみです。個人家計の明細は含みません。');
  await expect(page.locator('#ledgerBackupPanel')).not.toContainText('本人の個人明細のみです。');
@@ -842,7 +842,7 @@ test('年払い対応の通常画面から新形式JSONを保存し、旧形式�
  await form.locator('[name=paymentMonth]').selectOption('6');
  await form.locator('[name=amount]').fill('12000');
  await form.locator('#fixedSave').click();await expect(form).toHaveCount(0);
- await tab(page,'review').click();
+ await tab(page,'review').click();await page.locator('#ledgerBackupPanel > summary').click();
  const download=async()=>{page.once('dialog',d=>d.accept());const event=page.waitForEvent('download');await page.getByRole('button',{name:'この家計のJSONを保存'}).click();return JSON.parse(await (await import('node:fs/promises')).readFile(await (await event).path(),'utf8'))};
  const shared=await download();
  expect(shared.format).toBe('futari-ledger-recurring-backup-v2');
@@ -908,7 +908,7 @@ test('keyboard previous month keeps its focus for consecutive navigation',async(
  await page.keyboard.press('Enter');await expect(month).toHaveValue('2026-10');
 });
 
-test('month paging preserves keyboard focus in list but does not force focus on click',async({page})=>{
+test('month paging keeps focus on the same control for click and keyboard',async({page})=>{
  await page.route(/.*/,r=>r.request().url().startsWith('http://127.0.0.1:4178/')?r.continue():r.abort());
  await page.clock.setFixedTime(new Date('2026-12-15T08:00:00Z'));
  await page.goto('/?demo=1');
@@ -917,7 +917,7 @@ test('month paging preserves keyboard focus in list but does not force focus on 
  const next=page.getByRole('button',{name:'翌月',exact:true});
  const month=page.getByLabel('表示月',{exact:true});
  await prev.click();
- await expect(month).toHaveValue('2026-11');await expect(prev).not.toBeFocused();
+ await expect(month).toHaveValue('2026-11');await expect(prev).toBeFocused();
  await next.focus();await page.keyboard.press('Space');
  await expect(month).toHaveValue('2026-12');await expect(next).toBeFocused();
  await prev.focus();await page.keyboard.press('Enter');
@@ -935,11 +935,11 @@ test('月入力を消して確定しても画面に表示中の月を維持す�
  const month=page.getByLabel('表示月',{exact:true});
  await month.fill('2026-11');
  await expect(page.locator('.month strong')).toHaveText('2026年11月');
- await page.getByRole('textbox',{name:'明細検索（表示月）'}).fill('架空');
+ await page.getByRole('searchbox',{name:'明細検索（表示月）'}).fill('架空');
  await month.fill('');
  await expect(month).toHaveValue('2026-11',{timeout:1200});
  await expect(page.locator('.month strong')).toHaveText('2026年11月');
- await expect(page.getByRole('textbox',{name:'明細検索（表示月）'})).toHaveValue('架空');
+ await expect(page.getByRole('searchbox',{name:'明細検索（表示月）'})).toHaveValue('架空');
 });
 
 test('範囲外の月入力で編集中の予算の破棄確認が出ない',async({page})=>{
@@ -947,7 +947,7 @@ test('範囲外の月入力で編集中の予算の破棄確認が出ない',asy
  await page.setViewportSize({width:390,height:844});
  await page.clock.setFixedTime(new Date('2026-12-15T08:00:00Z'));
  await page.goto('/?demo=1');
- await page.locator('#nav [data-tab=review]').click();
+ await page.locator('#nav [data-tab=review]').click();await page.locator('#budgetSettings > summary').click();
  const budget=page.locator('#budgetAmount');
  const month=page.getByLabel('表示月',{exact:true});
  await budget.fill('123456');

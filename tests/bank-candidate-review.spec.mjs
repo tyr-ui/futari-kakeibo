@@ -96,6 +96,8 @@ test('予算の保存後も銀行通知の未保存入力を保持する',async(
  await panel.locator('#bankCategory').selectOption('utilities');
  await panel.locator('#bankStore').fill('架空の未保存光熱費');
  const bankForm=await panel.locator('#bankDecision').elementHandle();
+ // 予算セクションは既定で折りたたまれているため開いてから操作する
+ await page.locator('#budgetSettings > summary').click();
  const budget=page.locator('#budget');
  await budget.getByLabel('通常生活費の月間予算（0＝設定なし）').fill('240000');
  await budget.getByRole('button',{name:'共用家計の予算を保存',exact:true}).click();
@@ -168,10 +170,90 @@ test('確認画面冒頭で未処理の合計と内訳を示し、取得・処�
  await expect(page.locator('#reviewQueue')).toBeInViewport();
  await page.getByRole('button',{name:'個人家計',exact:true}).click();
  await expect(pending).toContainText('表示月の要確認 0件 ＋ 銀行通知は未取得（合計は不明）');
+ await expect(page.getByRole('button',{name:'要確認 0件（対象なし）',exact:true})).toBeDisabled();
  await page.getByRole('button',{name:'銀行通知を確認',exact:true}).click();
  await expect(panel.getByText('未確認 1件')).toBeVisible();
  await expect(pending).toContainText('未処理 合計 1件（表示月の要確認 0件／銀行通知の未確認候補 1件・取得時点）');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  await page.getByRole('button',{name:'固定費 ›',exact:true}).click();
  await expect(page.getByRole('heading',{name:/固定費/}).first()).toBeVisible();
+});
+
+test('銀行候補の照合明細に費目・状態・取得元を示し1タップで明細を開ける',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="review"]').click();
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await panel.getByRole('button',{name:'銀行通知を読み込む'}).click();
+ await panel.getByRole('button',{name:/口座出金/}).click();
+ const duplicates=panel.locator('#bankDuplicates');
+ await expect(duplicates).toContainText('西友');
+ await expect(duplicates).toContainText('未分類');
+ await expect(duplicates).toContainText('未確定');
+ await expect(duplicates).toContainText('メール');
+ await expect(duplicates).toContainText('明細を開いても銀行通知は処理されません。戻ったら候補を再読み込みしてください。');
+ await duplicates.getByRole('button',{name:'この明細を開く',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'明細を確認・修正'})).toBeVisible();
+ await expect(page.locator('#entryStore')).toHaveValue('西友');
+ await expect(page.getByRole('button',{name:'要確認一覧に戻る',exact:true})).toBeVisible();
+});
+
+test('銀行フォーム入力中に照合明細を開くと破棄確認が出てキャンセルで入力を保持する',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="review"]').click();
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await panel.getByRole('button',{name:'銀行通知を読み込む'}).click();
+ await panel.getByRole('button',{name:/口座出金/}).click();
+ await panel.locator('#bankStore').fill('入力中の取引先');
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('未保存');await dialog.dismiss()});
+ await panel.getByRole('button',{name:'この明細を開く',exact:true}).click();
+ await expect(panel.locator('#bankStore')).toHaveValue('入力中の取引先');
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('未保存');await dialog.accept()});
+ await panel.getByRole('button',{name:'この明細を開く',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'明細を確認・修正'})).toBeVisible();
+ await expect(page.locator('#entryStore')).toHaveValue('西友');
+});
+
+test('照合明細を開いて戻っても銀行候補は未処理のまま再読み込みで出る',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="review"]').click();
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await panel.getByRole('button',{name:'銀行通知を読み込む'}).click();
+ await expect(panel.getByText('未確認 2件')).toBeVisible();
+ await panel.getByRole('button',{name:/口座出金/}).click();
+ await panel.getByRole('button',{name:'この明細を開く',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'明細を確認・修正'})).toBeVisible();
+ await page.getByRole('button',{name:'要確認一覧に戻る',exact:true}).click();
+ await panel.getByRole('button',{name:'銀行通知を読み込む'}).click();
+ await expect(panel.getByText('未確認 2件')).toBeVisible();
+ await expect(panel.getByRole('button',{name:/口座出金/})).toBeVisible();
+});
+
+test('個人家計の銀行候補には共用明細への照合ボタンが出ない',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="review"]').click();
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await panel.getByRole('button',{name:'銀行通知を読み込む'}).click();
+ await expect(panel.getByText('未確認 1件')).toBeVisible();
+ await panel.getByRole('button',{name:/振込入金/}).click();
+ await expect(panel.locator('#bankDuplicates')).toContainText('同額・前後2日の明細なし');
+ await expect(panel.getByRole('button',{name:'この明細を開く',exact:true})).toHaveCount(0);
+ await expect(panel).not.toContainText('西友');
+});
+
+test('表示月外の照合明細には開くボタンを出さず切り替え案内を示す',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="review"]').click();
+ await page.getByRole('button',{name:'前月',exact:true}).click();
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await panel.getByRole('button',{name:'銀行通知を読み込む'}).click();
+ await panel.getByRole('button',{name:/口座出金/}).click();
+ await expect(panel.locator('#bankDuplicates')).toContainText('西友');
+ await expect(panel.locator('#bankDuplicates')).toContainText('表示範囲外の明細です。表示月・年を切り替えて確認してください。');
+ await expect(panel.getByRole('button',{name:'この明細を開く',exact:true})).toHaveCount(0);
 });
