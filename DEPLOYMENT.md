@@ -3,6 +3,12 @@
 ## 現行運用の参照
 現行の機能・公開状況・固定費の正本は [README.md](README.md) の現行運用節を参照。本書は公開手順を扱う。現在の手動workflowで deploy=true を指定するとRulesも置換するため、UIのみの公開には既存Hosting限定自動経路を利用し、承認条件を維持する。
 
+## Hosting公開済み基準の照合と修復（2026-12-24）
+- 公開済み基準 `hosting-approved-base` と事前レビュー用の `hosting-approved-release` を混同しない。後者のtree一致だけでは前者を更新できない。CI対象mainの完全SHA・デプロイログのチェックアウトSHA・Hosting限定の実行内容・成功結果・公開デモのビルド元（短縮SHA）を照合し、最新mainが動いていないことを再確認する。一致しない、取得できない、スキップ、失敗の場合は停止する。
+- 基準更新は公開された実際のmainコミットへ行う。同一treeでも別コミットを代用しない。更新前に旧refの完全SHAとmainへの祖先関係を確認し、通常はfast-forwardのみ、旧SHAを指定するlease付き更新を使う。分岐時は自動修復せず、旧SHAを別名ブランチに退避して一致を検証し、対象refと新旧SHAを明示した利用者承認後にのみ旧SHA指定のforce-with-leaseで修正する。mainへの強制更新は禁止。更新後にrefと公開済みSHAの一致を再取得し記録する。
+- 2026-12-24の復旧では、実際の公開SHAを確認してから新生活ノートの基準を通常更新、家計簿の分岐した基準を退避・承認・lease付きで修正した。今後もこの順番を守る。公開ゲート、Firestore Rules・indexes、本番データ、権限を変更する手順ではない。
+- 家計簿は既存Hosting限定自動公開経路を使用する。手動workflowのdeploy=trueはRulesも置換するためHosting限定の代替にしない。公開デモの比較では通常デモと `?demo=1&balance=1` の架空の残高表示を区別する。
+
 ## 以下は初回公開準備と開発履歴
 対象は `tyr-ui/futari-kakeibo` / Firebase `futarikakeibo-f281b` のみ。他アプリの変更は不要。
 
