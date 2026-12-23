@@ -43,7 +43,7 @@ test('明細の店名・メモの前後空白だけでは未保存警告を出�
   await home.click();await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();await add.click();
   await store.fill(' 　');await form.locator('[name="amount"]').fill('913');await form.locator('#single').selectOption('unknown');
   await form.locator('#save').click();
-  await expect(form.locator('#formError')).toContainText('日付・店名・金額を確認');
+  await expect(form.locator('#formError')).toContainText('店舗・支払先・入金元は空白だけでは登録できません');
   await expect(form).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  }

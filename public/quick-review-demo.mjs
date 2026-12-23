@@ -7,8 +7,20 @@ export function quickCategory(row){
  return nonzero.length===1&&row.parts[nonzero[0][0]]===row.amount?nonzero[0][0]:null;
 }
 export function planQuickReview(row,action,value){
- if(!row||!['pending','confirmed'].includes(row.status)||transactionType(row)!=='expense')throw Error('この明細は対象外です。');
+ // Restoring an excluded row only flips status back to pending (never
+ // straight to confirmed), so it applies to every kind like confirming.
+ if(action==='restore'){
+  if(!row||row.status!=='excluded')throw Error('除外済みの明細だけ戻せます。');
+  validate(row);
+  return {...row,status:'pending'};
+ }
+ if(!row||!['pending','confirmed'].includes(row.status))throw Error('この明細は対象外です。');
  validate(row);
+ // Confirming only flips status, so it applies to every kind (income/transfer/
+ // contribution/settlement/refund included) once reconciled with a statement.
+ // Category change and exclusion stay expense-only.
+ if(action==='confirm'){if(row.status!=='pending')throw Error('未確定の明細だけ確認済にできます。');return {...row,status:'confirmed'}}
+ if(transactionType(row)!=='expense')throw Error('この明細は対象外です。');
  if(action==='exclude')return {...row,status:'excluded'};
  if(action!=='category'||quickCategory(row)===null||!categories.some(([key])=>key===value))throw Error('明細の費目を確認してください。');
  if(quickCategory(row)===value)return row;

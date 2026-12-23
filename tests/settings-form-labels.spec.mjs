@@ -3,7 +3,7 @@ import {expect,test} from '@playwright/test';
 test('予算設定と固定費の入力欄をラベルから操作し保存できる',async({page})=>{
  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
  await page.goto('/?demo');
- await page.locator('#nav [data-tab="review"]').click();
+ await page.locator('#nav [data-tab="review"]').click();await page.locator('#budgetSettings > summary').click();
  const budget=page.locator('#budget'), amount=budget.getByLabel('通常生活費の月間予算（0＝設定なし）');
  await budget.locator('label[for="budgetAmount"]').click();
  await expect(amount).toBeFocused();
@@ -31,7 +31,7 @@ test('予算に変更がない場合は編集位置と個人・共用の値を�
  await page.setViewportSize({width:320,height:568});
  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
  await page.goto('/?demo');
- await page.locator('#nav [data-tab="review"]').click();
+ await page.locator('#nav [data-tab="review"]').click();await page.locator('#budgetSettings > summary').click();
  const form=page.locator('#budget'),amount=form.locator('#budgetAmount'),support=form.locator('#budgetSupport');
  const save=form.locator('#budgetSave'),status=form.getByRole('status');
  const initial=[await amount.inputValue(),await support.inputValue()];
@@ -58,7 +58,7 @@ test('予算に変更がない場合は編集位置と個人・共用の値を�
 test('キーボードから予算を保存するとフォーカスが保存ボタンに残る',async({page})=>{
  await page.setViewportSize({width:320,height:568});
  await page.goto('/?demo');
- await page.locator('#nav [data-tab="review"]').click();
+ await page.locator('#nav [data-tab="review"]').click();await page.locator('#budgetSettings > summary').click();
  const form=page.locator('#budget'),amount=form.locator('#budgetAmount'),save=form.locator('#budgetSave');
  await amount.fill('165000');
  await save.focus();
@@ -71,7 +71,7 @@ test('キーボードから予算を保存するとフォーカスが保存ボ�
 test('予算と家賃補助の入力欄でEnter保存しても元の欄に戻る',async({page})=>{
  await page.setViewportSize({width:320,height:568});
  await page.goto('/?demo');
- await page.locator('#nav [data-tab="review"]').click();
+ await page.locator('#nav [data-tab="review"]').click();await page.locator('#budgetSettings > summary').click();
  const form=page.locator('#budget'),amount=form.locator('#budgetAmount'),support=form.locator('#budgetSupport');
  for(const [field,value] of [[amount,'165001'],[support,'31001']]){
   await field.fill(value);await field.press('Enter');
