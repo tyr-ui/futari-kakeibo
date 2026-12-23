@@ -41,7 +41,7 @@ test('年払いの通常画面と保存経路: 部分取得を拒否し、再試
  await expect(page.getByText('架空共用年会費',{exact:true})).toHaveCount(0);
  await expect(page.locator('#recurringTotals')).toContainText('6,000円');
  expect(await page.evaluate(()=>window.recurringTest.writes)).toEqual(['annualFixedCosts/fee']);
- await page.locator('#nav [data-tab="review"]').click();
+ await page.locator('#nav [data-tab="review"]').click();await page.locator('#ledgerBackupPanel > summary').click();
  await page.evaluate(()=>{window.recurringTest.reads=[];window.recurringTest.changeOnSecondRead=true});
  let downloads=0;page.on('download',()=>downloads++);
  page.once('dialog',d=>d.accept());
@@ -244,7 +244,7 @@ test('書き出し開始日時は本人・端末・家計別、失敗や取消�
  const review=page.locator('#nav [data-tab="review"]'),label=page.locator('#backupLastStarted'),button=page.locator('#backupLedger');
  const key=scope=>'futari-backup-started-v1:a:'+scope;
  const stored=scope=>page.evaluate(k=>localStorage.getItem(k),key(scope));
- await review.click();
+ await review.click();await page.locator('#ledgerBackupPanel > summary').click();
  await expect(label).toContainText('この端末・本人の共用家計の最終書き出し開始：');
  await expect(label).toContainText('未記録');
  await expect(label).toContainText('保存完了は保証しません');
@@ -265,7 +265,7 @@ test('書き出し開始日時は本人・端末・家計別、失敗や取消�
  expect(await stored('shared')).toBeNull();
  await page.reload();
  await expect(page.getByText('操作対象：共用家計',{exact:true})).toBeVisible();
- await review.click();
+ await review.click();await page.locator('#ledgerBackupPanel > summary').click();
  await expect(label).toContainText('未記録');
  await page.locator('[data-mode="personal"]').click();
  await expect(label).toContainText('日本時間');

@@ -40,7 +40,7 @@ test('メールと手入力の重複候補だけを絞り込んで確認でき�
  await filter.selectOption('mailManual');
  const section=filter.locator('xpath=ancestor::section[1]');
  await expect(section.locator('[data-edit]')).toHaveCount(2);
- await section.getByRole('button',{name:/架空手入力レシート/}).click();await page.locator('#beginEntryEdit').click();
+ await section.getByRole('button',{name:/^＋ 架空手入力レシート/}).click();await page.locator('#beginEntryEdit').click();
  const duplicates=page.getByRole('region',{name:'重複候補の確認'});
  await expect(duplicates).toContainText('確認前でも、表示月の支出対象となる明細はそれぞれ計上されます。');
  await expect(duplicates.getByText('表示月の支出に計上中（4,280円）',{exact:true})).toHaveCount(2);

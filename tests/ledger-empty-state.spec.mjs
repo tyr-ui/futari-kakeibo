@@ -9,7 +9,7 @@ test('明細一覧の空状態は理由と次の操作を示し、絞り込み�
  await page.locator('#search').fill('存在しない明細');
  await expect(results).toContainText('該当する明細はありません');
  await expect(results).toContainText('検索・絞り込み条件に合う明細が表示月にありません');
- await results.getByRole('button',{name:'絞り込みを解除して全件表示'}).click();
+ await results.getByRole('button',{name:'条件を外して全件表示'}).click();
  await expect(page.locator('#search')).toHaveValue('');
  await expect(results.locator('[data-edit]').first()).toBeVisible();
 });

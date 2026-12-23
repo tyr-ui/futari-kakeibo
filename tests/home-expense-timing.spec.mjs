@@ -44,7 +44,8 @@ test('表示を放置して日本時間の日付が変わっても内訳だけ�
  await page.clock.setFixedTime(new Date('2026-12-31T15:00:00Z'));
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await expect(budget.locator('#homeExpensePeriod')).toHaveText('月間の支出（未確定を含む）');
- await expect(timing).toContainText('未来日 0円（0件・未確定を含む）');
+ await expect(timing).toContainText('表示月（2026年12月）の確認済 166,000円');
+ await expect(timing).toContainText('表示月（2026年12月）の未確定 7,280円（2件）');
  await expect(page.locator('#month')).toHaveValue('2026-12');
  await expect(amount).toHaveAttribute('data-rollover-fixture','same');
 });

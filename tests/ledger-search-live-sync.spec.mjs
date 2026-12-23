@@ -249,7 +249,7 @@ for(const source of ['transactions','personalTransactions'])test(source+'の同�
  await page.goto('/');
  if(source==='personalTransactions')await page.getByRole('button',{name:'個人家計',exact:true}).click();
  await page.locator('#nav [data-tab="review"]').click();
- const panel=page.locator('#ledgerBackupPanel'),file=panel.getByLabel('保存したJSONの形式を確認'),save=panel.getByRole('button',{name:'この家計のJSONを保存'}),status=panel.getByRole('status');
+ await page.locator('#ledgerBackupPanel > summary').click();const panel=page.locator('#ledgerBackupPanel'),file=panel.getByLabel('保存したJSONの形式を確認'),save=panel.getByRole('button',{name:'この家計のJSONを保存'}),status=panel.getByRole('status');
  await expect(panel).toBeVisible();
  if(source==='personalTransactions')await page.locator('#personalMailGuide summary').click();
  // Delay the local file read until after a synthetic remote snapshot arrives.
@@ -286,7 +286,7 @@ test('全期間CSV取得中の同期では操作を維持し、家計切替後�
  await mockFirebase(page);
  await page.goto('/');
  await page.locator('#nav [data-tab="review"]').click();
- const panel=page.locator('#ledgerExportPanel'),all=panel.locator('#exportAll'),month=panel.locator('#export'),status=panel.getByRole('status');
+ await page.locator('#ledgerExportPanel > summary').click();const panel=page.locator('#ledgerExportPanel'),all=panel.locator('#exportAll'),month=panel.locator('#export'),status=panel.getByRole('status');
  page.once('dialog',d=>d.accept());await all.click();
  await expect(status).toHaveText('CSVを準備中…');
  await expect(all).toBeDisabled();await expect(month).toBeDisabled();
@@ -477,7 +477,7 @@ for(const source of ['transactions','personalTransactions'])test(source+'の日�
  await expect.poll(visible).toBe(true);
 
  await emit('01');
- await expect(page.locator('#results .date-group h2').last()).toHaveText(period.replace('-','/')+'/01');
+ await expect(page.locator('#results .date-group h2').last()).toContainText(period.replace('-','/')+'/01');
  await expect(target).toBeFocused();
  await expect.poll(visible).toBe(true);
  const y=await page.evaluate(()=>scrollY);
@@ -520,7 +520,7 @@ test('共用予算の最新値を受信しても編集中の入力を保ち、�
  await page.setViewportSize({width:320,height:568});
  await mockFirebase(page,{budgetSnapshots:true});
  await page.goto('/');
- await page.locator('#nav [data-tab="review"]').click();
+ await page.locator('#nav [data-tab="review"]').click();await page.locator('#budgetSettings > summary').click();
  const form=page.locator('#budget'), amount=form.locator('#budgetAmount'),support=form.locator('#budgetSupport');
  const save=form.locator('#budgetSave'),status=form.getByRole('status');
  await expect(amount).toHaveValue('200000');
@@ -553,7 +553,7 @@ for(const [scope,path,width,initial,draft,latest,supportValue] of [
  await mockFirebase(page,{budgetSnapshots:true});
  await page.goto('/');
  if(scope==='個人家計')await page.getByRole('button',{name:scope,exact:true}).click();
- await page.locator('#nav [data-tab="review"]').click();
+ await page.locator('#nav [data-tab="review"]').click();await page.locator('#budgetSettings > summary').click();
  const form=page.locator('#budget'),amount=form.locator('#budgetAmount'),support=form.locator('#budgetSupport');
  const save=form.locator('#budgetSave'),status=form.getByRole('status');
  await expect(amount).toHaveValue(String(initial));
@@ -595,7 +595,7 @@ test('予算競合後の再保存エラーは入力再開で古い競合表示�
  await page.setViewportSize({width:320,height:650});
  await mockFirebase(page,{budgetSnapshots:true});
  await page.goto('/');
- await page.locator('#nav [data-tab="review"]').click();
+ await page.locator('#nav [data-tab="review"]').click();await page.locator('#budgetSettings > summary').click();
  const form=page.locator('#budget'),amount=form.locator('#budgetAmount'),status=form.getByRole('status');
  await expect(amount).toHaveValue('200000');
  await amount.fill('210000');
@@ -834,7 +834,7 @@ test('費目未設定の保存エラーは費目欄に案内し、修正で解�
   await form.locator('#save').click();await expect(category).toBeFocused();await expect(category).toHaveAttribute('aria-invalid','true');await expect(category).toHaveAccessibleDescription('費目を選択してください');await expect(form.locator('#entryCategoryError')).toBeInViewport({ratio:1});
   const split=form.locator('#splitDetails');await split.locator('summary').click();await expect(category).toHaveAccessibleDescription('費目内訳の合計を支出額に合わせてください');
   await form.locator('[name="p_food"]').fill('1000');await split.locator('summary').click();await expect(category).toHaveAccessibleDescription('費目内訳の合計を支出額に合わせてください');
-  await category.selectOption('food');await expect(category).not.toHaveAttribute('aria-invalid','true');await expect(form.locator('#entryCategoryError')).toBeHidden();
+  page.once('dialog',dialog=>dialog.accept());await category.selectOption('food');await expect(category).not.toHaveAttribute('aria-invalid','true');await expect(form.locator('#entryCategoryError')).toBeHidden();
   await form.locator('#save').click();await expect(form).toHaveCount(0);
   await page.getByRole('button',{name:'共用家計',exact:true}).click();await page.locator('#nav [data-tab="home"]').click();await expect(page.getByText('共用家計は表示年を中心に取得します。',{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
