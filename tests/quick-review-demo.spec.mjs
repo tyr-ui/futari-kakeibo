@@ -11,12 +11,15 @@ test('架空の一覧操作は費目だけ変え、除外・取消と集計を�
  const category=rows.getByLabel('西友の費目を変更',{exact:true});
  await category.selectOption('food');
  await expect(category).toHaveValue('food');
+ await expect(category.locator('xpath=ancestor::div[contains(@class,"quick-review-row")]').locator('#quickReviewStatus')).toBeFocused();
+ await expect(page.locator('#quickReviewStatus')).toHaveCount(1);
  await expect(rows.locator('[data-edit]').filter({hasText:'西友'})).toContainText('未確定');
  await expect(summary).toHaveText(original);
  await page.getByRole('button',{name:'元に戻す',exact:true}).click();
  await expect(category).toHaveValue('unknown');
  await rows.getByRole('button',{name:'西友を除外',exact:true}).click();
  await expect(category).toHaveCount(0);
+ await expect(rows.locator('#quickReviewStatus')).toBeFocused();
  await expect(summary).toContainText('169,000円');
  await page.getByRole('button',{name:'元に戻す',exact:true}).click();
  await expect(summary).toHaveText(original);
@@ -27,6 +30,7 @@ test('架空の一覧操作は費目だけ変え、除外・取消と集計を�
  // 未分類が解消した明細は要確認から外れる（未確定のまま・確認不要）
  await expect(page.locator('[data-edit]').filter({hasText:'西友'})).toHaveCount(0);
  await expect(page.getByRole('heading',{name:'要確認 1件'})).toBeVisible();
+ await expect(page.locator('#reviewQueue #quickReviewStatus')).toBeFocused();
  await expect(page.getByText(/自動仕分け済みの未確定明細 1件は確認不要です/)).toBeVisible();
  await expect(page.getByRole('button',{name:'元に戻す',exact:true})).toBeVisible();
  await page.locator('[data-mode="personal"]').click();
