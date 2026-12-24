@@ -1,0 +1,25 @@
+import {expect,test} from '@playwright/test';
+test('manual fictional month-end scenario does not deduct cards or fixed costs again',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+ await page.goto('/?demo=1&balance=1');
+ const panel=page.getByRole('region',{name:'口座の推定残高'});
+ await panel.getByText('月末の入出金シミュレーション（架空・条件付き）',{exact:true}).click();
+ const form=panel.getByRole('form',{name:'架空の月末試算'});
+ const result=panel.locator('[data-month-end-result]');
+ await form.getByLabel('予定入金合計（円）').fill('10000');
+ await form.getByLabel('予定出金合計（円）').fill('5000');
+ await form.getByRole('button',{name:'条件付きで試算'}).click();
+ await expect(result).toHaveText('');
+ await form.getByRole('checkbox').check();
+ await form.getByRole('button',{name:'条件付きで試算'}).click();
+ await expect(result).toContainText('145,000円');
+ await expect(result).toContainText('未反映取引');
+ await expect(panel.locator('#balanceReadResult > dl')).toContainText('140,000円');
+ await form.getByLabel('予定出金合計（円）').fill('6000');
+ await expect(result).toHaveText('');
+ await page.locator('[data-mode="personal"]').click();
+ if(!await panel.isVisible())await page.getByRole('button',{name:'口座の推定残高を確認',exact:true}).click();
+ await expect(panel.locator('[data-month-end-result]')).toHaveText('');
+ await page.goto('/?demo=1');
+ await expect(page.locator('[data-month-end-result]')).toHaveCount(0);
+});

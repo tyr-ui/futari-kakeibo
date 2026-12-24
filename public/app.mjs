@@ -6,6 +6,7 @@ import {saveBalanceReviews,correctBalanceReview} from './account-balance-review-
 import {loadBalanceEstimate} from './account-balance-read.mjs';
 import {balanceReviewFingerprint} from './account-balance-ledger-adapter.mjs';
 import {createBalanceDemo,readDemoBalance,remainingDemoFixed,scheduledDemoDebits,demoDebitScenario,addDemoDebit,cancelDemoDebit} from './account-balance-review-demo.mjs';
+import {monthEndScenario} from './account-balance-month-end-scenario.mjs';
 import {renderUnreflectedDetails} from './account-balance-unreflected.mjs';
 import {previewFixedCostRestore} from './fixed-cost-restore-preview.mjs';
 import {recurringFixedStore,recurringFixedReadFailure,fixedSchemaGuidance} from './recurring-fixed-store.mjs';
@@ -1339,6 +1340,17 @@ function wireBalanceRead(){
     else scenario.innerHTML='<h3>カード引落のみ反映した参考残高</h3>'+caveat+'<p class="small">対象口座が確認できる明日以降の引落がないため、参考残高は表示しません。</p>';
    }catch{scenario.textContent='引落予定を確認できないため、参考残高は表示しません。'}
    result.append(scenario);
+   const monthEnd=document.createElement('details');
+   monthEnd.innerHTML='<summary>月末の入出金シミュレーション（架空・条件付き）</summary><p class="small">実際の残高や予測ではありません。明日から月末までの同じ架空口座の入出金を手入力してください。カード・固定費は自動加算せず、含める場合は重複なく1回だけ入力してください。実際の金額・個人情報は入力しないでください。</p><form aria-label="架空の月末試算"><label>予定入金合計（円）<input name="income" type="number" min="0" max="100000000" step="1" inputmode="numeric" required></label><label>予定出金合計（円）<input name="outflow" type="number" min="0" max="100000000" step="1" inputmode="numeric" required></label><label><input type="checkbox" name="confirmed" required>同じ架空口座の明日以降の金額で、既に反映済みの取引や重複を含まない</label><button type="submit">条件付きで試算</button></form><p role="status" data-month-end-result></p>';
+   const monthForm=monthEnd.querySelector('form'),monthResult=monthEnd.querySelector('[data-month-end-result]');
+   monthForm.oninput=()=>{monthResult.textContent='';};
+   monthForm.onsubmit=event=>{
+    event.preventDefault();if(mode!==activeScope||!monthEnd.isConnected)return;
+    if(today()!==asOf){monthResult.textContent='日付が変わりました。推定残高を再計算してください。';return;}
+    const example=monthEndScenario({summary,asOf,income:monthForm.elements.income.valueAsNumber,outflow:monthForm.elements.outflow.valueAsNumber,confirmed:monthForm.elements.confirmed.checked});
+    monthResult.textContent=example?example.end+' の条件付き参考額 '+yen(example.after)+'。'+(example.partial?'元の推定残高には未反映取引があり、':'')+'実際の月末残高ではありません。':'月末までの対象期間または入力条件を確認してください。';
+   };
+   result.append(monthEnd);
    status.textContent=summary.status==='partial'?'デモ：未反映の取引があります。架空の推定値です。':'デモ：架空の推定値です。';
   };
   button.onclick=refresh;
