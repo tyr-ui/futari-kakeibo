@@ -19,7 +19,7 @@ test('残高付きデモは架空の個人・共用明細から同じ計算を�
  await expect(result).toBeVisible();
  await expect(result).toContainText('205,000円');
  await expect(result).not.toContainText('140,000円');
- await expect(panel.getByText('月末残高の予測は未対応です。',{exact:true})).toBeVisible();
+ await expect(panel.getByText('月末残高の自動予測は未対応です。架空の手入力による条件付き試算のみ利用できます。',{exact:true})).toBeVisible();
  await panel.getByRole('button',{name:'推定残高を再計算',exact:true}).click();
  await expect(result).toContainText('205,000円');
  await expect(result.locator('dl')).toHaveCount(1);
@@ -147,6 +147,7 @@ test('残高デモの直リンクは320/390pxで操作不要、通常デモは�
 
 
 test('balanceパラメータだけでは認証済み通常起動で口座残高を自動取得しない',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
  const external=[];
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -156,12 +157,12 @@ test('balanceパラメータだけでは認証済み通常起動で口座残高�
     const user={uid:'fixture-a'},auth={currentUser:user};
     const ref=(_db,...parts)=>({path:parts.join('/')});
     const record=r=>{(window.__fixtureReads??=[]).push(r.path)};
-    const empty={metadata:{fromCache:false},docs:[],exists:()=>true,data:()=>({})};
+    const empty={metadata:{fromCache:false,hasPendingWrites:false},docs:[],exists:()=>true,data:()=>({})};
     export async function loadFirebaseSdk(){return [
       {initializeApp:()=>({})},
       {getAuth:()=>auth,browserSessionPersistence:{},setPersistence:async()=>{},getRedirectResult:async()=>null,onAuthStateChanged:(_auth,callback)=>{queueMicrotask(()=>callback(user));return ()=>{}}},
-      {initializeFirestore:()=>({}),memoryLocalCache:()=>({}),doc:ref,collection:ref,query:r=>r,where:()=>({}),orderBy:()=>({}),
-       getDocFromServer:async r=>{record(r);if(r.path==='members/fixture-a')return {...empty,data:()=>({enabled:true})};throw Error('Unexpected document read')},
+      {initializeFirestore:()=>({}),memoryLocalCache:()=>({}),doc:ref,collection:ref,query:r=>r,where:()=>({}),orderBy:()=>({}),limit:()=>({}),
+       getDocFromServer:async r=>{record(r);if(r.path==='members/fixture-a')return {...empty,data:()=>({enabled:true})};if(r.path==='accountBalances/shared')return {...empty,data:()=>({scope:'shared',date:'2026-12-09',balance:12345,revision:1})};throw Error('Unexpected document read')},
        getDocsFromServer:async r=>{record(r);return empty},
        onSnapshot:(r,_opts,callback)=>{record(r);queueMicrotask(()=>callback(r.path==='members/fixture-a'?{...empty,data:()=>({enabled:true})}:empty));return ()=>{}}
       }
@@ -179,6 +180,11 @@ test('balanceパラメータだけでは認証済み通常起動で口座残高�
  const reads=await page.evaluate(()=>window.__fixtureReads??[]);
  expect(reads).toContain('members/fixture-a');
  expect(reads.filter(path=>path.includes('accountBalances'))).toEqual([]);
+ await expect(page.getByText('月末残高の予測は未対応です。',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'今日の推定残高を取得',exact:true}).click();
+ await expect(page.locator('#balanceReadResult')).toContainText('12,345円');
+ await expect(page.getByText('月末の入出金シミュレーション（架空・条件付き）',{exact:true})).toHaveCount(0);
+ await expect(page.locator('[data-month-end-result]')).toHaveCount(0);
  expect(external).toEqual([]);
 });
 
