@@ -236,3 +236,14 @@ test('残高デモの名称は参考残高でも統一し未反映理由ごと�
  await expect(scenario).toContainText('一部反映した推定残高 205,000円');
  await expect(detail).not.toContainText('架空の共用');
 });
+
+test('0円（0件）の見出しでも期限超過の未照合予定を見出し行に出す',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
+ await page.goto('/?demo=1&balance=1');
+ const panel=page.getByRole('region',{name:'口座の推定残高'});
+ const fixed=panel.getByRole('region',{name:'今月の残り固定費候補'});
+ await expect(fixed).toContainText('0円（0件） ／ 期限を過ぎた未照合予定');
+ const debits=panel.getByRole('region',{name:'今月のカード引落予定（架空請求）'});
+ await expect(debits).toContainText('0円（0件） ／ 期限超過の未照合予定 1件');
+ await expect(panel.getByRole('button',{name:'明細を開いて直す'})).toHaveCount(0);
+});
