@@ -1253,7 +1253,7 @@ function pendingReviewLabel(reviewCount){
 }
 function bankDraftDirty(){const f=$('#bankDecision');return Boolean(f&&(f.elements.kind.value||f.elements.store.value||f.elements.confirmed.checked||(f.elements.category&&f.elements.category.value!=='unknown')))}
 function balanceSection(){
- return balancePanelEnabled?'<section class="card" id="accountBalancePanel" aria-label="口座の推定残高"><h2>口座の推定残高</h2><p class="small">対象は'+(mode==='personal'?'本人の口座':'共用口座')+'1つです。銀行へは接続しません。口座と照合済みの確定入出金だけを反映し、銀行の実残高を保証しません。</p><p class="small">月末残高の予測は未対応です。</p>'+(balanceDemo?'':'<p class="small">初めて使う場合は、下の「基準残高を設定・見直す」から前日以前の終了残高を登録してください。その後、推定残高を取得して実際の口座入出金を照合します。</p>')+'<button type="button" id="balanceRead">今日の推定残高を取得</button><p id="balanceReadStatus" role="status" class="small">まだ取得していません。</p><div id="balanceReadResult" hidden></div><button type="button" id="baselineOpen">基準残高を設定・見直す</button><div id="baselineEditor"></div>'+(balanceDemo?' <p class="small">デモ：架空の基準残高と明細から計算します。基準残高の変更・照合保存・復旧は無効です。</p>':balanceArchiveSection())+'</section>':'';
+ return balancePanelEnabled?'<section class="card" id="accountBalancePanel" aria-label="口座の推定残高"><h2>口座の推定残高</h2><p class="small">対象は'+(mode==='personal'?'本人の口座':'共用口座')+'1つです。銀行へは接続しません。口座と照合済みの確定入出金だけを反映し、銀行の実残高を保証しません。</p><p class="small">'+(balanceDemo?'月末残高の自動予測は未対応です。架空の手入力による条件付き試算のみ利用できます。':'月末残高の予測は未対応です。')+'</p>'+(balanceDemo?'':'<p class="small">初めて使う場合は、下の「基準残高を設定・見直す」から前日以前の終了残高を登録してください。その後、推定残高を取得して実際の口座入出金を照合します。</p>')+'<button type="button" id="balanceRead">今日の推定残高を取得</button><p id="balanceReadStatus" role="status" class="small">まだ取得していません。</p><div id="balanceReadResult" hidden></div><button type="button" id="baselineOpen">基準残高を設定・見直す</button><div id="baselineEditor"></div>'+(balanceDemo?' <p class="small">デモ：架空の基準残高と明細から計算します。基準残高の変更・照合保存・復旧は無効です。</p>':balanceArchiveSection())+'</section>':'';
 }
 const balanceBankChangedNotice='銀行通知から取引を登録しました。表示は登録前または登録中の取得結果です。推定残高を取得し直してください。';
 const balanceLedgerChangedNotice='同期で明細が変更されました。表示は変更前または変更中の取得結果の可能性があります。推定残高を取得し直してください。';
@@ -1306,7 +1306,7 @@ function wireBalanceRead(){
    const debitSection=document.createElement('section');debitSection.setAttribute('aria-label','今月のカード引落予定（架空請求）');
    try{
     const planned=scheduledDemoDebits(balanceDemoData[mode].debits,mode,user.uid,today());
-    debitSection.innerHTML='<h3>今月のカード引落予定（架空請求）</h3><p class="small">請求額と引落日が確定した架空のカード請求のみ。実際の請求額や未確認の銀行通知ではありません。</p><p><strong>'+yen(planned.total)+'</strong>（'+planned.items.length+'件）</p>'+(planned.items.length?'<ul>'+planned.items.map(p=>'<li>'+esc(p.date)+' '+esc(p.label)+' '+yen(p.amount)+'</li>').join('')+'</ul>':'')+'<p class="small">期限超過の未照合予定 '+planned.pastCount+'件。支払済み・取消済みは除外。固定費候補とは合算せず、推定残高からも差し引きません。その他の支払・入金、月末残高予測は未対応です。</p>';
+    debitSection.innerHTML='<h3>今月のカード引落予定（架空請求）</h3><p class="small">請求額と引落日が確定した架空のカード請求のみ。実際の請求額や未確認の銀行通知ではありません。</p><p><strong>'+yen(planned.total)+'</strong>（'+planned.items.length+'件）</p>'+(planned.items.length?'<ul>'+planned.items.map(p=>'<li>'+esc(p.date)+' '+esc(p.label)+' '+yen(p.amount)+'</li>').join('')+'</ul>':'')+'<p class="small">期限超過の未照合予定 '+planned.pastCount+'件。支払済み・取消済みは除外。固定費候補とは合算せず、推定残高からも差し引きません。その他の支払・入金はこの一覧に含みません。月末の自動予測は未対応です（手入力の条件付き試算のみ）。</p>';
    }catch{debitSection.textContent='架空のカード引落予定を確認できません。合計は表示しません。'}
    result.append(debitSection);
    const scheduleEditor=document.createElement('details');
@@ -1347,8 +1347,9 @@ function wireBalanceRead(){
    monthForm.onsubmit=event=>{
     event.preventDefault();if(mode!==activeScope||!monthEnd.isConnected)return;
     if(today()!==asOf){monthResult.textContent='日付が変わりました。推定残高を再計算してください。';return;}
-    const example=monthEndScenario({summary,asOf,income:monthForm.elements.income.valueAsNumber,outflow:monthForm.elements.outflow.valueAsNumber,confirmed:monthForm.elements.confirmed.checked});
-    monthResult.textContent=example?example.end+' の条件付き参考額 '+yen(example.after)+'。'+(example.partial?'元の推定残高には未反映取引があり、':'')+'実際の月末残高ではありません。':'月末までの対象期間または入力条件を確認してください。';
+    const income=monthForm.elements.income.valueAsNumber,outflow=monthForm.elements.outflow.valueAsNumber;
+    const example=monthEndScenario({summary,asOf,income,outflow,confirmed:monthForm.elements.confirmed.checked});
+    monthResult.textContent=example?example.end+' の条件付き参考額 '+yen(example.after)+'。'+(example.partial?'元の推定残高には未反映取引があり、':'')+'実際の月末残高ではありません。計算：'+yen(summary.estimatedBalance)+' ＋ 入金'+yen(income)+' − 出金'+yen(outflow)+'。カード・固定費は自動加算・控除しません。':'月末までの対象期間または入力条件を確認してください。';
    };
    result.append(monthEnd);
    status.textContent=summary.status==='partial'?'デモ：未反映の取引があります。架空の推定値です。':'デモ：架空の推定値です。';
