@@ -12,7 +12,7 @@ export function parseLedgerBackup(text){
  validateBudget(value.budget);
  const personal=value.scope==='personal',ids=new Set();
  for(const row of value.transactions){
-  requireFormat(keys(row,personal?[...commonKeys,'visibility']:commonKeys)&&validId(row.id)&&!ids.has(row.id)&&typeof row.store==='string'&&typeof row.date==='string'&&typeof row.note==='string'&&row.parts&&typeof row.parts==='object'&&!Array.isArray(row.parts)&&typeof row.kind==='string'&&typeof row.paymentMethod==='string'&&typeof row.housingSupport==='boolean'&&['pending','confirmed','excluded'].includes(row.status)&&(['manual','mail'].includes(row.source)&&(!personal||['private','shared'].includes(row.visibility))));
+  requireFormat(keys(row,personal?[...commonKeys,'visibility']:Object.hasOwn(row,'contributorUid')?[...commonKeys,'contributorUid']:commonKeys)&&validId(row.id)&&!ids.has(row.id)&&typeof row.store==='string'&&typeof row.date==='string'&&typeof row.note==='string'&&row.parts&&typeof row.parts==='object'&&!Array.isArray(row.parts)&&typeof row.kind==='string'&&typeof row.paymentMethod==='string'&&typeof row.housingSupport==='boolean'&&['pending','confirmed','excluded'].includes(row.status)&&(['manual','mail'].includes(row.source)&&(!personal||['private','shared'].includes(row.visibility))));
   validate(row);ids.add(row.id);
  }
  ids.clear();
@@ -28,7 +28,7 @@ export function createLedgerBackup(scope,rows,fixed,budget,uid){
  const transactions=rows.map(row=>{
   requireFormat(personal?typeof uid==='string'&&uid.length>0&&row.ownerUid===uid:!Object.hasOwn(row,'ownerUid')&&!Object.hasOwn(row,'visibility'));
   const {id,date,store,amount,parts,source,status,note}=row;
-  return {id,date,store,amount,kind:transactionType(row),paymentMethod:row.paymentMethod??'unknown',housingSupport:row.housingSupport??false,parts,source,status,note,...(personal?{visibility:row.visibility}:{})};
+  return {id,date,store,amount,kind:transactionType(row),paymentMethod:row.paymentMethod??'unknown',housingSupport:row.housingSupport??false,parts,source,status,note,...(personal?{visibility:row.visibility}:row.contributorUid?{contributorUid:row.contributorUid}:{})};
  });
  const text=JSON.stringify({format:'futari-ledger-backup-v1',scope,transactions,fixedCosts:fixed.map(({id,name,amount,day,category,active})=>({id,name,amount,day,category,active})),budget:{amount:budget.amount,housingSupport:budget.housingSupport}});
  parseLedgerBackup(text);return text;

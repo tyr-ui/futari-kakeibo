@@ -614,3 +614,14 @@ test('クイック費目変更・除外の実保存は競合を拒否し共用�
  await assertFails(getDocFromServer(doc(b,'personalTransactions',own.id)));
  await assertFails(save(b,'personal','b',ownChanged,planQuickReview(ownChanged,'exclude'),null));
 });
+
+test('拠出者は共用費拠出にだけ保存でき、個人・他区分・空値は拒否',async()=>{
+ const db=member('a');
+ const contribution={...tx('a'),kind:'contribution',parts:emptyParts(),contributorUid:'b'};
+ await assertSucceeds(setDoc(doc(db,'transactions/contribution-with-contributor'),contribution));
+ await assertSucceeds(getDoc(doc(member('b'),'transactions/contribution-with-contributor')));
+ await assertFails(setDoc(doc(db,'transactions/contribution-empty-contributor'),{...contribution,contributorUid:''}));
+ await assertFails(setDoc(doc(db,'transactions/expense-with-contributor'),{...tx('a'),contributorUid:'a'}));
+ await assertFails(setDoc(doc(db,'personalTransactions/contribution-with-contributor'),{...contribution,ownerUid:'a',visibility:'private'}));
+ await assertSucceeds(setDoc(doc(db,'transactions/contribution-unset'),{...tx('a'),kind:'contribution',parts:emptyParts()}));
+});

@@ -35,5 +35,6 @@ export function replaceQuickReview(rows,before,after){
 export function quickReviewWritePayload(after,scope,uid){
  const obj={date:after.date,store:after.store,amount:after.amount,kind:transactionType(after),paymentMethod:after.paymentMethod??(after.source==='mail'?'card':'unknown'),housingSupport:after.housingSupport===true,parts:after.parts,source:after.source,status:after.status,note:after.note??''};
    if(scope==='personal'){obj.ownerUid=uid;obj.visibility=after.visibility??'private'}
+ else if(transactionType(after)==='contribution'&&after.contributorUid)obj.contributorUid=after.contributorUid;
  return obj;
 }

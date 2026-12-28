@@ -1,4 +1,4 @@
-import {expenseTimingBreakdown} from '../public/core.mjs';
+import {expenseTimingBreakdown,contributorLabel,contributionBreakdown} from '../public/core.mjs';
 import {personalMerchantSuggestion} from '../public/core.mjs';
 import {duplicateConfirmation,needsDuplicateCheck,previousMonthExpense,hasMailManualCandidate} from '../public/core.mjs';
 import {checkReceiptImage,receiptImageType,recognizeReceiptImage,receiptImageAccept,maxOcrBytes} from '../public/receipt-ocr.mjs';
@@ -1062,4 +1062,22 @@ test('支出の日付・確認状態の内訳は重複せず、返金・除外�
  assert.equal(Object.values(actual).reduce((sum,bucket)=>sum+bucket.amount,0),totals(rows).sum);
  assert.equal(JSON.stringify(rows),before);
  assert.deepEqual(expenseTimingBreakdown(rows,'2026-12-31'),{throughToday:{amount:1300,count:3},pendingThroughToday:{amount:800,count:2},future:{amount:0,count:0}});
+});
+
+test('共用費拠出の拠出者は明示のみで未設定を推測しない',()=>{
+ const rows=[
+  {...base,id:'c1',kind:'contribution',amount:50000,parts:emptyParts(),source:'manual',status:'confirmed',contributorUid:'a'},
+  {...base,id:'c2',kind:'contribution',amount:30000,parts:emptyParts(),source:'manual',status:'confirmed',contributorUid:'b'},
+  {...base,id:'c3',kind:'contribution',amount:10000,parts:emptyParts(),source:'manual',status:'pending'},
+  {...base,id:'c4',kind:'contribution',amount:9999,parts:emptyParts(),source:'manual',status:'excluded',contributorUid:'a'},
+ ];
+ rows.forEach(validate);
+ assert.equal(contributorLabel(rows[0],'a'),'本人');
+ assert.equal(contributorLabel(rows[1],'a'),'相手');
+ assert.equal(contributorLabel(rows[2],'a'),'未設定');
+ assert.equal(contributorLabel(base,'a'),null);
+ assert.deepEqual(contributionBreakdown(rows,'a'),{self:{amount:50000,count:1},partner:{amount:30000,count:1},unset:{amount:10000,count:1}});
+ assert.throws(()=>validate({...base,contributorUid:'a'}));
+ assert.throws(()=>validate({...rows[0],contributorUid:''}));
+ assert.throws(()=>validate({...rows[0],contributorUid:'x'.repeat(129)}));
 });
