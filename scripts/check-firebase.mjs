@@ -20,7 +20,15 @@ console.log('Dedicated Firebase project, Web app, Firestore and Hosting checked.
 // This also runs when manual deploy is unchecked. Only GET calls; no source or token logging.
 const {checkDeployedRules}=await import('./check-deployed-rules.mjs');
 const rulesReport=await checkDeployedRules();
-// The explicitly approved transition may start only from the previously verified
+// The explicitly approved transition may start only from a previously verified
 // production source, or from the already deployed candidate (safe rerun).
-if(!rulesReport.match&&rulesReport.deployedSha256!=='70f6966c132b4a41c3d327452bbf0abdfc40bbdec8c1065dc945a46da158a2b2')throw Error('Unexpected deployed Rules: stop before publishing and review the difference.');
+// 70f696...: pre-annual-balance production source.
+// 86a48c...: annual-balance candidate deployed to production before the
+// contributorUid addition (#328); without it the gate rejects the current
+// production Rules as unexpected and blocks publishing the reviewed update.
+const verifiedProductionRules=new Set([
+ '70f6966c132b4a41c3d327452bbf0abdfc40bbdec8c1065dc945a46da158a2b2',
+ '86a48cdcb32288d9f6ed3fcbd45d3209e6a21261abb8b0f167bf06b1a5ddb86b',
+]);
+if(!rulesReport.match&&!verifiedProductionRules.has(rulesReport.deployedSha256))throw Error('Unexpected deployed Rules: stop before publishing and review the difference.');
 
