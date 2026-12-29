@@ -16,11 +16,11 @@ export function bankCandidateMatches(row,rows,scope,uid){
 export function bankCandidateDraft(row,decision,scope,uid){
  validateBankCandidate(row);
  if(row.scope!==scope||(scope==='personal'&&row.ownerUid!==uid)||row.review!=='unreviewed')throw Error('未確認の候補を開き直してください。');
- const allowed=row.kind==='incoming'?['income','transfer','contribution']:row.kind==='outgoing'?['expense','transfer','contribution','settlement']:[];
+ const allowed=row.kind==='incoming'?['income','transfer','contribution','advance']:row.kind==='outgoing'?['expense','transfer','contribution','settlement','advance']:[];
  if(!decision||decision.confirmedActual!==true||!allowed.includes(decision.kind))throw Error('銀行の確定明細と取引区分を確認してください。');
  const category=decision.category??'unknown';
  if(decision.kind==='expense'&&!categories.some(([key])=>key===category))throw Error('費目を確認してください。');
- const draft={date:row.date,store:String(decision.store??'').trim(),amount:row.amount,kind:decision.kind,paymentMethod:decision.paymentMethod??'bank',parts:decision.kind==='expense'?singleParts(category,row.amount):emptyParts(),source:'manual',status:'confirmed',note:'銀行通知を確定明細と照合',...(scope==='personal'?{ownerUid:uid,visibility:'shared'}:decision.kind==='contribution'&&decision.contributorUid?{contributorUid:decision.contributorUid}:{})};
+ const draft={date:row.date,store:String(decision.store??'').trim(),amount:decision.kind==='advance'&&row.kind==='incoming'?-row.amount:row.amount,kind:decision.kind,paymentMethod:decision.paymentMethod??'bank',parts:decision.kind==='expense'?singleParts(category,row.amount):emptyParts(),source:'manual',status:'confirmed',note:'銀行通知を確定明細と照合',...(scope==='personal'?{ownerUid:uid,visibility:'shared'}:decision.kind==='contribution'&&decision.contributorUid?{contributorUid:decision.contributorUid}:{})};
  validate(draft);
  return {id:row.id,draft};
 }

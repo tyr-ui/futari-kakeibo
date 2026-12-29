@@ -2,7 +2,7 @@
 import {validDate,transactionType,transactionTypes,paymentMethods} from './core.mjs';
 
 const dateValid=value=>typeof value==='string'&&validDate(value);
-const amountValid=(kind,n)=>Number.isSafeInteger(n)&&Math.abs(n)<=100000000&&(kind==='refund'?n<0:n>0);
+const amountValid=(kind,n)=>Number.isSafeInteger(n)&&n!==0&&Math.abs(n)<=100000000&&(kind==='refund'?n<0:kind==='advance'?true:n>0);
 
 // accountImpact is an explicit, reviewed attribution to the selected single account.
 // accountMatch=true means a trusted adapter confirmed this bank/debit transaction
@@ -17,7 +17,7 @@ function impact(row,kind){
   if(explicit==='none')return row.accountMatch===true?null:0;
   if(method==='card'&&['expense','refund'].includes(kind))return explicit===undefined?0:null;
   if(['transfer','contribution'].includes(kind))return explicit==='in'?row.amount:explicit==='out'?-row.amount:null;
-  const direction=['income','refund'].includes(kind)?'in':'out';
+  const direction=['income','refund'].includes(kind)||(kind==='advance'&&row.amount<0)?'in':'out';
   if(explicit!==undefined&&explicit!==direction)return null;
   if(explicit===undefined){
     const known=kind==='settlement'?method==='bank':['bank','debit'].includes(method);

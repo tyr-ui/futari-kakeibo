@@ -3,17 +3,16 @@ service cloud.firestore {
  match /databases/{database}/documents {
   function signed() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com'; }
   function member() { return signed() && exists(/databases/$(database)/documents/members/$(request.auth.uid)) && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.enabled == true; }
-  function part(x,a) {return x is int && (a > 0 ? (x >= 0 && x <= a) : (x <= 0 && x >= a));}
   function parts(p,a) {
-   return p is map && p.keys().hasAll(['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']) && p.keys().hasOnly(['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']) &&
-   part(p.housing,a)&&part(p.food,a)&&part(p.daily,a)&&part(p.utilities,a)&&part(p.communication,a)&&part(p.dining,a)&&part(p.furniture,a)&&part(p.moving,a)&&part(p.transport,a)&&part(p.leisure,a)&&part(p.other,a)&&part(p.unknown,a)&&
-   p.housing+p.food+p.daily+p.utilities+p.communication+p.dining+p.furniture+p.moving+p.transport+p.leisure+p.other+p.unknown==a;
+   return p is map && p.keys().hasOnly(['housing','food','daily','clothing','utilities','communication','dining','medical','beauty','education','transport','leisure','travel','social','furniture','moving','insurance','tax','other','unknown']) &&
+   (a >= 0 ? p.housing>=0&&p.food>=0&&p.daily>=0&&p.utilities>=0&&p.communication>=0&&p.dining>=0&&p.furniture>=0&&p.moving>=0&&p.transport>=0&&p.leisure>=0&&p.other>=0&&p.unknown>=0&&p.get('clothing',0)>=0&&p.get('medical',0)>=0&&p.get('beauty',0)>=0&&p.get('education',0)>=0&&p.get('travel',0)>=0&&p.get('social',0)>=0&&p.get('insurance',0)>=0&&p.get('tax',0)>=0 : p.housing<=0&&p.food<=0&&p.daily<=0&&p.utilities<=0&&p.communication<=0&&p.dining<=0&&p.furniture<=0&&p.moving<=0&&p.transport<=0&&p.leisure<=0&&p.other<=0&&p.unknown<=0&&p.get('clothing',0)<=0&&p.get('medical',0)<=0&&p.get('beauty',0)<=0&&p.get('education',0)<=0&&p.get('travel',0)<=0&&p.get('social',0)<=0&&p.get('insurance',0)<=0&&p.get('tax',0)<=0) &&
+   p.housing+p.food+p.daily+p.utilities+p.communication+p.dining+p.furniture+p.moving+p.transport+p.leisure+p.other+p.unknown+p.get('clothing',0)+p.get('medical',0)+p.get('beauty',0)+p.get('education',0)+p.get('travel',0)+p.get('social',0)+p.get('insurance',0)+p.get('tax',0)==a;
   }
   function kind(d) {return d.get('kind',d.amount<0?'refund':'expense');}
   function validType(d) {
-   return kind(d) in ['expense','refund','income','transfer','contribution','settlement'] &&
+   return kind(d) in ['expense','refund','income','transfer','contribution','settlement','advance'] &&
     d.get('paymentMethod','unknown') in ['unknown','cash','card','debit','bank','emoney','other'] &&
-    (kind(d)=='refund' ? d.amount<0 : d.amount>0) && d.get('housingSupport',false) is bool && (!d.get('housingSupport',false) || kind(d)=='income') &&
+    (kind(d)=='refund' ? d.amount<0 : kind(d)=='advance' ? d.amount!=0 : d.amount>0) && d.get('housingSupport',false) is bool && (!d.get('housingSupport',false) || kind(d)=='income') &&
     parts(d.parts, kind(d) in ['expense','refund'] ? d.amount : 0);
   }
   function preserveType(old,next) {
@@ -29,7 +28,7 @@ service cloud.firestore {
   }
   function validFixed(d) {
    return d.keys().hasAll(['name','amount','day','category','active','createdBy','createdAt','updatedBy','updatedAt']) && d.keys().hasOnly(['name','amount','day','category','active','createdBy','createdAt','updatedBy','updatedAt']) &&
-   d.name is string && d.name.size()>0 && d.name.size()<=120 && d.amount is int && d.amount>0 && d.amount<=100000000 && d.day is int && d.day>=1 && d.day<=31 && d.category in ['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown'] && d.active is bool && d.createdBy is string && d.createdAt is timestamp && d.updatedBy==request.auth.uid && d.updatedAt==request.time;
+   d.name is string && d.name.size()>0 && d.name.size()<=120 && d.amount is int && d.amount>0 && d.amount<=100000000 && d.day is int && d.day>=1 && d.day<=31 && d.category in ['housing','food','daily','clothing','utilities','communication','dining','medical','beauty','education','transport','leisure','travel','social','furniture','moving','insurance','tax','other','unknown'] && d.active is bool && d.createdBy is string && d.createdAt is timestamp && d.updatedBy==request.auth.uid && d.updatedAt==request.time;
   }
   function fixedCreate(){return validFixed(request.resource.data) && request.resource.data.createdBy==request.auth.uid && request.resource.data.createdAt==request.time;}
   function fixedUpdate(){return validFixed(request.resource.data) && request.resource.data.createdBy==resource.data.createdBy && request.resource.data.createdAt==resource.data.createdAt;}
@@ -51,8 +50,8 @@ service cloud.firestore {
   function bankLink(c,t,personal) {
    return c.date==t.date && c.amount==t.amount && t.status=='confirmed' && t.source=='manual' &&
      (personal ? c.scope=='personal' && c.ownerUid==request.auth.uid && t.ownerUid==request.auth.uid && t.visibility in ['private','shared'] : c.scope=='shared' && !c.keys().hasAny(['ownerUid'])) &&
-     ((c.kind=='incoming' && kind(t) in ['income','transfer','contribution']) ||
-      (c.kind=='outgoing' && kind(t) in ['expense','transfer','contribution','settlement']));
+     ((c.kind=='incoming' && kind(t) in ['income','transfer','contribution','advance']) ||
+      (c.kind=='outgoing' && kind(t) in ['expense','transfer','contribution','settlement','advance']));
   }
   function bankCreate(id,path,personal) {
    return !bankId(id) || (exists(path) && get(path).data.review=='unreviewed' &&
@@ -90,7 +89,7 @@ service cloud.firestore {
     allow delete: if false;
   }
   match /settings/{id} { allow read: if member() && id=='budget'; allow create,update: if member() && id=='budget' && request.resource.data.keys().hasOnly(['amount','housingSupport']) && request.resource.data.amount is int && request.resource.data.amount>=0 && request.resource.data.amount<=100000000 && request.resource.data.housingSupport is int && request.resource.data.housingSupport>=0 && request.resource.data.housingSupport<=100000000; }
-  match /merchantRules/{id} { allow read: if member(); allow create,update: if member() && request.resource.data.keys().hasOnly(['key','category']) && request.resource.data.key is string && request.resource.data.key.size()<=120 && request.resource.data.category in ['housing','food','daily','utilities','communication','dining','furniture','moving','transport','leisure','other','unknown']; }
+  match /merchantRules/{id} { allow read: if member(); allow create,update: if member() && request.resource.data.keys().hasOnly(['key','category']) && request.resource.data.key is string && request.resource.data.key.size()<=120 && request.resource.data.category in ['housing','food','daily','clothing','utilities','communication','dining','medical','beauty','education','transport','leisure','travel','social','furniture','moving','insurance','tax','other','unknown']; }
   match /sync/{id} { allow read: if member() && id=='status'; allow write: if false; }
 
   // Bank notice candidates are separate from every transaction and never shared by visibility.
