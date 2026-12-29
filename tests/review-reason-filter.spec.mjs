@@ -29,7 +29,7 @@ test('手入力の未確定明細は要確認の件数内訳で手入力とし�
  await expect(receipt).not.toContainText('自動仕分け済み');
  await expect(receipt).not.toContainText('確認不要');
  await page.locator('#nav [data-tab="review"]').click();
- await expect(page.getByText('分類済み・重複なしの未確定明細 1件（手入力 1件／メール 0件）は要確認の対象外です（月末照合で確認）。',{exact:true})).toBeVisible();
+ await expect(page.getByText('未分類と重複候補だけを表示します。分類済み・重複なしの未確定明細 1件（手入力 1件／メール 0件）は要確認の対象外です（月末照合で確認）。',{exact:true})).toBeVisible();
 });
 
 test('メールと手入力の重複候補だけを絞り込んで確認できる',async({page})=>{

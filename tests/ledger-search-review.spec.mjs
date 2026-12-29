@@ -99,6 +99,7 @@ test('重複候補や確認済の未分類で登録すると完了表示が要�
  await page.locator('#entryAmount').fill('2222');
  await page.locator('#entryStore').fill('確認済未分類店');
  await page.locator('#single').selectOption('unknown');
+ await page.locator('#entryDetails > summary').click();
  await page.locator('#entryStatus').selectOption('confirmed');
  await page.locator('#save').click();
  await expect(page.locator('#newEntryReceipt')).toContainText('要確認に入りました（未分類）');
