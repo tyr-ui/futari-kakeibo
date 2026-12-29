@@ -72,7 +72,7 @@
     && d.snapshot == reviewSnapshot(t)
     && d.impact in ['in','out','none']
     && (d.impact == 'none' || (!(kind(t) in ['expense','refund'] && t.get('paymentMethod','unknown') == 'card')
-      && (kind(t) in ['transfer','contribution'] || (kind(t) in ['income','refund'] ? d.impact == 'in' : d.impact == 'out'))))
+      && (kind(t) in ['transfer','contribution'] || ((kind(t) in ['income','refund'] || (kind(t)=='advance' && t.amount<0)) ? d.impact == 'in' : d.impact == 'out'))))
     && d.reviewedBy == request.auth.uid && d.reviewedAt == request.time
     && d.reviewRevision is int && d.reviewRevision > 0 && d.reviewRevision <= 9007199254740991
     && (resource == null ? d.reviewRevision == 1 : d.reviewRevision == resource.data.reviewRevision + 1

@@ -51,7 +51,7 @@ export async function correctBalanceReview(api,db,{scope,uid,id,expectedRevision
   if(!old||old.fingerprint!==expectedFingerprint||existing.reviewRevision!==expectedReviewRevision)throw Error('review-changed');
   if(old.impact===impact)return false;
   const kind=transactionType(current);
-  if(impact!=='none'&&((['expense','refund'].includes(kind)&&current.paymentMethod==='card')||(!['transfer','contribution'].includes(kind)&&impact!==(['income','refund'].includes(kind)?'in':'out'))))throw Error('invalid-impact');
+  if(impact!=='none'&&((['expense','refund'].includes(kind)&&current.paymentMethod==='card')||(!['transfer','contribution'].includes(kind)&&impact!==(['income','refund'].includes(kind)||(kind==='advance'&&current.amount<0)?'in':'out'))))throw Error('invalid-impact');
   check(isCurrent);
   tx.set(ref,{...existing,impact,reviewRevision:expectedReviewRevision+1,reviewedBy:uid,reviewedAt:serverTimestamp()});
   return true;

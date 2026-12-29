@@ -19,7 +19,7 @@ export function balanceReviewGroups(context){
   if(reviewed.get(row.id)?.fingerprint===fingerprint)continue;
   const positive=Number.isSafeInteger(row.amount)&&row.amount>0&&row.amount<=100000000;
   const refund=Number.isSafeInteger(row.amount)&&row.amount<0&&row.amount>=-100000000;
-  const direction=kind==='income'&&positive||kind==='refund'&&refund?'in':kind==='expense'&&positive||kind==='settlement'&&positive?'out':null;
+  const direction=kind==='income'&&positive||kind==='refund'&&refund||kind==='advance'&&refund?'in':kind==='expense'&&positive||kind==='settlement'&&positive||kind==='advance'&&positive?'out':null;
   const methodAllowed=kind==='settlement'?method==='bank':['bank','debit'].includes(method);
   if(!direction||!methodAllowed||match(row).length){manualCount++;continue;}
   const groupKey=method+':'+direction;
@@ -59,9 +59,9 @@ function individualCandidate(context,row,reviewed,match){
  const kind=transactionType(row),method=row.paymentMethod??'unknown',fingerprint=balanceReviewFingerprint(row);
  if(reviewed.get(id)?.fingerprint===fingerprint)throw Error('review-changed');
  if(match(row).length)throw Error('duplicate-review-required');
- if(!Number.isSafeInteger(row.amount)||Math.abs(row.amount)>100000000||(kind==='refund'?row.amount>=0:row.amount<=0))throw Error('invalid-selection');
+ if(!Number.isSafeInteger(row.amount)||Math.abs(row.amount)>100000000||(kind==='refund'?row.amount>=0:kind==='advance'?row.amount===0:row.amount<=0))throw Error('invalid-selection');
  if(method==='card'&&['expense','refund'].includes(kind))throw Error('not-account-transaction');
- const allowed=['transfer','contribution'].includes(kind)?['in','out','none']:['income','refund'].includes(kind)?['in','none']:['out','none'];
+ const allowed=['transfer','contribution'].includes(kind)?['in','out','none']:['income','refund'].includes(kind)||(kind==='advance'&&row.amount<0)?['in','none']:['out','none'];
  return {row,allowed,fingerprint};
 }
 export function individualBalanceCandidates(context){
