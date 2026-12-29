@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node scripts/test-unit.mjs",
-    "test:rules": "firebase emulators:exec --project demo-kakeibo --only firestore 'node --test --test-concurrency=1 tests/rules.test.mjs tests/account-balance-rules.test.mjs' > /tmp/rules.log 2>&1; code=$?; grep -A12 'failing tests' /tmp/rules.log | head -30 | sed 's/^/::error::/'; exit $code",
+    "test:rules": "firebase emulators:exec --project demo-kakeibo --only firestore 'node --test --test-concurrency=1 tests/rules.test.mjs tests/account-balance-rules.test.mjs'",
     "prepare:ocr": "node scripts/prepare-ocr.mjs",
     "test:ui": "playwright test",
     "test:rules:experiment": "firebase emulators:exec --project demo-kakeibo-link-v2 --only firestore 'node --test --test-concurrency=1 tests/ledger-link-experiment.test.mjs'"
