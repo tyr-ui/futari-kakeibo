@@ -32,6 +32,12 @@ const verifiedProductionRules=new Set([
  '70f6966c132b4a41c3d327452bbf0abdfc40bbdec8c1065dc945a46da158a2b2',
  '86a48cdcb32288d9f6ed3fcbd45d3209e6a21261abb8b0f167bf06b1a5ddb86b',
  '7c348202da5f97571f44e843e351da0b886df65c04537c98988b7b780934f77f',
+ // 8a839b...: main Rules before the bank-candidate visibility change
+ // (personal bank candidates may register as shared by default).
+ '8a839b234928d5d1f3e28d9c8ebadf688e2584ee65c3cce3a470ad076ef992bd',
+ // 9d230a...: main Rules after the bank-candidate visibility change (#336),
+ // deployed to production before the advance kind and added categories.
+ '9d230aa1aacc6476ec1a6490547d8e4eee4e140c8ee4fbbaab98887d529e7237',
 ]);
 if(!rulesReport.match&&!verifiedProductionRules.has(rulesReport.deployedSha256))throw Error('Unexpected deployed Rules: stop before publishing and review the difference.');
 

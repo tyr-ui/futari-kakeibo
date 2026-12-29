@@ -50,7 +50,7 @@ service cloud.firestore {
   function bankId(id) { return id.matches('bank_[a-f0-9]{64}'); }
   function bankLink(c,t,personal) {
    return c.date==t.date && c.amount==t.amount && t.status=='confirmed' && t.source=='manual' &&
-     (personal ? c.scope=='personal' && c.ownerUid==request.auth.uid && t.ownerUid==request.auth.uid && t.visibility=='private' : c.scope=='shared' && !c.keys().hasAny(['ownerUid'])) &&
+     (personal ? c.scope=='personal' && c.ownerUid==request.auth.uid && t.ownerUid==request.auth.uid && t.visibility in ['private','shared'] : c.scope=='shared' && !c.keys().hasAny(['ownerUid'])) &&
      ((c.kind=='incoming' && kind(t) in ['income','transfer','contribution','advance']) ||
       (c.kind=='outgoing' && kind(t) in ['expense','transfer','contribution','settlement','advance']));
   }

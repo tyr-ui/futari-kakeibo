@@ -202,7 +202,7 @@ test('個人家計の登録画面は共通カード通知を待つ案内を出�
  await expect(page.getByText('個人の取引を登録します。',{exact:true})).toBeVisible();
  await expect(page.getByText('カード利用のレシート',{exact:true})).toHaveCount(0);
  await expect(page.locator('#entryAmount')).toBeInViewport({ratio:1});
- await expect(page.locator('#entryVisibility')).toHaveValue('private');
+ await expect(page.locator('#entryVisibility')).toHaveValue('shared');
  console.log('ENTRY_UI_EVIDENCE '+JSON.stringify({scope:'personal',viewport:page.viewportSize(),amount:await page.locator('#entryAmount').boundingBox()}));
  await page.screenshot({path:'test-results/ui-review/entry-personal.png',animations:'disabled'});
  await page.getByRole('button',{name:'既存明細を探す',exact:true}).click();

@@ -663,7 +663,7 @@ test('管理権限の個人同期は対象本人だけにcreate-only書込みを
  enabled=true;const result=()=>JSON.parse(JSON.stringify(sandbox.syncPersonalMail()));
  const before=calls.length;assert.deepEqual(JSON.parse(JSON.stringify(sandbox.previewPersonalImport())),{checked:7,candidates:2,bankReview:1,excluded:3,unsupported:1,truncated:false});assert.equal(calls.length,before);
  assert.deepEqual(result(),{checked:7,added:2,duplicate:0,excluded:3,bankReview:1,unsupported:1});const v=[...stored.values()][0];
- assert.equal(v.ownerUid.stringValue,'a');assert.equal(v.visibility.stringValue,'private');assert.equal(v.source.stringValue,'mail');assert.equal(v.parts.mapValue.fields.unknown.integerValue,'4200');
+ assert.equal(v.ownerUid.stringValue,'a');assert.equal(v.visibility.stringValue,'shared');assert.equal(v.source.stringValue,'mail');assert.equal(v.parts.mapValue.fields.unknown.integerValue,'4200');
  assert.deepEqual(result(),{checked:7,added:0,duplicate:2,excluded:3,bankReview:1,unsupported:1});assert.equal(stored.size,2);assert.equal(logs.length,3);
 });
 test('本人のメール由来明細も個人JSONバックアップで保持できる',()=>{
@@ -731,7 +731,7 @@ test('銀行通知候補は明示確認前に取引に変換せず、収入・�
  const row={id:'bank_'+'a'.repeat(64),scope:'personal',ownerUid:'a',kind:'incoming',date:'2026-12-04',amount:4200,review:'unreviewed'};
  const confirm={confirmedActual:true,store:'架空銀行',kind:'income'};
  assert.equal(validateBankCandidate(row),row);
- const {draft}=bankCandidateDraft(row,confirm,'personal','a');assert.equal(draft.visibility,'private');assert.equal(draft.source,'manual');assert.equal(draft.kind,'income');assert.deepEqual(draft.parts,emptyParts());
+ const {draft}=bankCandidateDraft(row,confirm,'personal','a');assert.equal(draft.visibility,'shared');assert.equal(draft.source,'manual');assert.equal(draft.kind,'income');assert.deepEqual(draft.parts,emptyParts());
  const out={...row,kind:'outgoing'};
  for(const kind of ['transfer','contribution','settlement'])assert.deepEqual(bankCandidateDraft(out,{...confirm,kind},'personal','a').draft.parts,emptyParts());
  assert.equal(bankCandidateDraft(out,{...confirm,kind:'expense'},'personal','a').draft.parts.unknown,4200);
@@ -860,7 +860,7 @@ test('個人Oliveの利用通知は単一の明示された買物だけを解析
  const result=json(ctx.syncPersonalMail());
  assert.equal(result.added,1);assert.equal(stored.size,1);
  const entry=[...stored.values()][0];
- assert.equal(entry.amount.integerValue,'1234');assert.equal(entry.ownerUid.stringValue,'a');assert.equal(entry.visibility.stringValue,'private');
+ assert.equal(entry.amount.integerValue,'1234');assert.equal(entry.ownerUid.stringValue,'a');assert.equal(entry.visibility.stringValue,'shared');
  assert.deepEqual(json(ctx.recoverPersonalMail()),{checked:ids.length,added:0,duplicate:1,excluded:0,bankReview:0,unsupported:ids.length-1});
  assert.equal(stored.size,1);assert.match(queries.at(-1),new RegExp('after:'+Date.parse('2026-12-01T00:00:00+09:00')/1000));
  assert.ok(logs.every(line=>!line.includes('架空店舗')&&!line.includes('personal@example.invalid')));
