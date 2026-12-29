@@ -8,6 +8,7 @@ test('手入力で分けた費目は残し、未分類だけに残額を加え�
  const action=form.getByRole('button',{name:'残額を未分類に入れる'});
  await field('store').fill('架空振分テスト');
  await field('amount').fill('1000');
+ await form.locator('#entryDetails > summary').click();
  await form.locator('#splitDetails summary').click();
  await field('p_food').fill('900');
  await field('p_daily').fill('80');

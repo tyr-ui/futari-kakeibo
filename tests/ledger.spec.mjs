@@ -53,6 +53,7 @@ test('未保存入力と金額不整合、取引区分、画面幅の回帰確�
   await tab(page,'home').click();
   await expect(field(page,'store')).toHaveValue('架空振替');
   await page.locator('#single').selectOption('food');
+  await page.locator('#entryDetails > summary').click();
   await page.locator('#splitDetails summary').click();
   await field(page,'p_food').fill('1');
   await page.locator('#save').click();
@@ -320,6 +321,7 @@ test('よく使う費目を1タップで選び金額変更と連動し複数内�
  await expect(field(page,'p_food')).toHaveValue('1000');
  await field(page,'amount').fill('1200');
  await expect(field(page,'p_food')).toHaveValue('1200');
+ await page.locator('#entryDetails > summary').click();
  await page.locator('#splitDetails summary').click();
  await field(page,'p_food').fill('800');
  await field(page,'p_daily').fill('400');

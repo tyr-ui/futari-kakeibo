@@ -8,6 +8,7 @@ test('返金の合計と内訳を明示操作だけでマイナスにして登�
  const button=page.getByRole('button',{name:'合計と費目をマイナスにする'});
  await field('store').fill('架空返品センター');
  await field('amount').fill('900');
+ await form.locator('#entryDetails > summary').click();
  await form.locator('#splitDetails summary').click();
  await field('p_food').fill('300');
  await field('p_daily').fill('600');
