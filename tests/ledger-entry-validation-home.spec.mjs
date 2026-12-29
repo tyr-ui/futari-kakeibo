@@ -56,12 +56,15 @@ test('分割費目の差額エラーは内訳を開いて入力済みの費目�
  await page.locator('#nav [data-tab="add"]').click();
  await page.locator('#entryAmount').fill('1000');
  await page.locator('#entryStore').fill('分割店');
+ await page.locator('#entryDetails > summary').click();
  await page.locator('#splitDetails summary').click();
  await page.locator('#p_food').fill('600');
  // 内訳を閉じたまま保存しても、エラーで開いて入力済みの費目へフォーカスする
  await page.locator('#splitDetails summary').click();
+ await page.locator('#entryDetails > summary').click();
  await page.locator('#save').click();
  await expect(page.locator('#entryCategoryError')).toContainText('費目内訳の合計を支出額に合わせてください');
+ await expect(page.locator('#entryDetails')).toHaveJSProperty('open',true);
  await expect(page.locator('#splitDetails')).toHaveJSProperty('open',true);
  await expect(page.locator('#p_food')).toBeFocused();
  await expect(page.locator('#p_food')).toHaveAttribute('aria-invalid','true');

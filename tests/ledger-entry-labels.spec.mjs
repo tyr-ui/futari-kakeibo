@@ -6,6 +6,7 @@ test('登録の詳細欄を表示ラベルで検索・操作できる',async({pa
  const add=page.locator('#nav [data-tab="add"]');
  await add.click();
  const entry=page.locator('#entry');
+ await entry.locator('#entryDetails > summary').click();
  for(const [label,name] of [['取引区分','kind'],['支払い方法（任意）','paymentMethod'],['確認状態','status'],['メモ（任意）','note']]){
   await expect(entry.getByLabel(label,{exact:true})).toHaveAttribute('name',name);
  }
@@ -46,5 +47,46 @@ test('明細の店名・メモの前後空白だけでは未保存警告を出�
   await expect(form.locator('#formError')).toContainText('店舗・支払先・入金元は空白だけでは登録できません');
   await expect(form).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ }
+});
+
+test('取引登録は基本項目を先に表示し、低頻度項目を折りたたむ',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ for(const [scope,width] of [['shared',320],['personal',390]]){
+  await page.setViewportSize({width,height:664});
+  await page.goto('/?demo=1');
+  if(scope==='personal')await page.getByRole('button',{name:'個人家計',exact:true}).click();
+  await page.locator('#nav [data-tab="add"]').click();
+  const form=page.locator('#entry');
+  await expect(form.locator('#entryAmount')).toBeVisible();
+  await expect(form.locator('#entryStore')).toBeVisible();
+  await expect(form.locator('#entryDate')).toBeVisible();
+  await expect(form.locator('#single')).toBeVisible();
+  await expect(form.locator('#entryPaymentMethod')).toBeVisible();
+  await expect(form.locator('#entryKind')).toBeVisible();
+  await expect(form.locator('#entryNote')).toBeVisible();
+  await expect(form.locator('#receipt-tools')).not.toHaveJSProperty('open',true);
+  await expect(form.locator('#entryDetails')).not.toHaveJSProperty('open',true);
+  // 基本項目が折りたたみ項目より前に並んでいること
+  const orderOk=await form.evaluate(el=>{
+   const amount=el.querySelector('#entryAmount');
+   const note=el.querySelector('#entryNote');
+   const receipt=el.querySelector('#receipt-tools');
+   const details=el.querySelector('#entryDetails');
+   return Boolean((amount.compareDocumentPosition(note)&Node.DOCUMENT_POSITION_FOLLOWING)&&(note.compareDocumentPosition(receipt)&Node.DOCUMENT_POSITION_FOLLOWING)&&(receipt.compareDocumentPosition(details)&Node.DOCUMENT_POSITION_FOLLOWING));
+  });
+  expect(orderOk).toBe(true);
+  // 保存ボタンが画面内に見え、下部ナビに重ならない
+  const saveBox=await form.locator('#save').boundingBox();
+  const navBox=await page.locator('#nav').boundingBox();
+  expect(saveBox.y).toBeGreaterThanOrEqual(0);
+  expect(saveBox.y+saveBox.height).toBeLessThanOrEqual(navBox.y+1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  // 詳細設定を開くと既存項目がすべて使える
+  await form.locator('#entryDetails > summary').click();
+  await expect(form.locator('#entryStatus')).toBeVisible();
+  await expect(form.locator('#splitDetails')).toBeVisible();
+  if(scope==='personal')await expect(form.locator('#entryVisibility')).toBeVisible();
+  else await expect(form.locator('input[name="remember"]')).toBeVisible();
  }
 });

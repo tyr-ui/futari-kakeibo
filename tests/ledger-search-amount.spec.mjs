@@ -9,6 +9,7 @@ test('明細一覧で貼り付けた返金額を店名と一緒に検索でき�
  await field('store').fill('架空返品センター');
  await field('kind').selectOption('refund');
  await field('amount').fill('-1280');
+ await form.locator('#entryDetails > summary').click();
  await form.locator('#splitDetails summary').click();
  await field('p_food').fill('-1280');
  await form.locator('#save').click();

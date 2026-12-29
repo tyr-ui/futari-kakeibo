@@ -6,7 +6,14 @@
 #app[data-ledger=personal] .scope-indicator{border-left-color:#7574ae;}
 .month{gap:.45rem;flex-wrap:wrap;}.month strong{flex:1;white-space:nowrap;}.month input{min-width:0;width:auto;max-width:100%;flex:1;}.month button{min-width:44px;min-height:44px;padding:6px;}
 .date-group h2{font-size:13px;color:var(--muted);background:var(--soft);border-radius:6px;padding:6px 9px;margin:12px 0 2px;}
-#receipt-tools{border:1px solid var(--line);border-radius:10px;padding:0 .65rem;margin-bottom:.75rem;}#receipt-tools summary{cursor:pointer;min-height:44px;padding-block:.7rem;font-weight:600;}#receipt-tools[open]{padding-bottom:.6rem;}
+#receipt-tools,#entryDetails{border:1px solid var(--line);border-radius:10px;padding:0 .65rem;margin-block:.75rem;}#receipt-tools summary,#entryDetails>summary{cursor:pointer;min-height:44px;padding-block:.7rem;font-weight:600;}#receipt-tools[open],#entryDetails[open]{padding-bottom:.6rem;}
+#entryDetails #splitDetails{margin-top:.25rem;}
+.entry-save-bar{position:sticky;bottom:calc(68px + env(safe-area-inset-bottom) + var(--draft-notice-space,0px));background:var(--card);border-top:1px solid var(--line);padding:10px 0 6px;margin:12px 0 0;z-index:1;}
+.unreflected-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px;}
+.unreflected-item{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere;}
+.unreflected-item:last-child{border-bottom:0;}
+.unreflected-text{flex:1 1 180px;min-width:0;}
+.unreflected-action{flex:none;min-height:44px;padding:8px 12px;}
 
 /* Avoid automatic input-focus zoom on iPhone while preserving manual zoom. */
 input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,1rem)}
@@ -95,7 +102,7 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 
 #entry[data-entry-reading] fieldset{border:0;margin:0;padding:0;min-width:0;}
 #entry[data-entry-reading] :is(input,select,textarea):disabled{opacity:1;color:var(--ink);background:var(--soft);border-color:transparent;-webkit-text-fill-color:var(--ink);}
-#entry[data-entry-reading] :is(#receipt-tools,.quick-categories,#save,#refundSign,#remainingUnknown,#entryToday),#entry[data-entry-reading] label:has(input[name=remember]){display:none;}
+#entry[data-entry-reading] :is(#receipt-tools,.quick-categories,#save,.entry-save-bar,#refundSign,#remainingUnknown,#entryToday),#entry[data-entry-reading] label:has(input[name=remember]){display:none;}
 .entry-read-bar p{margin:0 0 8px}.entry-read-bar button{min-height:44px;width:100%}
 
 /* Opt-in synthetic quick-review preview; normal ledger rows remain unchanged. */

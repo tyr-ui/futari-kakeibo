@@ -81,3 +81,21 @@ for(const demo of [false,true]){
   });
  }
 }
+
+test('未反映明細から修正画面を開くボタンが320pxで44px以上のタップ対象になる',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.setViewportSize({width:320,height:700});
+ await page.goto('/?demo=1');
+ await page.evaluate(async()=>{
+  const {renderUnreflectedDetails}=await import('/account-balance-unreflected.mjs');
+  const node=document.createElement('main');node.id='open-fixture';document.body.replaceChildren(node);
+  window.__openedId=null;
+  renderUnreflectedDetails(node,{result:{status:'partial',pending:1,unresolved:0,unreflected:[{id:'row-1',reason:'pending'}]},context:{snapshot:{rows:[{id:'row-1',store:'架空のスーパー長い店舗名テスト',date:'2026-12-11',amount:4280}]}}},false,id=>{window.__openedId=id});
+ });
+ const btn=page.locator('#open-fixture').getByRole('button',{name:'架空のスーパー長い店舗名テスト（2026-12-11）の明細を開いて直す'});
+ await expect(btn).toBeVisible();
+ expect((await btn.boundingBox()).height).toBeGreaterThanOrEqual(44);
+ await btn.click();
+ expect(await page.evaluate(()=>window.__openedId)).toBe('row-1');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});
