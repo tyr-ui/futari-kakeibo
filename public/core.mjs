@@ -78,6 +78,31 @@ export function personalMerchantSuggestion(row,history,uid){
 export function totals(rows){const p=emptyParts();let sum=0,pending=0,income=0,transfer=0,contribution=0,settlement=0;for(const r of rows){if(r.status==='excluded')continue;if(r.status==='pending')pending++;const kind=transactionType(r);if(kind==='income')income+=r.amount;else if(kind==='transfer')transfer+=r.amount;else if(kind==='contribution')contribution+=r.amount;else if(kind==='settlement')settlement+=r.amount;else if(isExpense(r)){sum+=r.amount;for(const [k] of categories)p[k]+=r.parts[k]||0;}}return {sum,p,pending,ordinary:sum-p.moving-p.furniture,income,transfer,contribution,settlement}}
 // Contributor is explicit only: a missing contributorUid stays 未設定 and is
 // never inferred from who created or edited the row.
+export function activeMemberUids(members){
+ const uids=new Set();
+ for(const m of members??[]){
+  if(!m||m.enabled!==true||typeof m.id!=='string'||!m.id||m.id.length>128||m.id.includes('/')||m.id==='.'||m.id==='..')continue;
+  uids.add(m.id);
+ }
+ return [...uids].sort();
+}
+export function contributorCandidates(memberUids,currentUid,selectedUid,membersLoaded=true){
+ const options=[{value:'',label:'未設定'}];
+ if(currentUid)options.push({value:currentUid,label:'本人'});
+ const others=[];
+ const seen=new Set(currentUid?[currentUid]:[]);
+ for(const uid of memberUids??[]){
+  if(typeof uid!=='string'||!uid||uid.length>128||uid.includes('/')||uid==='.'||uid==='..'||seen.has(uid))continue;
+  seen.add(uid);
+  others.push(uid);
+ }
+ others.sort();
+ others.forEach((uid,index)=>options.push({value:uid,label:others.length===1?'相手':'相手（'+(index+1)+'）'}));
+ if(selectedUid&&typeof selectedUid==='string'&&!seen.has(selectedUid)){
+  options.push({value:selectedUid,label:membersLoaded?'相手（無効・未確認）':'相手'});
+ }
+ return options;
+}
 export const contributorLabel=(row,uid)=>transactionType(row)!=='contribution'?null:!row.contributorUid?'未設定':row.contributorUid===uid?'本人':'相手';
 export function contributionBreakdown(rows,uid){
  const result={self:{amount:0,count:0},partner:{amount:0,count:0},unset:{amount:0,count:0}};

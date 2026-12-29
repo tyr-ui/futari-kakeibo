@@ -26,9 +26,12 @@ const rulesReport=await checkDeployedRules();
 // 86a48c...: annual-balance candidate deployed to production before the
 // contributorUid addition (#328); without it the gate rejects the current
 // production Rules as unexpected and blocks publishing the reviewed update.
+// 7c3482...: contributorUid candidate on main (#328 / 5d373ba) prior to
+// members list read and active-member contributor validation.
 const verifiedProductionRules=new Set([
  '70f6966c132b4a41c3d327452bbf0abdfc40bbdec8c1065dc945a46da158a2b2',
  '86a48cdcb32288d9f6ed3fcbd45d3209e6a21261abb8b0f167bf06b1a5ddb86b',
+ '7c348202da5f97571f44e843e351da0b886df65c04537c98988b7b780934f77f',
 ]);
 if(!rulesReport.match&&!verifiedProductionRules.has(rulesReport.deployedSha256))throw Error('Unexpected deployed Rules: stop before publishing and review the difference.');
 

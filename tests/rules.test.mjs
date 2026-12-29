@@ -615,13 +615,43 @@ test('クイック費目変更・除外の実保存は競合を拒否し共用�
  await assertFails(save(b,'personal','b',ownChanged,planQuickReview(ownChanged,'exclude'),null));
 });
 
-test('拠出者は共用費拠出にだけ保存でき、個人・他区分・空値は拒否',async()=>{
+test('有効メンバー同士のみ有効members一覧を読めるが、無効・非メンバー・未認証・全件・書込は拒否',async()=>{
+ const a=member('a'),b=member('b'),disabled=member('disabled'),outside=member('outside');
+ const activeQuery=db=>query(collection(db,'members'),where('enabled','==',true));
+ for(const db of [a,b]){
+  const snap=await assertSucceeds(getDocs(activeQuery(db)));
+  assert.deepEqual(snap.docs.map(d=>d.id).sort(),['a','b']);
+ }
+ await assertFails(getDocs(collection(a,'members')));
+ await assertFails(getDocs(query(collection(a,'members'),where('enabled','==',false))));
+ for(const db of [disabled,outside,env.unauthenticatedContext().firestore(),env.authenticatedContext('a',{...google,email_verified:false}).firestore()]){
+  await assertFails(getDocs(activeQuery(db)));
+ }
+ // Existing self get remains allowed (including for a disabled account); reading another doc stays denied.
+ await assertSucceeds(getDoc(doc(a,'members/a')));
+ await assertSucceeds(getDoc(doc(disabled,'members/disabled')));
+ await assertFails(getDoc(doc(a,'members/b')));
+ await assertFails(getDoc(doc(disabled,'members/a')));
+ await assertFails(setDoc(doc(a,'members/c'),{enabled:true}));
+});
+
+test('拠出者は共用費拠出にだけ保存でき、有効メンバー・null・未指定を許可し無効・非メンバー・不正値を拒否',async()=>{
  const db=member('a');
  const contribution={...tx('a'),kind:'contribution',parts:emptyParts(),contributorUid:'b'};
  await assertSucceeds(setDoc(doc(db,'transactions/contribution-with-contributor'),contribution));
+ await assertSucceeds(setDoc(doc(db,'transactions/contribution-self-contributor'),{...contribution,contributorUid:'a'}));
  await assertSucceeds(getDoc(doc(member('b'),'transactions/contribution-with-contributor')));
- await assertFails(setDoc(doc(db,'transactions/contribution-empty-contributor'),{...contribution,contributorUid:''}));
- await assertFails(setDoc(doc(db,'transactions/expense-with-contributor'),{...tx('a'),contributorUid:'a'}));
- await assertFails(setDoc(doc(db,'personalTransactions/contribution-with-contributor'),{...contribution,ownerUid:'a',visibility:'private'}));
+ await assertSucceeds(setDoc(doc(db,'transactions/contribution-null-contributor'),{...contribution,contributorUid:null}));
  await assertSucceeds(setDoc(doc(db,'transactions/contribution-unset'),{...tx('a'),kind:'contribution',parts:emptyParts()}));
+ await assertFails(setDoc(doc(db,'transactions/contribution-disabled-contributor'),{...contribution,contributorUid:'disabled'}));
+ await assertFails(setDoc(doc(db,'transactions/contribution-outside-contributor'),{...contribution,contributorUid:'outside'}));
+ await assertFails(setDoc(doc(db,'transactions/contribution-empty-contributor'),{...contribution,contributorUid:''}));
+ await assertFails(setDoc(doc(db,'transactions/contribution-long-contributor'),{...contribution,contributorUid:'x'.repeat(129)}));
+ await assertFails(setDoc(doc(db,'transactions/contribution-slash-contributor'),{...contribution,contributorUid:'a/b'}));
+ await assertFails(setDoc(doc(db,'transactions/contribution-dot-contributor'),{...contribution,contributorUid:'.'}));
+ await assertFails(setDoc(doc(db,'transactions/contribution-dotdot-contributor'),{...contribution,contributorUid:'..'}));
+ await assertFails(setDoc(doc(db,'transactions/expense-with-contributor'),{...tx('a'),contributorUid:'a'}));
+ await assertFails(setDoc(doc(db,'transactions/expense-null-contributor'),{...tx('a'),contributorUid:null}));
+ await assertFails(setDoc(doc(db,'personalTransactions/contribution-with-contributor'),{...contribution,ownerUid:'a',visibility:'private'}));
+ await assertFails(setDoc(doc(db,'personalTransactions/contribution-null-contributor'),{...contribution,contributorUid:null,ownerUid:'a',visibility:'private'}));
 });
