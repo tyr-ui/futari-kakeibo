@@ -6,7 +6,7 @@ test('要確認明細を確認理由で絞り込める',async({page})=>{
  const filter=page.locator('#reviewFilter');
  await expect(filter.locator('option[value="pending"]')).toHaveCount(0);
  await expect(filter.locator('option[value="unknown"]')).toContainText('2件');
- await expect(page.getByText('未分類と重複候補だけを表示します。自動仕分け済みの未確定明細 0件は確認不要です。',{exact:true})).toBeVisible();
+ await expect(page.getByText('未分類と重複候補だけを表示します。分類済み・重複なしの未確定明細 0件（手入力 0件／メール 0件）は要確認の対象外です（月末照合で確認）。',{exact:true})).toBeVisible();
  const section=filter.locator('xpath=ancestor::section[1]');
  await filter.selectOption('duplicate');
  await expect(section.locator('[data-edit]')).toHaveCount(0);
@@ -14,6 +14,22 @@ test('要確認明細を確認理由で絞り込める',async({page})=>{
  await expect(section.locator('[data-edit]')).toHaveCount(2);
  await filter.selectOption('');
  await expect(section.locator('[data-edit]')).toHaveCount(2);
+});
+
+test('手入力の未確定明細は要確認の件数内訳で手入力として区別される',async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.locator('#nav [data-tab="add"]').click();
+ await page.locator('#entryStore').fill('架空手入力スーパー');
+ await page.locator('#entryAmount').fill('1500');
+ await page.locator('#single').selectOption('food');
+ await page.locator('#save').click();
+ const receipt=page.locator('#newEntryReceipt');
+ await expect(receipt).toContainText('手入力の未確定明細です');
+ await expect(receipt).not.toContainText('自動仕分け済み');
+ await expect(receipt).not.toContainText('確認不要');
+ await page.locator('#nav [data-tab="review"]').click();
+ await expect(page.getByText('分類済み・重複なしの未確定明細 1件（手入力 1件／メール 0件）は要確認の対象外です（月末照合で確認）。',{exact:true})).toBeVisible();
 });
 
 test('メールと手入力の重複候補だけを絞り込んで確認できる',async({page})=>{

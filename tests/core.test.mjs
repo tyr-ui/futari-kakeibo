@@ -1,4 +1,4 @@
-import {expenseTimingBreakdown,contributorLabel,contributionBreakdown} from '../public/core.mjs';
+import {expenseTimingBreakdown,activeMemberUids,contributorCandidates,contributorLabel,contributionBreakdown} from '../public/core.mjs';
 import {personalMerchantSuggestion} from '../public/core.mjs';
 import {duplicateConfirmation,needsDuplicateCheck,previousMonthExpense,hasMailManualCandidate} from '../public/core.mjs';
 import {checkReceiptImage,receiptImageType,recognizeReceiptImage,receiptImageAccept,maxOcrBytes} from '../public/receipt-ocr.mjs';
@@ -1080,4 +1080,49 @@ test('共用費拠出の拠出者は明示のみで未設定を推測しない',
  assert.throws(()=>validate({...base,contributorUid:'a'}));
  assert.throws(()=>validate({...rows[0],contributorUid:''}));
  assert.throws(()=>validate({...rows[0],contributorUid:'x'.repeat(129)}));
+});
+
+test('拠出者候補は有効メンバー一覧から本人・相手を常に生成し、無効・不正UIDを除外する',()=>{
+ const members=[
+  {id:'b',enabled:true},
+  {id:'a',enabled:true},
+  {id:'disabled',enabled:false},
+  {id:'missing',enabled:undefined},
+  {id:'bad/id',enabled:true},
+  {id:'.',enabled:true},
+  {id:'..',enabled:true},
+  {id:'x'.repeat(129),enabled:true},
+  {id:'',enabled:true},
+ ];
+ const active=activeMemberUids(members);
+ assert.deepEqual(active,['a','b']);
+ assert.deepEqual(contributorCandidates(active,'a',undefined,true),[
+  {value:'',label:'未設定'},
+  {value:'a',label:'本人'},
+  {value:'b',label:'相手'},
+ ]);
+ assert.deepEqual(contributorCandidates(active,'b',null,true),[
+  {value:'',label:'未設定'},
+  {value:'b',label:'本人'},
+  {value:'a',label:'相手'},
+ ]);
+ // Preserves an existing historical contributor UID when disabled or not yet loaded.
+ assert.deepEqual(contributorCandidates(active,'a','disabled',true),[
+  {value:'',label:'未設定'},
+  {value:'a',label:'本人'},
+  {value:'b',label:'相手'},
+  {value:'disabled',label:'相手（無効・未確認）'},
+ ]);
+ assert.deepEqual(contributorCandidates([],'a','old-partner',false),[
+  {value:'',label:'未設定'},
+  {value:'a',label:'本人'},
+  {value:'old-partner',label:'相手'},
+ ]);
+ // Multiple partners get distinct labels instead of colliding.
+ assert.deepEqual(contributorCandidates(['a','b','c'],'a','c',true),[
+  {value:'',label:'未設定'},
+  {value:'a',label:'本人'},
+  {value:'b',label:'相手（1）'},
+  {value:'c',label:'相手（2）'},
+ ]);
 });
