@@ -29,7 +29,7 @@ test('iPhone幅で新規明細・内訳・検索・家計切替を検証',async(
   await page.locator('#entryLeaveDialog').getByRole('button',{name:'破棄して移動',exact:true}).click();
   await expect(page.getByText('操作対象：個人家計（本人）',{exact:true})).toBeVisible();
   await tab(page,'add').click();
-  await expect(field(page,'visibility')).toHaveValue('private');
+  await expect(field(page,'visibility')).toHaveValue('shared');
   await field(page,'store').fill('架空個人明細');
   await field(page,'amount').fill('345');
   await page.locator('#single').selectOption('food');
@@ -754,7 +754,7 @@ test('個人カード通知は本人の新規入力だけに使い、確認後�
  page.once('dialog',dialog=>dialog.accept());await page.locator('#personalNoticeImport').click();
  await expect(field(page,'amount')).toHaveValue('1234');
  await expect(field(page,'store')).toHaveValue('架空個人通知店舗');
- await expect(field(page,'visibility')).toHaveValue('private');
+ await expect(field(page,'visibility')).toHaveValue('shared');
  await expect(field(page,'status')).toHaveValue('pending');
  await expect(field(page,'p_unknown')).toHaveValue('1234');
  await expect(page.locator('#formError')).toContainText('未保存');

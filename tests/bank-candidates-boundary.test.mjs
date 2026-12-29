@@ -97,7 +97,7 @@ test('bankCandidateDraftはdecision別の許容区分・確定明細・費目・
     'user-1',
   );
   assert.equal(expenseDraft.draft.ownerUid, 'user-1');
-  assert.equal(expenseDraft.draft.visibility, 'private');
+  assert.equal(expenseDraft.draft.visibility, 'shared');
   assert.equal(expenseDraft.draft.parts.food, 4500);
 
   const debitPlanned = baseCandidate({ kind: 'debitPlanned' });
