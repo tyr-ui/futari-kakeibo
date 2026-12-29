@@ -20,9 +20,12 @@ service cloud.firestore {
    return (!old.keys().hasAny(['kind']) || next.keys().hasAll(['kind'])) &&
           (!old.keys().hasAny(['paymentMethod']) || next.keys().hasAll(['paymentMethod'])) && (!old.keys().hasAny(['housingSupport']) || next.keys().hasAll(['housingSupport']));
   }
+  function activeMemberUid(uid) {
+   return uid is string && uid.size()>0 && uid.size()<=128 && uid.matches('[^/]+') && uid!='.' && uid!='..' && exists(/databases/$(database)/documents/members/$(uid)) && get(/databases/$(database)/documents/members/$(uid)).data.enabled==true;
+  }
   function valid(d, personal) {
    return d.keys().hasAll(['date','store','amount','parts','source','status','note','createdBy','updatedBy','createdAt','updatedAt']) && d.keys().hasOnly(['date','store','amount','parts','source','status','note','createdBy','updatedBy','createdAt','updatedAt','ownerUid','visibility','kind','paymentMethod','housingSupport','contributorUid']) && (personal ? (d.keys().hasAll(['ownerUid','visibility']) && d.ownerUid==request.auth.uid && d.visibility in ['private','shared']) : !d.keys().hasAny(['ownerUid','visibility'])) &&
-    d.date is string && d.date.matches('20[0-9]{2}-[0-9]{2}-[0-9]{2}') && d.store is string && d.store.size()>0 && d.store.size()<=120 && d.amount is int && d.amount!=0 && d.amount>=-100000000 && d.amount<=100000000 && validType(d) && d.source in ['manual','mail'] && d.status in ['pending','confirmed','excluded'] && d.note is string && d.note.size()<=500 && d.createdBy is string && d.createdAt is timestamp && d.updatedBy==request.auth.uid && d.updatedAt==request.time && (!d.keys().hasAny(['contributorUid']) || (!personal && kind(d)=='contribution' && d.contributorUid is string && d.contributorUid.size()>0 && d.contributorUid.size()<=128));
+    d.date is string && d.date.matches('20[0-9]{2}-[0-9]{2}-[0-9]{2}') && d.store is string && d.store.size()>0 && d.store.size()<=120 && d.amount is int && d.amount!=0 && d.amount>=-100000000 && d.amount<=100000000 && validType(d) && d.source in ['manual','mail'] && d.status in ['pending','confirmed','excluded'] && d.note is string && d.note.size()<=500 && d.createdBy is string && d.createdAt is timestamp && d.updatedBy==request.auth.uid && d.updatedAt==request.time && (!d.keys().hasAny(['contributorUid']) || (!personal && kind(d)=='contribution' && (d.contributorUid==null || activeMemberUid(d.contributorUid))));
   }
   function validFixed(d) {
    return d.keys().hasAll(['name','amount','day','category','active','createdBy','createdAt','updatedBy','updatedAt']) && d.keys().hasOnly(['name','amount','day','category','active','createdBy','createdAt','updatedBy','updatedAt']) &&
@@ -66,7 +69,7 @@ service cloud.firestore {
    allow update: if member() && request.auth.uid==uid && annualFixedUpdate();
    allow delete: if member() && request.auth.uid==uid;
   }
-  match /members/{uid} { allow get: if signed() && request.auth.uid==uid; allow list, write: if false; }
+  match /members/{uid} { allow get: if signed() && request.auth.uid==uid; allow list: if member() && resource.data.enabled==true; allow write: if false; }
 
   function bankId(id) { return id.matches('bank_[a-f0-9]{64}'); }
   function bankLink(c,t,personal) {
