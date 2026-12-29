@@ -44,8 +44,9 @@ test('基本ボタンとチェックボックス行が44px以上のタップ対�
   .map(b=>({text:b.textContent.trim().replace(/\s+/g,' ').slice(0,20),height:b.getBoundingClientRect().height}))
   .filter(b=>b.height<44));
  expect(smallButtons).toEqual([]);
- // 登録フォームの「分類を記憶する」チェックボックス行
+ // 登録フォームの詳細設定内「分類を記憶する」チェックボックス行
  await page.locator('#nav [data-tab="add"]').click();
+ await page.locator('#entryDetails > summary').click();
  const remember=page.locator('label:has(> input[name="remember"])');
  expect((await remember.boundingBox()).height).toBeGreaterThanOrEqual(44);
  // 固定費フォームの「予定に含める」と保存ボタン
