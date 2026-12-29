@@ -239,7 +239,7 @@ function syncPersonalMailRange(recover){
    if(result.type!=='card'){counts.excluded++;continue}
    const stamp=new Date(),v=result.candidate;
    const parts=Object.fromEntries(KEYS.map(k=>[k,k==='unknown'?v.amount:0]));
-   const entry={...v,parts,source:'mail',status:'pending',note:'個人カード利用通知（正式明細で要確認）',kind:'expense',paymentMethod:'card',ownerUid:c.uid,visibility:'private',createdBy:'importer',updatedBy:'importer',createdAt:stamp,updatedAt:stamp};
+   const entry={...v,parts,source:'mail',status:'pending',note:'個人カード利用通知（正式明細で要確認）',kind:'expense',paymentMethod:'card',ownerUid:c.uid,visibility:'shared',createdBy:'importer',updatedBy:'importer',createdAt:stamp,updatedAt:stamp};
    const saved=firestore(c,'personalTransactions?documentId='+result.key,'post',{fields:fields(entry)},[200,409]);
    if(saved.code===200)counts.added++;else counts.duplicate++;
   }

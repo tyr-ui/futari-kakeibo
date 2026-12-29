@@ -17,7 +17,7 @@ test('登録の詳細欄を表示ラベルで検索・操作できる',async({pa
  await expect(entry.getByLabel('認識テキスト・アプリ連携データ',{exact:true})).toBeFocused();
  await page.getByRole('button',{name:'個人家計',exact:true}).click();
  await add.click();
- await expect(entry.getByLabel('この明細の公開範囲',{exact:true})).toHaveValue('private');
+ await expect(entry.getByLabel('この明細の公開範囲',{exact:true})).toHaveValue('shared');
 });
 
 

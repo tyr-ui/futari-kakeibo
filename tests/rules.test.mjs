@@ -74,6 +74,20 @@ test('個人明細は本人のみ。明示共有したものは相手が閲覧�
   await assertFails(getDoc(doc(b,path)));
   assert.equal((await assertSucceeds(visible(b))).size,0);
 });
+test('本人のみ明細の一括共有は本人のbatch更新だけ許可し相手は閲覧のみ',async()=>{
+ const a=member('a'),b=member('b');
+ for(const id of ['bulk-1','bulk-2'])await assertSucceeds(setDoc(doc(a,'personalTransactions',id),{...tx('a'),ownerUid:'a',visibility:'private'}));
+ const forged=writeBatch(b);
+ for(const id of ['bulk-1','bulk-2'])forged.update(doc(b,'personalTransactions',id),{visibility:'shared',updatedBy:'b',updatedAt:serverTimestamp()});
+ await assertFails(forged.commit());
+ const batch=writeBatch(a);
+ for(const id of ['bulk-1','bulk-2'])batch.update(doc(a,'personalTransactions',id),{visibility:'shared',updatedBy:'a',updatedAt:serverTimestamp()});
+ await assertSucceeds(batch.commit());
+ for(const id of ['bulk-1','bulk-2']){
+  const data=(await getDoc(doc(b,'personalTransactions',id))).data();
+  assert.equal(data.visibility,'shared');assert.equal(data.amount,tx('a').amount);assert.equal(data.store,tx('a').store);
+ }
+});
 test('個人予算は本人のみアクセスできる',async()=>{
   const a=member('a'),b=member('b');
   await assertSucceeds(setDoc(doc(a,'personalSettings/a'),{amount:1000,housingSupport:0}));
@@ -384,7 +398,7 @@ test('銀行候補の確認・取引作成は原子的に一度だけ許可し�
  await assertFails(updateDoc(doc(a,path(s)),{review:'unreviewed',reviewedBy:'a',reviewedAt:serverTimestamp()}));
  await assertFails(getDoc(doc(b,path(personal))));
  await assertFails(setDoc(doc(b,'personalTransactions',personal.id),{...tx('b'),ownerUid:'b',visibility:'private'}));
- await assertSucceeds(resolve(a,personal));await assertFails(getDoc(doc(b,'personalTransactions',personal.id)));
+ await assertSucceeds(resolve(a,personal));assert.equal((await getDoc(doc(a,'personalTransactions',personal.id))).data().visibility,'shared');await assertSucceeds(getDoc(doc(b,'personalTransactions',personal.id)));
  const invalid=writeBatch(a);invalid.set(doc(a,'transactions',planned.id),{...tx('a'),date:planned.date,amount:planned.amount,parts:singleParts('unknown',planned.amount)});invalid.update(doc(a,path(planned)),review);await assertFails(invalid.commit());
  await assertSucceeds(resolve(a,planned,{dismiss:true}));assert.equal((await getDoc(doc(a,path(planned)))).data().review,'dismissed');assert.equal((await getDoc(doc(a,'transactions',planned.id))).exists(),false);
  const settle={...decision,kind:'settlement'};await assertSucceeds(resolve(a,out,settle));assert.equal((await getDoc(doc(a,'transactions',out.id))).data().kind,'settlement');
