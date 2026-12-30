@@ -54,9 +54,12 @@ test('相手の共有明細が0件の場合は共有の仕方と個人家計へ�
  await page.getByRole('button',{name:'相手の共有明細',exact:true}).click();
  // 0件時は「共有明細はありません」だけで、どうすれば表示されるか
  // 分からなかった
- await expect(page.locator('#app')).toContainText('共有明細はありません');
- await expect(page.locator('#app')).toContainText('公開範囲を「共有相手にも表示」');
- await expect(page.locator('#app')).toContainText('共用家計の明細はここには出ず');
+ await expect(page.locator('#app')).toContainText('共有明細はまだありません');
+ await expect(page.locator('#app')).toContainText('相手が個人家計で共有するとここに表示されます');
+ await expect(page.locator('#app')).toContainText('自分の明細は個人家計で公開範囲を変更できます');
+ await expect(page.locator('#app')).toContainText('相手の個人明細のうち共有中のものを表示');
+ await expect(page.locator('#app')).toContainText('共用家計や自分の家計には計上しません');
+ await expect(page.locator('#app')).toContainText('編集できるのは本人だけです');
  // 共用明細が相手の共有明細へ漏れない
  await expect(page.locator('#app')).not.toContainText('サミット');
  await page.getByRole('button',{name:'個人家計の明細を開く ›'}).click();
