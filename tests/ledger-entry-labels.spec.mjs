@@ -67,6 +67,7 @@ test('取引登録は基本項目を先に表示し、低頻度項目を折り�
   await expect(form.locator('#entryNote')).toBeVisible();
   await expect(form.locator('#receipt-tools')).not.toHaveJSProperty('open',true);
   await expect(form.locator('#entryDetails')).not.toHaveJSProperty('open',true);
+  if(scope==='personal')await expect(form.locator('#entryVisibility')).toBeVisible();
   // 基本項目が折りたたみ項目より前に並んでいること
   const orderOk=await form.evaluate(el=>{
    const amount=el.querySelector('#entryAmount');

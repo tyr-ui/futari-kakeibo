@@ -8,15 +8,19 @@ test('個人明細は初期設定で共有され、本人のみ明細は件数�
  await page.locator('#nav [data-tab="add"]').click();
  const form=page.locator('#entry');
  await expect(form.locator('#entryVisibility')).toHaveValue('shared');
+ await expect(form.locator('#entryDetails')).not.toHaveJSProperty('open',true);
+ await expect(form.locator('#entryVisibility')).toBeVisible();
  await form.locator('#entryStore').fill('架空の非公開店');
  await form.locator('#entryAmount').fill('913');
  await form.locator('#single').selectOption('unknown');
- await form.locator('#entryDetails > summary').click();
  await form.locator('#entryVisibility').selectOption('private');
  await form.locator('#save').click();
  const row=page.locator('#results [data-edit]').filter({hasText:'架空の非公開店'});
  await expect(row).toHaveCount(1);
  await expect(row).toContainText('本人のみ');
+ await page.locator('#nav [data-tab="review"]').click();
+ await expect(page.getByRole('heading',{name:'本人のみの個人明細が1件あります'})).toBeVisible();
+ await page.locator('#nav [data-tab="list"]').click();
  // 一括共有バナー（件数表示）から共有する
  await expect(page.getByRole('heading',{name:'本人のみの個人明細が1件あります'})).toBeVisible();
  page.once('dialog',async dialog=>{

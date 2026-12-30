@@ -17,7 +17,7 @@ test('立替は支出合計と分けて表示し、返済マイナスで相殺�
  const row=page.locator('#results [data-edit]').filter({hasText:'架空の立替先'});
  await expect(row).toHaveCount(1);
  await expect(row).toContainText('立替');
- await expect(page.locator('#results')).toContainText('立替（返ってくる分） 8,000円');
+ await expect(page.locator('#results').getByText(/立替（返ってくる分） 8,000円/)).toBeVisible();
  await page.locator('#nav [data-tab="home"]').click();
  await expect(homeExpense).toHaveText(before);
  await expect(page.locator('[data-kind-drill="advance"]')).toContainText('8,000円');
