@@ -89,7 +89,9 @@ test('画面内ボタンで移動してもフォーカスが着地先の見出�
  const addButton=page.getByRole('button',{name:'＋ 取引を登録'});
  await addButton.focus();
  await page.keyboard.press('Enter');
- await expect(page.getByRole('heading',{name:'取引を登録'})).toBeFocused();
+ // 新規登録だけは見出しでなく金額欄へ直接入る
+ await expect(page.getByRole('heading',{name:'取引を登録'})).toBeVisible();
+ await expect(page.locator('#entryAmount')).toBeFocused();
  const existing=page.getByRole('button',{name:'既存明細を探す'});
  await existing.focus();
  await page.keyboard.press('Enter');
