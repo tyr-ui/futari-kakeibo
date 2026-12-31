@@ -13,7 +13,7 @@ export function parseRecurringBackup(text){
  if(value?.format==='futari-ledger-backup-v1')return parseLedgerBackup(text);
  check(exactKeys(value,['format','scope','transactions','fixedCosts','budget'])&&value.format===format&&Array.isArray(value.fixedCosts));
  for(const row of value.fixedCosts){
-  const fields=row?.cycle==='annual'?[...baseKeys,'cycle','paymentMonth']:Object.hasOwn(row??{},'cycle')?[...baseKeys,'cycle']:baseKeys;
+  const fields=[...(row?.cycle==='annual'?[...baseKeys,'cycle','paymentMonth']:Object.hasOwn(row??{},'cycle')?[...baseKeys,'cycle']:baseKeys),...(Object.hasOwn(row??{},'activePeriods')?['activePeriods']:[])];
   check(exactKeys(row,fields));validateRecurringFixedCost(row);
  }
  parseLedgerBackup(JSON.stringify({...value,format:'futari-ledger-backup-v1',fixedCosts:value.fixedCosts.map(common)}));
@@ -23,7 +23,7 @@ export function createRecurringBackup(scope,rows,fixed,budget,uid){
  check(Array.isArray(fixed));
  const plans=fixed.map(row=>{
   validateRecurringFixedCost(row);
-  return {...common(row),...(Object.hasOwn(row,'cycle')?{cycle:row.cycle}:{}),...(Object.hasOwn(row,'paymentMonth')?{paymentMonth:row.paymentMonth}:{})};
+  return {...common(row),...(Object.hasOwn(row,'cycle')?{cycle:row.cycle}:{}),...(Object.hasOwn(row,'paymentMonth')?{paymentMonth:row.paymentMonth}:{}),...(Object.hasOwn(row,'activePeriods')?{activePeriods:row.activePeriods}:{})};
  });
  const legacy=createLedgerBackup(scope,rows,fixed.map(common),budget,uid);
  const text=JSON.stringify({...JSON.parse(legacy),format,fixedCosts:plans});

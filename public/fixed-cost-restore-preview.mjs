@@ -3,7 +3,7 @@
 const legacyFormat='futari-ledger-backup-v1';
 const recurringFormat='futari-ledger-recurring-backup-v2';
 const fields=['name','amount','day','category','active'];
-const sameDetails=(a,b,annual)=>fields.every(key=>a[key]===b[key])&&(!annual||a.paymentMonth===b.paymentMonth);
+const sameDetails=(a,b,annual)=>fields.every(key=>a[key]===b[key])&&a.activePeriods===b.activePeriods&&(!annual||a.paymentMonth===b.paymentMonth);
 
 export function previewFixedCostRestore(backup,destination){
  if(![legacyFormat,recurringFormat].includes(backup?.format)||!Array.isArray(backup.fixedCosts))throw Error('検証済みのバックアップが必要です。');
@@ -31,6 +31,7 @@ export function previewFixedCostRestore(backup,destination){
    }
   }else{
    const record=Object.fromEntries(fields.map(key=>[key,plan[key]]));
+   if(Object.hasOwn(plan,'activePeriods'))record.activePeriods=plan.activePeriods;
    additions.push({target,id:plan.id,record:isAnnual?{...record,cycle:'annual',paymentMonth:plan.paymentMonth}:record});
   }
  }
