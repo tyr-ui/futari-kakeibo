@@ -235,6 +235,16 @@ export function csv(rows){const cell=v=>'"'+(typeof v==='number'?String(v):Strin
 
 // A monthly ordinary-living budget must not include initial furniture/moving costs.
 export function budgetStatus(t,budget){return {remaining:budget-t.ordinary,percent:budget>0?Math.round(t.ordinary/budget*100):0};}
+// Remaining budget spread over the rest of the current month (today included),
+// so the home screen can show a per-day pace. Other months have no pace:
+// a past month is settled and a future month has not started spending.
+export function budgetDailyPace(remaining,month,todayDate){
+ if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)||!/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(todayDate)||month!==todayDate.slice(0,7)||!Number.isFinite(remaining))return null;
+ const [y,m]=month.split('-').map(Number),lastDay=new Date(Date.UTC(y,m,0)).getUTCDate(),day=Number(todayDate.slice(8,10));
+ if(day>lastDay)return null;
+ const daysLeft=lastDay-day+1;
+ return {daysLeft,perDay:remaining>0?Math.floor(remaining/daysLeft):0};
+}
 
 // Optional activePeriods records stop/resume month boundaries as
 // "from/until[,from/until...]" with 'YYYY-MM' months, '*' for open ends and

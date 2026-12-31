@@ -166,3 +166,17 @@ test('ホームの予算表示から予算設定へ直接着地できる',async(
  await expect(page.locator('#budgetSettings h2')).toBeFocused();
  await expect(page.locator('#budgetSettings')).toContainText('個人家計');
 });
+
+test('今月のホーム予算に残り日数と1日あたりの目安が出て、過去月では出ない',async({page})=>{
+ await openReview(page);
+ await page.locator('[data-review-jump="budgetSettings"]').click();
+ await page.locator('#budgetAmount').fill('100000000');
+ await page.locator('#budgetSave').click();
+ await expect(page.locator('#budgetStatus')).toContainText('予算を保存しました');
+ await page.locator('#nav [data-tab="home"]').click();
+ const pace=page.locator('#homeBudgetPace');
+ await expect(pace).toContainText('今月は残り');
+ await expect(pace).toContainText('日（今日を含む）・1日あたり約');
+ await page.locator('#month').fill('2020-01');
+ await expect(page.locator('#homeBudgetPace')).toHaveCount(0);
+});
