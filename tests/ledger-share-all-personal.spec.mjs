@@ -31,5 +31,10 @@ test('個人明細は初期設定で共有され、本人のみ明細は件数�
  await expect(page.locator('#app')).toContainText('1件を共有しました');
  await expect(row).toContainText('共有中');
  await expect(page.getByRole('button',{name:/すべて共有する/})).toHaveCount(0);
+ await page.locator('#nav [data-tab="home"]').click();
+ await expect(page.getByRole('button',{name:/すべて共有する/})).toHaveCount(0);
+ await expect(page.getByText('1件を共有しました',{exact:false})).toHaveCount(0);
+ await page.locator('#nav [data-tab="review"]').click();
+ await expect(page.getByRole('button',{name:/すべて共有する/})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 });
