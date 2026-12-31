@@ -31,6 +31,20 @@ export function replaceQuickReview(rows,before,after){
  return rows.map(row=>row===before?after:row);
 }
 
+// Undoing an exclusion restores only the status the entry had before it was
+// excluded, based on the latest row the caller can see. Every other field
+// (amount, note, category, visibility) keeps its current value, so edits made
+// after the exclusion are never rolled back. The caller writes through the
+// existing save path, whose updatedAt check rejects the write if another
+// device changed the entry after the caller's snapshot.
+export function planExclusionUndo(row,previousStatus){
+ if(!row||row.status!=='excluded')throw Error('現在の一覧データでは対象の除外済み明細を確認できません。同期の反映後にもう一度お試しください。既に変更された場合は通常の明細一覧で確認してください。');
+ if(!['pending','confirmed'].includes(previousStatus))throw Error('除外前の確認状態を確認できないため、元に戻せません。明細を開いて確認状態を変更してください。');
+ const after={...row,note:row.note??'',status:previousStatus};
+ validate(after);
+ return after;
+}
+
 // Preserve existing transaction fields while keeping personal ownership scoped.
 export function quickReviewWritePayload(after,scope,uid){
  const obj={date:after.date,store:after.store,amount:after.amount,kind:transactionType(after),paymentMethod:after.paymentMethod??(after.source==='mail'?'card':'unknown'),housingSupport:after.housingSupport===true,parts:after.parts,source:after.source,status:after.status,note:after.note??''};
