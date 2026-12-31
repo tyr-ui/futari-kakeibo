@@ -22,6 +22,7 @@ const metadata={fromCache:false,hasPendingWrites:false},auth={currentUser:{uid:'
 const control={writes:[],reads:[],failWrite:false,changeOnTransaction:false,changeReview(scope){const path=scope==='personal'?'personalSettings/a/accountBalances/current/reviews/private-income':'accountBalances/shared/reviews/shared-income';const old=docs.get(path);docs.set(path,{...old,reviewRevision:old.reviewRevision+1});},record(path){return JSON.parse(JSON.stringify(docs.get(path)))}};
 control.clearBalance=scope=>{const base=scope==='personal'?'personalSettings/a/accountBalances/current':'accountBalances/shared';for(const key of docs.keys())if(key===base||key.startsWith(base+'/'))docs.delete(key)};
 control.addReviewRows=()=>{for(let i=0;i<21;i++){const id='extra-'+i,r=row('架空追加照合'+i,10000+i*100,'shared');docs.set('transactions/'+id,r);docs.set('accountBalances/shared/reviews/'+id,review(r,'shared'))}for(let i=0;i<21;i++){const id='unreviewed-'+i,r=row('架空未照合'+i,30000+i*100,'shared');docs.set('transactions/'+id,r)}const debit={...row('架空デビット入金',80000,'shared'),paymentMethod:'debit'};docs.set('transactions/extra-debit',debit)};
+control.addSharedPendingRow=()=>{docs.set('transactions/pending-shared',{date:'2026-12-08',store:'架空未確定出金',amount:1200,kind:'expense',paymentMethod:'bank',source:'manual',status:'pending',parts:{food:1200},note:''});for(const listener of listeners){if(listener.ref.path==='transactions'&&listener.ref.kind==='collection')listener.emit()}};
 control.addBankNotice=()=>{const id='bank_'+'a'.repeat(64);docs.set('bankCandidates/'+id,{scope:'shared',kind:'incoming',date:'2026-12-08',amount:7777,review:'unreviewed'});return id};
 control.setSharedBaselineDate=date=>{const p='accountBalances/shared';docs.set(p,{...docs.get(p),date})};
 control.addSharedOverflow=()=>{for(let i=0;i<3001;i++)docs.set('transactions/overflow-'+i,row('架空上限確認'+i,100000+i,'shared'))};
@@ -34,6 +35,10 @@ const snap=p=>{const data=docs.get(p);return {id:p.split('/').at(-1),exists:()=>
 const read=r=>{
  if(r.kind==='doc')return snap(r.path);
  let rows=[...docs.keys()].filter(k=>k.startsWith(r.path+'/')&&k.split('/').length===r.path.split('/').length+1).map(snap);
+ // The shared ledger is subscribed for a window around the display year;
+ // honour its
+ // date range so other years' rows really are absent until the year switches.
+ if(r.path==='transactions'){for(const c of r.constraints??[]){if(c?.type==='where'&&c.field==='date'){rows=rows.filter(d=>{const v=d.data().date;return c.op==='>='?v>=c.value:c.op==='<'?v<c.value:true})}}}
  // Exercise the bounded balance queries faithfully, leaving other fixture queries unchanged.
  if(r.constraints?.some(c=>c?.type==='limit'&&c.count===3001)){
   control.balanceQueries.push({path:r.path,constraints:r.constraints});
