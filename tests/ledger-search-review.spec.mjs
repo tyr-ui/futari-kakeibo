@@ -471,6 +471,9 @@ test('明細検索は「または」「、」でどちらかに合う明細を�
 });
 
 test('明細検索は日付の片側範囲（20日以降・今日以降）と日だけの範囲でも絞れる',async({page})=>{
+ // 月末・年末でも、相対日付を実行日の偶然に依存させない。
+ const fixedNow=new Date('2026-12-31T03:00:00Z');
+ await page.clock.setFixedTime(fixedNow);
  await openDemo(page);
  await page.locator('#nav [data-tab="list"]').click();
  const monthNumber=Number((await page.locator('#month').inputValue()).slice(5,7));
@@ -490,7 +493,7 @@ test('明細検索は日付の片側範囲（20日以降・今日以降）と日
  }
  // 相対日付の片側（今日以降・昨日以前）も今日基準で絞れる
  page.on('dialog',dialog=>dialog.accept());
- const todayText=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const todayText=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(fixedNow);
  const shiftDays=(base,days)=>{const date=new Date(base+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+days);return date.toISOString().slice(0,10)};
  for(const [store,date,amount] of [['昨日店',shiftDays(todayText,-1),'1111'],['今日店',todayText,'2222'],['明日店',shiftDays(todayText,1),'3333']]){
   await page.locator('#nav [data-tab="add"]').click();
@@ -501,7 +504,11 @@ test('明細検索は日付の片側範囲（20日以降・今日以降）と日
   await page.locator('#save').click();
   await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
  }
- for(const [query,count] of [['今日店 今日以降','1件'],['明日店 今日以降','1件'],['昨日店 今日以降','0件'],['昨日店 昨日以前','1件'],['今日店 昨日以前','0件'],['今日店 今月以降','1件']]){
+ // 表示月内の件数として検証。年をまたぐ明日店も対象月へ移動してから検索する。
+ for(const [query,count,targetDate] of [['今日店 今日以降','1件',todayText],['明日店 今日以降','1件',shiftDays(todayText,1)],['昨日店 今日以降','0件',shiftDays(todayText,-1)],['昨日店 昨日以前','1件',shiftDays(todayText,-1)],['今日店 昨日以前','0件',todayText],['今日店 今月以降','1件',todayText]]){
+  const targetMonth=targetDate.slice(0,7);
+  await page.locator('#month').fill(targetMonth);
+  await expect(page.locator('#month')).toHaveValue(targetMonth);
   await page.locator('#search').fill(query);
   await expect(page.locator('#results .ledger-count')).toContainText(count);
  }
