@@ -366,3 +366,17 @@ test('本人の推定残高には共用明細の同期を混同せず、本人�
  await load(page,'200,000円');
  await expect(panel(page).locator('#balanceReadStatus')).toContainText('未反映の取引があります');
 });
+test('表示年が違う未反映明細は表示月を切り替えて直接開ける',async({page})=>{
+ await page.evaluate(()=>window.balanceTest.addSharedPendingRow());
+ await page.locator('#month').fill('2028-01');
+ await expect(page.locator('#month')).toHaveValue('2028-01');
+ await load(page,'105,000円');
+ const open=panel(page).getByRole('button',{name:'架空未確定出金（2026-12-08）の明細を開いて直す'});
+ await expect(open).toBeVisible();
+ await open.click();
+ await expect(page.locator('#entry [name="store"]')).toHaveValue('架空未確定出金');
+ await expect(page.locator('#entry [name="date"]')).toHaveValue('2026-12-08');
+ await expect(page.locator('#entry [name="amount"]')).toHaveValue('1200');
+ await page.locator('[data-go="review"]').first().click();
+ await expect(page.locator('#month')).toHaveValue('2026-12');
+});
