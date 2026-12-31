@@ -4,7 +4,7 @@ import {duplicateConfirmation,needsDuplicateCheck,previousMonthExpense,hasMailMa
 import {checkReceiptImage,receiptImageType,recognizeReceiptImage,receiptImageAccept,maxOcrBytes} from '../public/receipt-ocr.mjs';
 import {mailSyncHealth} from '../public/core.mjs';
 import {normalizeLayout,moveLayoutItem} from '../public/core.mjs';
-import {test} from 'node:test';import assert from 'node:assert/strict';import {singleParts,emptyParts,validate,totals,candidates,candidateIndex,receiptText,entryCandidates,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,parseNewLifePurchase,newLifeParts,csv,validDate,budgetStatus,budgetDailyPace,transactionType,isExpense,validateFixedCost,fixedDue,fixedSummary,housingSupportSummary} from '../public/core.mjs';import {readFileSync} from 'node:fs';import vm from 'node:vm';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {singleParts,emptyParts,validate,totals,candidates,candidateIndex,receiptText,entryCandidates,parseMealLifeReceipt,mealLifeCandidates,mealLifeParts,parseNewLifePurchase,newLifeParts,csv,validDate,budgetStatus,budgetDailyPace,nextFixedDue,transactionType,isExpense,validateFixedCost,fixedDue,fixedSummary,housingSupportSummary} from '../public/core.mjs';import {readFileSync} from 'node:fs';import vm from 'node:vm';
 const base={id:'one',date:'2026-11-24',store:'西友',amount:4200,parts:{...emptyParts(),food:3000,daily:1200},status:'pending',source:'mail',note:''};
 test('内訳分割が合計を増やさない',()=>{validate(base);assert.equal(totals([base]).sum,4200);assert.equal(totals([base]).p.food,3000)});
 test('差額拒否',()=>assert.throws(()=>validate({...base,parts:singleParts('food',4000)})));
@@ -26,6 +26,16 @@ test('予算の1日あたり目安は今月だけ残り日数で割る',()=>{
  assert.equal(budgetDailyPace(1000,'2026-11','2026-12-01'),null);
  assert.equal(budgetDailyPace(1000,'2027-01','2026-12-31'),null);
  assert.equal(budgetDailyPace(1000,'2026-02','2026-02-30'),null);
+});
+test('次の固定費支払予定は今月の今日以降で明細候補のない最も近い日をまとめる',()=>{
+ const item=(name,due,amount,matches=[])=>({name,due,amount,matches});
+ const items=[item('家賃','2026-12-01',100000),item('通信費','2026-12-20',3000,[{id:'x'}]),item('保険','2026-12-25',5000),item('動画','2026-12-25',1000),item('年会費','2027-01-05',12000)];
+ const next=nextFixedDue(items,'2026-12-20');
+ assert.deepEqual({...next,names:[...next.names].sort()},{due:'2026-12-25',daysLeft:5,count:2,total:6000,names:['動画','保険'].sort()});
+ assert.equal(nextFixedDue(items,'2026-12-25').daysLeft,0);
+ assert.equal(nextFixedDue(items,'2026-12-26'),null);
+ assert.equal(nextFixedDue(items,'2026-02-30'),null);
+ assert.equal(nextFixedDue(null,'2026-12-20'),null);
 });
 
 test('収入・振替・拠出・カード精算を支出に加えない',()=>{const extra=['income','transfer','contribution','settlement'].map((kind,i)=>({...base,id:'extra'+i,kind,paymentMethod:'bank',amount:1000*(i+1),parts:emptyParts(),source:'manual'}));extra.forEach(validate);const t=totals([base,...extra]);assert.equal(t.sum,4200);assert.equal(t.income,1000);assert.equal(t.transfer,2000);assert.equal(t.contribution,3000);assert.equal(t.settlement,4000);assert.equal(t.ordinary,4200);assert.equal(transactionType({...base,amount:-1}),'refund');assert.equal(isExpense(extra[0]),false);assert.equal(candidates(base,[{...base,id:'transfer',kind:'transfer',source:'manual'}]).length,0)});

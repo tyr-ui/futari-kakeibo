@@ -246,6 +246,22 @@ export function budgetDailyPace(remaining,month,todayDate){
  return {daysLeft,perDay:remaining>0?Math.floor(remaining/daysLeft):0};
 }
 
+// Next fixed-cost payment still ahead in the current month, for the home
+// card. Items are fixedSummary items (due date plus same-name/same-amount
+// ledger candidates); an item that already has a candidate is treated as
+// probably paid and skipped, without claiming it is confirmed. Other
+// months have no "next" payment relative to today.
+export function nextFixedDue(items,todayDate){
+ if(!Array.isArray(items)||!/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(todayDate))return null;
+ const [y,m,day]=todayDate.split('-').map(Number);
+ if(day>new Date(Date.UTC(y,m,0)).getUTCDate())return null;
+ const upcoming=items.filter(item=>item&&typeof item.due==='string'&&item.due.slice(0,7)===todayDate.slice(0,7)&&item.due>=todayDate&&!(item.matches?.length>0)&&Number.isFinite(item.amount)&&typeof item.name==='string'&&item.name)
+  .sort((a,b)=>a.due.localeCompare(b.due)||a.name.localeCompare(b.name,'ja'));
+ if(!upcoming.length)return null;
+ const due=upcoming[0].due,group=upcoming.filter(item=>item.due===due);
+ return {due,daysLeft:Number(due.slice(8,10))-day,count:group.length,total:group.reduce((sum,item)=>sum+item.amount,0),names:group.map(item=>item.name)};
+}
+
 // Optional activePeriods records stop/resume month boundaries as
 // "from/until[,from/until...]" with 'YYYY-MM' months, '*' for open ends and
 // until exclusive. Absent (legacy records) means the active flag applies to
