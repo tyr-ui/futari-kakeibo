@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {singleParts,totals} from '../public/core.mjs';
-import {quickCategory,planQuickReview,replaceQuickReview} from '../public/quick-review-demo.mjs';
+import {quickCategory,planQuickReview,replaceQuickReview,planExclusionUndo,quickReviewWritePayload} from '../public/quick-review-demo.mjs';
 const row={id:'fiction',date:'2026-12-01',store:'架空店',amount:500,parts:singleParts('unknown',500),source:'mail',status:'pending',note:'保持'};
 test('費目だけ変え未確定・金額・メモを保持する',()=>{
  assert.equal(quickCategory(row),'unknown');
@@ -29,4 +29,19 @@ test('分割費目・収入・除外済みを一括分類しない',()=>{
  assert.throws(()=>planQuickReview({...row,status:'excluded'},'category','food'));
  assert.throws(()=>planQuickReview({...row,kind:'income'},'exclude'));
  assert.throws(()=>planQuickReview(row,'category','not-a-category'));
+});
+
+test('除外の取り消しは除外前の確認状態だけ戻し、他の現在の値を保持する',()=>{
+ const excluded={...row,status:'excluded',amount:700,parts:singleParts('food',700),note:'除外と同時に編集したメモ'};
+ assert.deepEqual(planExclusionUndo(excluded,'confirmed'),{...excluded,status:'confirmed'});
+ assert.deepEqual(planExclusionUndo(excluded,'pending'),{...excluded,status:'pending'});
+ // Personal visibility is carried through unchanged, never widened.
+ const personal={...excluded,ownerUid:'fiction-owner',visibility:'private'};
+ assert.equal(quickReviewWritePayload(planExclusionUndo(personal,'pending'),'personal','fiction-owner').visibility,'private');
+});
+test('除外の取り消しは最新明細が除外済みでない場合と除外前状態不明の場合に拒否する',()=>{
+ assert.throws(()=>planExclusionUndo(row,'pending'));
+ assert.throws(()=>planExclusionUndo(null,'pending'));
+ assert.throws(()=>planExclusionUndo({...row,status:'excluded'},'excluded'));
+ assert.throws(()=>planExclusionUndo({...row,status:'excluded'},null));
 });
