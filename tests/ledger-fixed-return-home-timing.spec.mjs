@@ -47,7 +47,8 @@ test('過去月表示中でも固定費設定が全月に効くことがフォ�
  await page.getByRole('button',{name:'管理 ›'}).click();
  await page.locator('#fixedNew').click();
  await expect(page.locator('#fixedScopeNote')).toBeVisible();
- await expect(page.locator('#fixedScopeNote')).toContainText('固定費の設定は月ごとに分かれていません');
+ await expect(page.locator('#fixedScopeNote')).toContainText('名称・金額などの設定は月ごとに分かれておらず');
+ await expect(page.locator('#fixedScopeNote')).toContainText('停止・再開だけは表示月（未来月表示時は今月）を境界にし、それより前の月の予定は残ります');
  await expect(page.locator('#fixedScopeNote')).toContainText(/表示月（\d{4}年\d{1,2}月）だけでなく全ての表示月の支払予定/);
  await expect(page.locator('#fixedScopeNote')).toContainText('過去月の予定表示も変わります');
  await expect(page.locator('#fixedScopeNote')).toContainText('実際の明細や口座残高は変わりません');
