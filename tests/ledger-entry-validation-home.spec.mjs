@@ -71,9 +71,10 @@ test('分割費目の差額エラーは内訳を開いて入力済みの費目�
  await expect(page.locator('#single')).not.toHaveAttribute('aria-invalid','true');
  // よく使う費目チップで部分入力の内訳を置き換えるときは確認し、断れば保持する
  page.once('dialog',dialog=>dialog.dismiss());
- await page.locator('[data-quick-category="daily"]').click();
+ // チップは最近使用順のため、デモでは日用品ではなく光熱費が並ぶ
+ await page.locator('[data-quick-category="utilities"]').click();
  await expect(page.locator('#p_food')).toHaveValue('600');
- await expect(page.locator('#p_daily')).toHaveValue('0');
+ await expect(page.locator('#p_utilities')).toHaveValue('0');
  // 内訳をそろえればエラーは消えて登録できる
  await page.locator('#p_daily').fill('400');
  await expect(page.locator('#entryCategoryError')).toBeHidden();

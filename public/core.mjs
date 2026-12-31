@@ -49,6 +49,18 @@ export const transactionTypes={expense:'支出',refund:'返金',income:'収入',
 export const paymentMethods={unknown:'未指定',cash:'現金',card:'クレジットカード',debit:'デビットカード',bank:'銀行振込・引落',emoney:'電子マネー',other:'その他'};
 export const transactionType=t=>t.kind??(t.amount<0?'refund':'expense');
 export const isExpense=t=>['expense','refund'].includes(transactionType(t));
+// Registration shortcuts: remember the last chosen payment method (stored on
+// the device by the caller) and order the quick category chips by most
+// recent use in the current ledger, falling back to the usual four.
+export const rememberedPaymentMethod=value=>typeof value==='string'&&value!=='unknown'&&Object.hasOwn(paymentMethods,value)?value:null;
+export const quickCategoryFallback=['food','daily','dining','transport'];
+export function recentQuickCategories(rows,limit=4){
+ const seen=[];
+ const sorted=[...(rows??[])].filter(r=>r&&r.status!=='excluded'&&isExpense(r)&&typeof r.date==='string'&&r.parts&&typeof r.parts==='object').sort((a,b)=>b.date.localeCompare(a.date));
+ for(const row of sorted)for(const [key] of categories)if(key!=='unknown'&&row.parts[key]&&!seen.includes(key))seen.push(key);
+ for(const key of quickCategoryFallback)if(!seen.includes(key))seen.push(key);
+ return seen.slice(0,Math.max(0,limit));
+}
 export function validate(t){if(!validDate(t.date)||!t.store.trim()||t.store.length>120||!Number.isInteger(t.amount)||!t.amount||Math.abs(t.amount)>100000000)throw Error('日付・店名・金額を確認してください（返金はマイナス）');const kind=transactionType(t);if(!Object.hasOwn(transactionTypes,kind)||!Object.hasOwn(paymentMethods,t.paymentMethod??'unknown')||(kind==='refund'?t.amount>=0:kind==='advance'?false:t.amount<=0))throw Error('取引区分・支払い方法・金額の符号を確認してください');if(t.housingSupport!==undefined&&(typeof t.housingSupport!=='boolean'||(t.housingSupport&&kind!=='income')))throw Error('家賃補助は収入として登録してください');const target=isExpense(t)?t.amount:0;if(!t.parts||typeof t.parts!=='object'||Object.keys(t.parts).some(k=>!categories.some(([key])=>key===k))||!categories.every(([k])=>{const v=t.parts[k]??0;return Number.isInteger(v)&&Math.abs(v)<=Math.abs(target)&&Math.sign(v)*Math.sign(target)>=0})||categories.reduce((a,[k])=>a+(t.parts[k]??0),0)!==target)throw Error('費目内訳の合計を支出額に合わせてください');if(t.contributorUid!==undefined&&(kind!=='contribution'||typeof t.contributorUid!=='string'||!t.contributorUid||t.contributorUid.length>128))throw Error('拠出者は共用費拠出にだけ設定できます');if(t.note.length>500)throw Error('メモは500文字以内')}
 export function classify(store){const s=normalize(store);if(/家賃|賃貸管理/.test(s))return 'housing';if(/電力|東京ガス|水道局/.test(s))return 'utilities';if(/ニトリ|ikea/.test(s))return 'furniture';if(/マクドナルド|すき家|松屋|吉野家|サイゼリヤ/.test(s))return 'dining';if(/ユニクロ|uniqlo|しまむら/.test(s))return 'clothing';if(/病院|クリニック|歯科|眼科|皮膚科|内科|外科/.test(s))return 'medical';if(/美容室|理容|ヘアサロン/.test(s))return 'beauty';return 'unknown'}
 // A local, unsaved suggestion for a wholly unclassified personal mail expense.

@@ -315,7 +315,9 @@ test('よく使う費目を1タップで選び金額変更と連動し複数内�
  await field(page,'amount').fill('1000');
  const quick=page.getByRole('group',{name:'よく使う費目'});
  const food=quick.getByRole('button',{name:'食費',exact:true});
- const daily=quick.getByRole('button',{name:'日用品',exact:true});
+ // デモ明細の最近使用順（食費→光熱費→家具・家電→住居費）で並ぶ
+ await expect(quick.getByRole('button')).toHaveText(['食費','光熱費','家具・家電','住居費']);
+ const daily=quick.getByRole('button',{name:'光熱費',exact:true});
  await food.click();
  await expect(food).toHaveAttribute('aria-pressed','true');
  await expect(field(page,'p_food')).toHaveValue('1000');
@@ -324,24 +326,24 @@ test('よく使う費目を1タップで選び金額変更と連動し複数内�
  await page.locator('#entryDetails > summary').click();
  await page.locator('#splitDetails summary').click();
  await field(page,'p_food').fill('800');
- await field(page,'p_daily').fill('400');
+ await field(page,'p_utilities').fill('400');
  await expect(food).toHaveAttribute('aria-pressed','false');
  page.once('dialog',d=>d.dismiss());
  await daily.click();
  await expect(field(page,'p_food')).toHaveValue('800');
- await expect(field(page,'p_daily')).toHaveValue('400');
+ await expect(field(page,'p_utilities')).toHaveValue('400');
  const selector=page.getByLabel('費目を一括設定（その他の費目も選べます）');
  page.once('dialog',d=>d.dismiss());
- await selector.selectOption('daily');
+ await selector.selectOption('utilities');
  await expect(selector).toHaveValue('');
  await expect(field(page,'p_food')).toHaveValue('800');
- await expect(field(page,'p_daily')).toHaveValue('400');
+ await expect(field(page,'p_utilities')).toHaveValue('400');
  await expect(daily).toHaveAttribute('aria-pressed','false');
  page.once('dialog',d=>d.accept());
- await selector.selectOption('daily');
+ await selector.selectOption('utilities');
  await expect(daily).toHaveAttribute('aria-pressed','true');
  await expect(field(page,'p_food')).toHaveValue('0');
- await expect(field(page,'p_daily')).toHaveValue('1200');
+ await expect(field(page,'p_utilities')).toHaveValue('1200');
  await field(page,'kind').selectOption('transfer');
  await expect(quick).toBeHidden();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -966,4 +968,19 @@ test('範囲外の月入力で編集中の予算の破棄確認が出ない',asy
  expect(dialogs).toEqual(['alert','confirm']);
  await expect(month).toHaveValue('2026-12');
  await expect(budget).toHaveValue('123456');
+});
+
+test('支払い方法の前回記憶と費目クイックの最近使用順が次の新規登録に反映される',async({page})=>{
+ await tab(page,'add').click();
+ await expect(field(page,'paymentMethod')).toHaveValue('unknown');
+ await field(page,'store').fill('架空薬局');
+ await field(page,'amount').fill('800');
+ await page.locator('#single').selectOption('medical');
+ await field(page,'paymentMethod').selectOption('emoney');
+ await page.locator('#save').click();
+ await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+ await tab(page,'add').click();
+ await expect(field(page,'paymentMethod')).toHaveValue('emoney');
+ const quick=page.getByRole('group',{name:'よく使う費目'});
+ await expect(quick.getByRole('button').first()).toHaveText('医療費');
 });
