@@ -90,3 +90,23 @@ test('ホームの取引見出しは表示月が今月でないとき表示月�
  await page.getByRole('button',{name:'今月に戻る'}).click();
  await expect(recent.getByRole('heading')).toHaveText('最近の取引');
 });
+
+test('ホーム固定費に今月の次の支払予定が出て、過去月では出ない',async({page})=>{
+ await openDemo(page);
+ await expect(page.locator('#homeNextFixedDue')).toHaveCount(0);
+ await page.getByRole('button',{name:'管理 ›'}).click();
+ await page.locator('#fixedNew').click();
+ await page.locator('#fixedName').fill('架空の月末通信費');
+ await page.locator('#fixedAmount').fill('3000');
+ await page.locator('#fixedDay').fill('31');
+ await page.locator('#fixedSave').click();
+ await expect(page.locator('body')).toContainText('架空の月末通信費');
+ await page.getByRole('button',{name:'ホームへ戻る'}).click();
+ const next=page.locator('#homeNextFixedDue');
+ await expect(next).toContainText('次の支払予定');
+ await expect(next).toContainText('架空の月末通信費');
+ await expect(next).toContainText('3,000円');
+ await expect(next).toContainText(/（(今日|あと\d+日)・同名同額の明細候補がないもの）/);
+ await page.getByRole('button',{name:'前月'}).click();
+ await expect(page.locator('#homeNextFixedDue')).toHaveCount(0);
+});
