@@ -18,14 +18,14 @@ export function recurringFixedReadFailure(err){
  return 'retry';
 }
 const completeRecordEqual=(old,row)=>old.id===row.id&&old.updatedAt.isEqual(row.updatedAt)&&old.createdAt.isEqual(row.createdAt)&&
- [...fields,'cycle','paymentMonth','createdBy','updatedBy'].every(k=>old[k]===row[k]);
+ [...fields,'cycle','paymentMonth','activePeriods','createdBy','updatedBy'].every(k=>old[k]===row[k]);
 export function recurringFixedStore(api,db,{scope,uid,isCurrent}){
  if(!['shared','personal'].includes(scope)||!validId(uid)||typeof isCurrent!=='function')throw Error('固定費の家計を確認してください。');
  const check=()=>{if(!isCurrent())throw Error('家計が切り替わりました。開き直してください。')};
  const parent=scope==='personal'?['personalSettings',uid]:[];
  const path=(cycle,id)=>api.doc(db,...parent,collectionName[cycle],id);
  const checked=(row,cycle)=>{
-  const keys=['id',...fields,...auditFields,...(cycle==='annual'?['cycle','paymentMonth']:[])];
+  const keys=['id',...fields,...auditFields,...(cycle==='annual'?['cycle','paymentMonth']:[]),...(Object.hasOwn(row,'activePeriods')?['activePeriods']:[])];
   if(!row||!validId(row.id)||cycleOf(row)!==cycle||
    Object.keys(row).length!==keys.length||!keys.every(key=>Object.hasOwn(row,key))||
    !['createdBy','updatedBy'].every(key=>typeof row[key]==='string'&&row[key].length>0)||
@@ -78,6 +78,7 @@ export function recurringFixedStore(api,db,{scope,uid,isCurrent}){
   const target=cycleOf(value),source=old?cycleOf(old):target;
   if(old)checked(old,source);
   const record=Object.fromEntries(fields.map(k=>[k,value[k]]));
+  if(Object.hasOwn(value,'activePeriods'))record.activePeriods=value.activePeriods;
   if(target==='annual')Object.assign(record,{cycle:'annual',paymentMonth:value.paymentMonth});
   return api.runTransaction(db,async tx=>{
    check();

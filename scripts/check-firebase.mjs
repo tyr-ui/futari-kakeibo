@@ -38,6 +38,9 @@ const verifiedProductionRules=new Set([
  // 9d230a...: main Rules after the bank-candidate visibility change (#336),
  // deployed to production before the advance kind and added categories.
  '9d230aa1aacc6476ec1a6490547d8e4eee4e140c8ee4fbbaab98887d529e7237',
+ // 3934f7...: main Rules before optional fixed-cost activePeriods
+ // (stop/resume month boundaries), deployed to production.
+ '3934f704ce5450c8ee160c95dfd445da0f40fc36031f3f6b0db0bd9a4f1f67a6',
 ]);
 if(!rulesReport.match&&!verifiedProductionRules.has(rulesReport.deployedSha256))throw Error('Unexpected deployed Rules: stop before publishing and review the difference.');
 

@@ -1,5 +1,5 @@
 // Pure recurring fixed-cost calculations; no DB access or writes.
-import {validateFixedCost,fixedSummary,fixedDue} from './core.mjs';
+import {validateFixedCost,fixedSummary,fixedDue,fixedActiveInMonth} from './core.mjs';
 export function validateRecurringFixedCost(plan){
  validateFixedCost(plan);
  const hasCycle=Object.hasOwn(plan,'cycle'),hasMonth=Object.hasOwn(plan,'paymentMonth');
@@ -17,7 +17,9 @@ export function recurringFixedSummary(plans,rows,month){
  const annualFees=annual.reduce((sum,p)=>sum+p.amount,0);
  const annualTotal=monthlyTotal*12+annualFees;
  if(!Number.isSafeInteger(annualTotal))throw Error('固定費の合計が計算可能な範囲を超えています。');
- const duePlans=active.filter(p=>p.cycle!=='annual'||p.paymentMonth===Number(month.slice(5)));
+ // Totals above describe the current state; the due list follows the
+ // displayed month, so a stopped plan still shows in earlier months.
+ const duePlans=plans.filter(p=>fixedActiveInMonth(p,month)&&(p.cycle!=='annual'||p.paymentMonth===Number(month.slice(5))));
  const due=fixedSummary(duePlans,rows,month);
  return {monthlyTotal,annualFees,annualTotal,monthlyAverage:Math.round(annualTotal/12),dueTotal:due.total,dueItems:due.items};
 }

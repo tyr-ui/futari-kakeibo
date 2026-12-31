@@ -224,8 +224,65 @@ export function csv(rows){const cell=v=>'"'+(typeof v==='number'?String(v):Strin
 // A monthly ordinary-living budget must not include initial furniture/moving costs.
 export function budgetStatus(t,budget){return {remaining:budget-t.ordinary,percent:budget>0?Math.round(t.ordinary/budget*100):0};}
 
+// Optional activePeriods records stop/resume month boundaries as
+// "from/until[,from/until...]" with 'YYYY-MM' months, '*' for open ends and
+// until exclusive. Absent (legacy records) means the active flag applies to
+// every month, exactly as before. When present, active mirrors whether the
+// last period is open-ended, so current-state lists keep working.
+const fixedMonthPattern=/^20\d{2}-(0[1-9]|1[0-2])$/;
+export function parseFixedActivePeriods(value){
+ if(typeof value!=='string'||!value||value.length>383)throw Error('固定費の有効期間を確認してください');
+ const periods=value.split(',').map(part=>{
+  const [from,until,...rest]=part.split('/');
+  if(rest.length||(from!=='*'&&!fixedMonthPattern.test(from))||(until!=='*'&&!fixedMonthPattern.test(until)))throw Error('固定費の有効期間を確認してください');
+  return {from,until};
+ });
+ if(periods.length>24)throw Error('固定費の有効期間を確認してください');
+ periods.forEach((period,index)=>{
+  if(period.from==='*'&&index>0)throw Error('固定費の有効期間を確認してください');
+  if(period.until==='*'&&index<periods.length-1)throw Error('固定費の有効期間を確認してください');
+  if(period.from!=='*'&&period.until!=='*'&&period.from>=period.until)throw Error('固定費の有効期間を確認してください');
+  if(index&&periods[index-1].until>=period.from)throw Error('固定費の有効期間を確認してください');
+ });
+ return periods;
+}
 export function validateFixedCost(v){
  if(typeof v.name!=='string'||!v.name.trim()||v.name.length>120||!Number.isInteger(v.amount)||v.amount<=0||v.amount>100000000||!Number.isInteger(v.day)||v.day<1||v.day>31||!categories.some(([k])=>k===v.category)||typeof v.active!=='boolean')throw Error('固定費の名称・金額・支払日・費目を確認してください');
+ if(Object.hasOwn(v,'activePeriods')){
+  const periods=parseFixedActivePeriods(v.activePeriods);
+  if(v.active!==(periods.at(-1).until==='*'))throw Error('固定費の有効期間を確認してください');
+ }
+}
+export function fixedActiveInMonth(plan,month){
+ if(!fixedMonthPattern.test(month))throw Error('対象月または支払日が不正です');
+ if(!Object.hasOwn(plan,'activePeriods'))return plan.active===true;
+ return parseFixedActivePeriods(plan.activePeriods).some(({from,until})=>(from==='*'||from<=month)&&(until==='*'||month<until));
+}
+// Stop/resume take effect from the month they are made in: earlier months
+// keep their schedule, and a resumed plan does not refill the stopped gap.
+// Returns the next field set; activePeriods is omitted when it would carry
+// no information beyond the legacy active flag.
+export function withFixedActive(previous,next,month){
+ if(!fixedMonthPattern.test(month))throw Error('対象月または支払日が不正です');
+ const result={...next};
+ delete result.activePeriods;
+ if(!previous||previous.active===next.active){
+  if(previous&&Object.hasOwn(previous,'activePeriods'))result.activePeriods=previous.activePeriods;
+  return result;
+ }
+ let periods=Object.hasOwn(previous,'activePeriods')?parseFixedActivePeriods(previous.activePeriods)
+  :previous.active?[{from:'*',until:'*'}]:[];
+ if(next.active){
+  const last=periods.at(-1);
+  if(last&&last.until!=='*'&&last.until>=month)periods=[...periods.slice(0,-1),{from:last.from,until:'*'}];
+  else periods=[...periods,{from:month,until:'*'}];
+ }else{
+  const last=periods.at(-1);
+  if(!last||last.until!=='*')throw Error('固定費の有効期間を確認してください');
+  periods=last.from!=='*'&&last.from>=month?periods.slice(0,-1):[...periods.slice(0,-1),{from:last.from,until:month}];
+ }
+ if(periods.length)result.activePeriods=periods.map(({from,until})=>from+'/'+until).join(',');
+ return result;
 }
 export function fixedDue(month,day){
  if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)||!Number.isInteger(day)||day<1||day>31)throw Error('対象月または支払日が不正です');
@@ -233,7 +290,7 @@ export function fixedDue(month,day){
  return month+'-'+String(Math.min(day,last)).padStart(2,'0');
 }
 export function fixedSummary(plans,rows,month){
- const active=plans.filter(p=>p.active).map(p=>({p,due:fixedDue(month,p.day),name:normalize(p.name)}));
+ const active=plans.filter(p=>fixedActiveInMonth(p,month)).map(p=>({p,due:fixedDue(month,p.day),name:normalize(p.name)}));
  const byName=new Map();
  for(const {p,name} of active){
   let group=byName.get(name);
