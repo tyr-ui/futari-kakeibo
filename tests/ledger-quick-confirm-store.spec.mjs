@@ -144,3 +144,20 @@ test('ホームの未確定件数から未確定だけの明細一覧へ直接�
  await expect(page.locator('#results .ledger-count')).toContainText('2件');
  await expect(page.locator('#results .ledger-count')).toBeFocused();
 });
+
+test('ホームの前月支出から前月の明細一覧へ直接移動できる',async({page})=>{
+ await page.setViewportSize({width:320,height:700});
+ await openDemo(page);
+ const current=await page.locator('#month').inputValue();
+ const [y,m]=current.split('-').map(Number);
+ const previous=new Date(Date.UTC(y,m-2,1)).toISOString().slice(0,7);
+ const jump=page.locator('#homePreviousJump');
+ await expect(jump).toContainText('の支出総額');
+ await expect(jump).toBeEnabled();
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
+ expect(overflow).toBeLessThanOrEqual(0);
+ await jump.click();
+ await expect(page.locator('#month')).toHaveValue(previous);
+ await expect(page.locator('#results .ledger-count')).toBeFocused();
+ await expect(page.locator('#search')).toHaveValue('');
+});
