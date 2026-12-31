@@ -1128,3 +1128,20 @@ test('拠出者候補は有効メンバー一覧から本人・相手を常に�
   {value:'c',label:'相手（2）'},
  ]);
 });
+import {rememberedPaymentMethod,recentQuickCategories} from '../public/core.mjs';
+test('支払い方法の前回記憶は有効な値だけ受け付ける',()=>{
+ assert.equal(rememberedPaymentMethod('card'),'card');
+ assert.equal(rememberedPaymentMethod('emoney'),'emoney');
+ assert.equal(rememberedPaymentMethod('unknown'),null);
+ assert.equal(rememberedPaymentMethod('bogus'),null);
+ assert.equal(rememberedPaymentMethod(null),null);
+ assert.equal(rememberedPaymentMethod(42),null);
+});
+test('費目クイックは最近使った順で未分類・除外・非支出を除く',()=>{
+ const row=(date,k,extra={})=>({date,amount:1000,kind:'expense',status:'confirmed',parts:singleParts(k,1000),...extra});
+ const rows=[row('2026-12-01','housing'),row('2026-12-20','medical'),row('2026-12-10','food'),row('2026-12-25','unknown'),row('2026-12-26','travel',{status:'excluded'}),row('2026-12-27','social',{kind:'income'})];
+ assert.deepEqual(recentQuickCategories(rows),['medical','food','housing','daily']);
+ assert.deepEqual(recentQuickCategories([]),['food','daily','dining','transport']);
+ assert.deepEqual(recentQuickCategories(null),['food','daily','dining','transport']);
+ assert.deepEqual(recentQuickCategories(rows,2),['medical','food']);
+});
