@@ -129,3 +129,18 @@ test('未分類をクイック確認済にしても要確認に残ることを�
  await page.locator('#nav [data-tab="review"]').click();
  await expect(page.locator('#reviewQueue')).toContainText('西友');
 });
+
+test('ホームの未確定件数から未確定だけの明細一覧へ直接移動できる',async({page})=>{
+ await page.setViewportSize({width:320,height:700});
+ await openDemo(page);
+ const jump=page.locator('#homePendingJump');
+ await expect(jump).toContainText('（表示月）の未確定');
+ await expect(jump).toContainText('2件');
+ await expect(jump).toBeEnabled();
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
+ expect(overflow).toBeLessThanOrEqual(0);
+ await jump.click();
+ await expect(page.locator('#statusFilter')).toHaveValue('pending');
+ await expect(page.locator('#results .ledger-count')).toContainText('2件');
+ await expect(page.locator('#results .ledger-count')).toBeFocused();
+});
