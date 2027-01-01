@@ -971,6 +971,9 @@ test('範囲外の月入力で編集中の予算の破棄確認が出ない',asy
 });
 
 test('支払い方法の前回記憶と費目クイックの最近使用順が次の新規登録に反映される',async({page})=>{
+ // Reopen the fixture after setting a date later than its 24th-day sample.
+ await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
+ await page.goto('/?demo');
  await tab(page,'add').click();
  await expect(field(page,'paymentMethod')).toHaveValue('unknown');
  await field(page,'store').fill('架空薬局');

@@ -132,6 +132,7 @@ test('表示の並べ替えは移動後も同じボタンにフォーカスが�
 });
 
 test('予算を超えた月はホームで「予算超過」と正の金額で示す',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
  await openReview(page);
  await page.locator('[data-review-jump="budgetSettings"]').click();
  await page.locator('#budgetAmount').fill('100000');

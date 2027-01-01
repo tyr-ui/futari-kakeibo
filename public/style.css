@@ -164,3 +164,10 @@ details>summary{min-height:44px;padding-block:10px;cursor:pointer}
    design (12 across); the month list under the chart is the wide route. */
 button,button.link{min-height:44px}
 label:has(>input[type="checkbox"]){min-height:44px;display:flex;align-items:center;gap:8px}
+
+/* Keep both independent disclosures on one row only when no filter is active. */
+.ledger-filters:has(#advancedFilters:not([open])):has(#ledgerSearchHelp:not([open])):has(#clearFilters[hidden]) {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:.5rem;}
+.ledger-filters:has(#advancedFilters:not([open])):has(#ledgerSearchHelp:not([open])):has(#clearFilters[hidden]) > :not(details) {grid-column:1/-1;}
+.ledger-search-help>summary {cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:13px;color:var(--muted);gap:.25rem;}
+.ledger-search-help>summary::before {content:"▸";}
+.ledger-search-help[open]>summary::before {content:"▾";}

@@ -20,6 +20,8 @@ test('共用費拠出の拠出者を登録でき、未設定と分けて表示�
 });
 
 test('相手候補が明細なしでも表示され、既存明細の未設定は推測しない',async({page})=>{
+ // The fixture's contribution is five days before the as-of date.
+ await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
  await page.goto('/?demo=1&balance=1');
  await page.locator('[data-tab="home"]').click();
  await expect(page.locator('[data-home-section="income"]')).toContainText('拠出者未設定 80,000円（1件）');
