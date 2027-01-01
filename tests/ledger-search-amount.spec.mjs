@@ -40,6 +40,7 @@ test('明細検索は固定費予定や予算設定を含まない範囲を明�
 });
 
 test('未確定明細の直行では検索例を畳み、確認状態や結果をすぐ操作できる',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
  for(const width of [320,390]){
   await page.setViewportSize({width,height:700});
   await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());

@@ -236,6 +236,7 @@ test('明細検索は半角カナと店舗名の空白省略でも見つかる',
 });
 
 test('明細検索は日だけ・「日」を省いた月日・金額の万表記でも一致する',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
  await openDemo(page);
  await page.locator('#nav [data-tab="list"]').click();
  // 年月は対応済みなのに日だけ・月日（日省略）・万表記は0件だった
@@ -434,6 +435,7 @@ test('明細検索は「◯◯以外」「-◯◯」で費目・店舗・状態�
 });
 
 test('明細検索は日付の範囲（◯月◯日から◯月◯日）でも絞れる',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
  await openDemo(page);
  await page.locator('#nav [data-tab="list"]').click();
  // 金額の範囲は対応済みでも、期間で探す入力は0件だった
@@ -629,6 +631,7 @@ test('明細検索は列挙（食費と光熱費・西友かサミット）と�
 });
 
 test('明細検索は漢数字の金額・日付（四万二千・十二月二十四日）でも絞れる',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
  await openDemo(page);
  await page.locator('#nav [data-tab="list"]').click();
  const monthNumber=Number((await page.locator('#month').inputValue()).slice(5,7));
@@ -679,6 +682,9 @@ test('明細検索は年中行事・固定日の祝日名（クリスマスイ�
  await page.locator('#single').selectOption('food');
  await page.locator('#save').click();
  await expect(page.getByRole('heading',{name:'取引明細'})).toBeVisible();
+ // Saving a dated entry navigates to its month; restore the original
+ // displayed month before testing cross-month results.
+ await page.locator('#month').fill(monthValue);
  await page.locator('#search').fill('イブ店 クリスマスイブ');
  await expect(page.locator('#results .ledger-count')).toContainText((monthNumber===12?1:0)+'件');
  if(monthNumber!==12)await expect(page.locator('.other-month-results')).toContainText('イブ店');
@@ -990,11 +996,12 @@ test('明細検索はメモの有無（メモあり・メモなし等）でも�
 });
 
 test('メモ本文が明細行に表示され、検索で当たった理由が見える',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-28T03:00:00Z'));
  await openDemo(page);
  // メモ本文（豆乳）で検索しても行にメモがなく、なぜ当たったか
  // 分からなかった。メモがある明細だけ行にも表示する
  page.on('dialog',dialog=>dialog.accept());
- const todayText=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const todayText='2026-12-28'; // Matches the fixed browser clock above.
  await page.locator('#nav [data-tab="add"]').click();
  await page.locator('#entryAmount').fill('1234');
  await page.locator('#entryStore').fill('メモ表示店');
