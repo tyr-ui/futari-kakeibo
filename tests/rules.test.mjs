@@ -395,7 +395,7 @@ import {resolveBankCandidate,bankCandidateDraft} from '../public/bank-candidates
 test('銀行候補の確認・取引作成は原子的に一度だけ許可し、予定や改ざんを拒否する',async()=>{
  const a=member('a'),b=member('b'),id=n=>'bank_'+n.repeat(64);
  const make=(n,scope,kind='incoming')=>({id:id(n),scope,kind,date:'2026-12-04',amount:1234,review:'unreviewed',...(scope==='personal'?{ownerUid:'a'}:{})});
- const rows=[make('1','shared'),make('2','personal'),make('3','shared','debitPlanned'),make('4','shared','outgoing'),make('5','personal')];
+ const rows=[make('1','shared'),make('2','personal'),make('3','shared','debitPlanned'),make('4','shared','outgoing'),make('5','personal'),make('6','personal')];
  const path=r=>r.scope==='personal'?'personalSettings/a/bankCandidates/'+r.id:'bankCandidates/'+r.id;
  await env.withSecurityRulesDisabled(async ctx=>{for(const row of rows){const {id,...data}=row;await setDoc(doc(ctx.firestore(),path(row)),data)}});
  const api={doc,runTransaction,serverTimestamp};
@@ -413,6 +413,7 @@ test('銀行候補の確認・取引作成は原子的に一度だけ許可し�
  await assertFails(getDoc(doc(b,path(personal))));
  await assertFails(setDoc(doc(b,'personalTransactions',personal.id),{...tx('b'),ownerUid:'b',visibility:'private'}));
  await assertSucceeds(resolve(a,personal));assert.equal((await getDoc(doc(a,'personalTransactions',personal.id))).data().visibility,'shared');await assertSucceeds(getDoc(doc(b,'personalTransactions',personal.id)));
+ const privateEntry=rows[5];await assertSucceeds(resolve(a,privateEntry,{...decision,visibility:'private'}));assert.equal((await getDoc(doc(a,'personalTransactions',privateEntry.id))).data().visibility,'private');await assertFails(getDoc(doc(b,'personalTransactions',privateEntry.id)));
  const invalid=writeBatch(a);invalid.set(doc(a,'transactions',planned.id),{...tx('a'),date:planned.date,amount:planned.amount,parts:singleParts('unknown',planned.amount)});invalid.update(doc(a,path(planned)),review);await assertFails(invalid.commit());
  await assertSucceeds(resolve(a,planned,{dismiss:true}));assert.equal((await getDoc(doc(a,path(planned)))).data().review,'dismissed');assert.equal((await getDoc(doc(a,'transactions',planned.id))).exists(),false);
  const settle={...decision,kind:'settlement'};await assertSucceeds(resolve(a,out,settle));assert.equal((await getDoc(doc(a,'transactions',out.id))).data().kind,'settlement');

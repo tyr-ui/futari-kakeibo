@@ -105,3 +105,15 @@ test('bankCandidateDraftはdecision別の許容区分・確定明細・費目・
     bankCandidateDraft(debitPlanned, { confirmedActual: true, kind: 'expense', store: '架空' }, 'shared', 'user-1'),
   );
 });
+
+test('個人銀行明細は既定共有、明示非公開を保存し不正な公開範囲を拒否する',()=>{
+ const row=baseCandidate({scope:'personal',ownerUid:'user-1'});
+ const decision={confirmedActual:true,kind:'income',store:'架空銀行'};
+ assert.equal(bankCandidateDraft(row,decision,'personal','user-1').draft.visibility,'shared');
+ assert.equal(bankCandidateDraft(row,{...decision,visibility:'private'},'personal','user-1').draft.visibility,'private');
+ assert.equal(bankCandidateDraft(row,{...decision,visibility:'shared'},'personal','user-1').draft.visibility,'shared');
+ for(const visibility of [null,'','public',true]){
+  assert.throws(()=>bankCandidateDraft(row,{...decision,visibility},'personal','user-1'),/公開範囲/);
+ }
+ assert.equal(bankCandidateDraft(baseCandidate(),{...decision,visibility:'private'},'shared','user-1').draft.visibility,undefined);
+});

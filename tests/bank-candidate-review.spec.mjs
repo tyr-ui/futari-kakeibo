@@ -257,3 +257,24 @@ test('表示月外の照合明細には開くボタンを出さず切り替え�
  await expect(panel.locator('#bankDuplicates')).toContainText('表示範囲外の明細です。表示月・年を切り替えて確認してください。');
  await expect(panel.getByRole('button',{name:'この明細を開く',exact:true})).toHaveCount(0);
 });
+
+test('個人銀行通知は初期共有だが確定前に非公開を選択でき、個人明細のみに保存される',async({page})=>{
+ await page.setViewportSize({width:390,height:700});
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4178'?route.continue():route.abort());
+ await page.goto('/?demo');
+ await page.getByRole('button',{name:'個人家計',exact:true}).click();
+ await page.getByRole('button',{name:'銀行通知を確認',exact:true}).click();
+ const panel=page.getByRole('region',{name:'銀行通知の確認候補'});
+ await panel.getByRole('button',{name:/振込入金/}).click();
+ await expect(panel.locator('#bankVisibility')).toHaveValue('shared');
+ await panel.locator('#bankVisibility').selectOption('private');
+ await panel.locator('#bankKind').selectOption('income');
+ await panel.locator('#bankStore').fill('架空非公開銀行');
+ await panel.locator('[name="confirmed"]').check();
+ await panel.getByRole('button',{name:'取引に登録'}).click();
+ await expect(panel.getByText(/取引に登録しました/)).toBeVisible();
+ await page.locator('#nav [data-tab="list"]').click();
+ await expect(page.getByRole('button',{name:/架空非公開銀行/})).toContainText('本人のみ');
+ await page.getByRole('button',{name:'共用家計',exact:true}).click();
+ await expect(page.getByRole('button',{name:/架空非公開銀行/})).toHaveCount(0);
+});
