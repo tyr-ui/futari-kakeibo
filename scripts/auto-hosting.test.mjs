@@ -115,3 +115,26 @@ test('deployed rules check rejects cross-project, changed release and ambiguous 
  let reads=0;
  await assert.rejects(inspectRulesRelease(async path=>path.includes('/releases/')?{rulesetName:++reads===1?name:name+'-new'}:{name,source:{files:[{content:'a'}]}},'local'),/changed/);
 });
+
+test('manual Hosting-only publication requires explicit SHA, successful main CI, and exact Rules',()=>{
+  const workflow=readFileSync(new URL('../.github/workflows/deploy-firebase.yml',import.meta.url),'utf8');
+  const gate=workflow.match(/name: Verify explicit Hosting-only approval[^\n]*\n[\s\S]*?run: \|\n([\s\S]*?)(?=\n      - run: npm ci)/)?.[1];
+  assert.ok(gate);
+  const command=gate.replace(/^ {10}/gm,'');
+  const dir=mkdtempSync(join(tmpdir(),'manual-hosting-test-'));
+  try {
+    const sha='a'.repeat(40);
+    const git=join(dir,'git'),gh=join(dir,'gh');
+    writeFileSync(git,'#!/bin/bash\nprintf "%s\\n" "$MOCK_CHECKOUT"\n',{mode:0o700});
+    writeFileSync(gh,'#!/bin/bash\nif [[ "$*" == *git/ref/heads/main* ]]; then printf "%s\\n" "$MOCK_MAIN"; else printf "%s\\n" "$MOCK_CI"; fi\n',{mode:0o700});
+    const env={...process.env,PATH:dir+':'+process.env.PATH,DEPLOY:'true',APPROVED_MAIN:sha,GITHUB_SHA:sha,GITHUB_REPOSITORY:'tyr-ui/futari-kakeibo',FIREBASE_PROJECT_NUMBER:'934078784519',MOCK_CHECKOUT:sha,MOCK_MAIN:sha,MOCK_CI:'success'};
+    const run=overrides=>execFileSync('bash',['-c',command],{env:{...env,...overrides},stdio:'ignore'});
+    run({});
+    for(const failure of [{DEPLOY:'false'},{APPROVED_MAIN:''},{APPROVED_MAIN:'b'.repeat(40)},{MOCK_CHECKOUT:'b'.repeat(40)},{MOCK_MAIN:'b'.repeat(40)},{MOCK_CI:'failure'},{MOCK_CI:''},{FIREBASE_PROJECT_NUMBER:'0'}]){
+      assert.throws(()=>run(failure));
+    }
+  } finally {rmSync(dir,{recursive:true,force:true})}
+  assert.match(workflow,/Require exact live Firestore Rules match[\s\S]*?checkDeployedRules\(\)\)\.match/);
+  assert.match(workflow,/if: inputs\.deploy == true && inputs\.hosting_only == true\n\s+run: [^\n]*--config \.firebase-manual-hosting\.json --only hosting --non-interactive/);
+  assert.match(workflow,/if: inputs\.deploy == true && inputs\.hosting_only == false\n\s+run: [^\n]*--only firestore:rules,hosting --non-interactive/);
+});
