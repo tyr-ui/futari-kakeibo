@@ -832,7 +832,8 @@ test('通常の固定費管理画面で年払いを登録・照合月確認・�
   await expect(form.locator('[name=amount]')).toHaveValue('12000');
   await expect(impact).toContainText('保存済み 12,000円 → 編集後 144,000円');
   await expect(impact).toContainText('金額は自動換算しません');
-  await expect(impact).toContainText('停止中も表示');
+  await expect(impact).not.toContainText('停止中も表示');
+  await expect(form.locator('#fixedResumeHelp')).toHaveCount(0);
   await expect(form.locator('[name=cycle]')).toHaveAttribute('aria-describedby','fixedCycleImpact');
   expect(await impact.getAttribute('aria-live')).toBeNull();
   await form.locator('[name=amount]').fill('1000');
@@ -854,6 +855,17 @@ test('通常の固定費管理画面で年払いを登録・照合月確認・�
  await expect(value('表示月の支払予定')).toHaveText('1,000円');
  await page.locator('.fixed-inactive summary').click();
  await expect(page.locator('.fixed-inactive')).toContainText('架空年会費');
+ await page.locator('.fixed-inactive .item').filter({hasText:'架空年会費'}).getByRole('button',{name:'編集・再開'}).click();
+ await expect(form.locator('#fixedResumeHelp')).toContainText('「予定に含める」をオンにして保存');
+ await expect(form.locator('[name=active]')).not.toBeChecked();
+ await expect(form.locator('[name=active]')).toHaveAttribute('aria-describedby','fixedResumeHelp');
+ await form.locator('[name=cycle]').selectOption('monthly');
+ await expect(impact).toContainText('保存済み 12,000円 → 編集後 144,000円');
+ await expect(value('年間合計')).toHaveText('12,000円');
+ page.once('dialog',d=>d.dismiss());await form.locator('#fixedCancel').click();
+ await expect(page.locator('#draftLeaveNotice')).toContainText('もう一度同じ操作');
+ await expect(form).toBeVisible();
+ page.once('dialog',d=>d.accept());await form.locator('#fixedCancel').click();await expect(form).toHaveCount(0);
  await scope(page,'personal').click();
  await expect(page.getByText('架空月払い',{exact:true})).toHaveCount(0);
  await expect(page.getByText('架空年会費',{exact:true})).toHaveCount(0);
