@@ -830,10 +830,13 @@ test('通常の固定費管理画面で年払いを登録・照合月確認・�
   await expect(impact).toBeHidden();
   await form.locator('[name=cycle]').selectOption('monthly');
   await expect(form.locator('[name=amount]')).toHaveValue('12000');
-  await expect(impact).toContainText('12,000円 → 144,000円');
+  await expect(impact).toContainText('保存済み 12,000円 → 編集後 144,000円');
   await expect(impact).toContainText('金額は自動換算しません');
+  await expect(impact).toContainText('停止中も表示');
+  await expect(form.locator('[name=cycle]')).toHaveAttribute('aria-describedby','fixedCycleImpact');
+  expect(await impact.getAttribute('aria-live')).toBeNull();
   await form.locator('[name=amount]').fill('1000');
-  await expect(impact).toContainText('12,000円 → 12,000円');
+  await expect(impact).toContainText('保存済み 12,000円 → 編集後 12,000円');
   await form.locator('[name=amount]').fill('');
   await expect(impact).toContainText('金額を確認してください');
   await form.locator('[name=amount]').fill('12000');
