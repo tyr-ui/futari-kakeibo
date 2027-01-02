@@ -853,7 +853,8 @@ test('通常の固定費管理画面で年払いを登録・照合月確認・�
  await expect(value('年払い合計（年額）')).toHaveText('0円');
  await expect(value('年間合計')).toHaveText('12,000円');
  await expect(value('表示月の支払予定')).toHaveText('1,000円');
- await page.locator('.fixed-inactive summary').click();
+ // Saving a stop lands on the stopped row and automatically opens its section.
+ await expect(page.locator('.fixed-inactive')).toHaveJSProperty('open',true);
  await expect(page.locator('.fixed-inactive')).toContainText('架空年会費');
  await page.locator('.fixed-inactive .item').filter({hasText:'架空年会費'}).getByRole('button',{name:'編集・再開'}).click();
  await expect(form.locator('#fixedResumeHelp')).toContainText('「予定に含める」をオンにして保存');
