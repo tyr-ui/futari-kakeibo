@@ -733,6 +733,16 @@ test('家計のJSONの対象を明示し、形式確認で明細や固定費を�
  await file.setInputFiles({name:'check.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...saved,transactions:[]}))});
  await expect(page.locator('#backupLedgerStatus')).toContainText('明細 0件・月払いの固定費 1件');
  await expect(page.locator('#backupLedgerStatus')).toContainText('この形式の対象は月払いです。');
+ await expect(page.locator('#backupLedgerStatus')).toContainText('ファイル内の明細期間：明細なし');
+ await expect(page.locator('#backupLedgerStatus')).toContainText('確定 0件・未確定 0件・除外 0件');
+ await file.setInputFiles({name:'check.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(saved))});
+ const dates=saved.transactions.map(row=>row.date).sort();
+ await expect(page.locator('#backupLedgerStatus')).toContainText('ファイル内の明細期間：'+dates[0]+'〜'+dates.at(-1));
+ await expect(page.locator('#backupLedgerStatus')).toContainText(['confirmed','pending','excluded'].map((key,index)=>['確定','未確定','除外'][index]+' '+saved.transactions.filter(row=>row.status===key).length+'件').join('・'));
+ await expect(page.locator('#backupLedgerStatus')).toContainText('ファイル内の予算');
+ await expect(page.locator('#backupLedgerStatus')).toContainText('データは変更していません。');
+ await file.setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('broken')});
+ await expect(page.locator('#backupLedgerStatus')).not.toContainText('ファイル内の明細期間');
  page.once('dialog',d=>d.accept());const again=page.waitForEvent('download');await page.getByRole('button',{name:'この家計のJSONを保存'}).click();
  expect(JSON.parse(await (await import('node:fs/promises')).readFile(await (await again).path(),'utf8'))).toEqual(saved);
  await expect(page.locator('#backupLastStarted')).toHaveText('デモでは書き出し開始日時を記録しません。');
