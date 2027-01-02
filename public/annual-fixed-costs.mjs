@@ -23,3 +23,15 @@ export function recurringFixedSummary(plans,rows,month){
  const due=fixedSummary(duePlans,rows,month);
  return {monthlyTotal,annualFees,annualTotal,monthlyAverage:Math.round(annualTotal/12),dueTotal:due.total,dueItems:due.items};
 }
+
+// The preview describes this plan's entered nominal amounts, independent of
+// active/stop state or the displayed month. It never writes or converts input.
+export function recurringCycleImpact(previous,cycle,amount){
+ if(!previous||!['monthly','annual'].includes(cycle))return null;
+ const oldCycle=previous.cycle??'monthly';
+ if(!['monthly','annual'].includes(oldCycle)||oldCycle===cycle)return null;
+ const valid=n=>Number.isInteger(n)&&n>=1&&n<=100000000;
+ if(!valid(previous.amount))return null;
+ const annual=(n,c)=>c==='monthly'?n*12:n;
+ return {before:annual(previous.amount,oldCycle),after:valid(amount)?annual(amount,cycle):null};
+}
