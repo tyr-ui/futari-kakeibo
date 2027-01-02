@@ -242,7 +242,7 @@ test('未保存案内は保存操作に重ならず、元の入力に戻すと�
  for(const width of [320,390]){
   await page.setViewportSize({width,height:568});await page.goto('/?demo');await page.locator('#nav [data-tab="add"]').click();
   const store=page.locator('#entryStore'),save=page.locator('#save'),notice=page.locator('#draftLeaveNotice');const original=await store.inputValue();await store.fill('架空の未保存店舗');await page.locator('#nav [data-tab="home"]').click();
-  await expect(notice).toContainText('もう一度移動先を押して');
+  await expect(notice).toContainText('もう一度同じ操作をして');
   for(const scale of ['100%','125%']){
    await page.evaluate(s=>document.documentElement.style.fontSize=s,scale);await expect.poll(async()=>{await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));const s=await save.boundingBox(),n=await notice.boundingBox();return !!s&&!!n&&s.y>=0&&s.y+s.height<=n.y}).toBe(true);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   }
