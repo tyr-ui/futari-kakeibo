@@ -33,3 +33,16 @@ export function createLedgerBackup(scope,rows,fixed,budget,uid){
  const text=JSON.stringify({format:'futari-ledger-backup-v1',scope,transactions,fixedCosts:fixed.map(({id,name,amount,day,category,active})=>({id,name,amount,day,category,active})),budget:{amount:budget.amount,housingSupport:budget.housingSupport}});
  parseLedgerBackup(text);return text;
 }
+
+// Called only after the strict v1/v2 backup parser has validated the file.
+// Read-only: no ledger state, storage access, or file contents are persisted.
+export function summarizeBackupContents(backup){
+ const counts={confirmed:0,pending:0,excluded:0};
+ let first=null,last=null;
+ for(const row of backup.transactions){
+  counts[row.status]++;
+  if(first===null||row.date<first)first=row.date;
+  if(last===null||row.date>last)last=row.date;
+ }
+ return {counts,first,last,budget:{amount:backup.budget.amount,housingSupport:backup.budget.housingSupport}};
+}
