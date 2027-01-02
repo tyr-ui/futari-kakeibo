@@ -15,7 +15,7 @@ import {assertFixedWriteScope,assertFixedWriteTarget} from './fixed-cost-save.mj
 import {validateBankCandidate,bankCandidateDraft,bankCandidateMatches,resolveBankCandidate} from './bank-candidates.mjs';
 import {personalNoticeDraft} from './personal-notice-draft.mjs';
 import {createRecurringBackup,parseRecurringBackup} from './recurring-fixed-backup.mjs';
-import {createLedgerBackup,parseLedgerBackup,backupMaxBytes} from './ledger-backup.mjs';
+import {createLedgerBackup,parseLedgerBackup,backupMaxBytes,summarizeBackupContents} from './ledger-backup.mjs';
 import {loadFirebaseSdk} from './firebase-sdk.mjs';
 import {quickCategory,planQuickReview,replaceQuickReview,quickReviewWritePayload,planExclusionUndo} from './quick-review-demo.mjs';
 import {makeNavState,parseNavState,sameNavState} from './history-navigation.mjs';
@@ -2445,7 +2445,7 @@ function wireLedgerBackup(){
   try{
    if(chosen.size>backupMaxBytes)throw Error('JSONは8 MiBまで確認できます。');
    const result=(recurringEnabled?parseRecurringBackup:parseLedgerBackup)(await chosen.text());
-   if(status.isConnected){const annual=result.format==='futari-ledger-recurring-backup-v2',count=result.fixedCosts.filter(p=>p.cycle==='annual').length;status.textContent='形式確認済み：'+(result.scope==='personal'?'個人家計':'共用家計')+'・明細 '+result.transactions.length+'件・月払いの固定費 '+(result.fixedCosts.length-count)+'件'+(annual?'・年払いの固定費 '+count+'件。月払い・年払い対応形式です。':'。この形式の対象は月払いです。')+(result.scope!==mode?' 現在の家計とは範囲が異なります。':'')+'データは変更していません。'}
+   if(status.isConnected){const annual=result.format==='futari-ledger-recurring-backup-v2',count=result.fixedCosts.filter(p=>p.cycle==='annual').length;status.textContent='形式確認済み：'+(result.scope==='personal'?'個人家計':'共用家計')+'・明細 '+result.transactions.length+'件・月払いの固定費 '+(result.fixedCosts.length-count)+'件'+(annual?'・年払いの固定費 '+count+'件。月払い・年払い対応形式です。':'。この形式の対象は月払いです。')+(result.scope!==mode?' 現在の家計とは範囲が異なります。':'')+'データは変更していません。';const summary=summarizeBackupContents(result);status.textContent+=' ファイル内の明細期間：'+(summary.first?summary.first+'〜'+summary.last:'明細なし')+'。確定 '+summary.counts.confirmed+'件・未確定 '+summary.counts.pending+'件・除外 '+summary.counts.excluded+'件。ファイル内の予算 '+yen(summary.budget.amount)+'・家賃補助 '+yen(summary.budget.housingSupport)+'（確認のみ）。'}
    if(annualLive&&restorePanel&&current()&&result.scope===scope){
     if(result.fixedCosts.length>50){status.textContent+=' 固定費の復元は50件以内のファイルが対象です。';return}
     const storage=liveFixedStore(scope,uid,current);
