@@ -824,6 +824,26 @@ test('通常の固定費管理画面で年払いを登録・照合月確認・�
  await annual.getByRole('button',{name:'編集',exact:true}).click();
  await expect(form.locator('[name=cycle]')).toHaveValue('annual');
  await expect(form.locator('[name=paymentMonth]')).toHaveValue(other);
+ const impact=form.locator('#fixedCycleImpact'),originalViewport=page.viewportSize();
+ for(const [width,height] of [[320,568],[390,844]]){
+  await page.setViewportSize({width,height});
+  await expect(impact).toBeHidden();
+  await form.locator('[name=cycle]').selectOption('monthly');
+  await expect(form.locator('[name=amount]')).toHaveValue('12000');
+  await expect(impact).toContainText('12,000円 → 144,000円');
+  await expect(impact).toContainText('金額は自動換算しません');
+  await form.locator('[name=amount]').fill('1000');
+  await expect(impact).toContainText('12,000円 → 12,000円');
+  await form.locator('[name=amount]').fill('');
+  await expect(impact).toContainText('金額を確認してください');
+  await form.locator('[name=amount]').fill('12000');
+  await form.locator('[name=cycle]').selectOption('annual');
+  await expect(impact).toBeHidden();
+  await expect(form.locator('[name=paymentMonth]')).toHaveValue(other);
+  await expect(value('年間合計')).toHaveText('24,000円');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ }
+ if(originalViewport)await page.setViewportSize(originalViewport);
  page.once('dialog',d=>d.accept());
  await form.locator('#fixedStop').click();await expect(form).toHaveCount(0);
  await expect(value('年払い合計（年額）')).toHaveText('0円');
