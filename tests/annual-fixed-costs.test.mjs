@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateRecurringFixedCost, recurringFixedSummary } from '../public/annual-fixed-costs.mjs';
+import { validateRecurringFixedCost, recurringFixedSummary, recurringCycleImpact } from '../public/annual-fixed-costs.mjs';
 
 const basePlan = {
   name: '架空マンション家賃',
@@ -136,4 +136,19 @@ test('inactiveな固定費を除外しつつバリデーションは実行し、
   for (const badMonth of ['1999-12', '2026-00', '2026-13', '2026/05', '']) {
     assert.throws(() => recurringFixedSummary([], [], badMonth), /対象月または支払日が不正です/);
   }
+});
+
+test('周期変更の年換算プレビューは自動換算せず、無効な入力や同周期を扱う',()=>{
+ const annual={...basePlan,cycle:'annual',paymentMonth:1,amount:3600};
+ const monthly={...basePlan,amount:300};
+ const before=structuredClone(annual);
+ assert.deepEqual(recurringCycleImpact(annual,'monthly',3600),{before:3600,after:43200});
+ assert.deepEqual(recurringCycleImpact(annual,'monthly',300),{before:3600,after:3600});
+ assert.deepEqual(recurringCycleImpact(monthly,'annual',300),{before:3600,after:300});
+ assert.deepEqual(recurringCycleImpact(annual,'monthly',0),{before:3600,after:null});
+ for(const n of [NaN,1.5,-1,100000001])assert.deepEqual(recurringCycleImpact(annual,'monthly',n),{before:3600,after:null});
+ assert.equal(recurringCycleImpact(annual,'annual',4000),null);
+ assert.equal(recurringCycleImpact(undefined,'monthly',100),null);
+ assert.equal(recurringCycleImpact(monthly,'unknown',100),null);
+ assert.deepEqual(annual,before);
 });
